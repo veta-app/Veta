@@ -71,7 +71,9 @@ jobs:
           path: dist/*
 
   macos:
-    runs-on: macos-14
+    # macOS 26 on Apple Silicon; GitHub retired the macos-14 image in
+    # November 2026.
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
         with:
