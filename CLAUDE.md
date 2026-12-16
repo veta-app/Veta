@@ -2,7 +2,7 @@
 
 - Read `docs/SCOPE.md`, `docs/ARCHITECTURE.md` and `docs/DECISIONS.md` first.
 - Develop on branch `dv`; push directly. `qa` (betas) and `pr` (releases) are the release branches, do not push there (see `docs/RELEASING.md`).
-- Tasks are GitHub issues in `ianton90/veta` (parent issue per milestone, sub-issues as tasks). Reference the issue in commits (`#N`) and close it when done.
+- Tasks are GitHub issues in `veta-app/Veta` (parent issue per milestone, sub-issues as tasks). Reference the issue in commits (`#N`) and close it when done.
 - No CI on pushes (releases build in GitHub Actions on version tags, see `docs/RELEASING.md`). Before every push run: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`.
 - Keep dependencies minimal. New crates need the owner's approval, an entry in `docs/DECISIONS.md` saying why the exception (and what was measured, if it was for speed), and a short comment where the crate is used pointing to that entry.
 - `veta-core` must not depend on `iced` or `clap`. Data changes are `DataFrame` methods (steps); the GUI makes them through its `Document`'s `Command`s.

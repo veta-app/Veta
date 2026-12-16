@@ -4,7 +4,7 @@
 <dict>
   <key>CFBundleName</key><string>Veta</string>
   <key>CFBundleDisplayName</key><string>Veta</string>
-  <key>CFBundleIdentifier</key><string>io.github.ianton90.veta</string>
+  <key>CFBundleIdentifier</key><string>io.github.veta-app.veta</string>
   <key>CFBundleExecutable</key><string>veta</string>
   <key>CFBundleIconFile</key><string>veta</string>
   <key>CFBundlePackageType</key><string>APPL</string>
