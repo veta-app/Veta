@@ -76,6 +76,8 @@ pub(crate) struct App {
     pub(crate) next_transfer: u64,
     /// Last thing done worth telling (shown in the status bar).
     pub(crate) notice: Option<String>,
+    /// A newer Veta found at start-up, offered beside the ribbon's tabs.
+    pub(crate) new_version: Option<crate::platform::update::Release>,
 }
 
 /// A step's full pass running on a worker thread.

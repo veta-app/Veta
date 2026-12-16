@@ -42,6 +42,7 @@ impl App {
             ribbon::view(
                 &self.ribbon,
                 self.ribbon_context(ui),
+                self.new_version.as_ref().map(|r| r.version.as_str()),
                 Message::Ribbon,
                 Message::Action
             ),

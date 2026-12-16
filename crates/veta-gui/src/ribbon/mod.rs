@@ -302,6 +302,8 @@ pub struct Ribbon {
 pub enum RibbonMessage {
     SelectTab(Tab),
     ToggleCollapsed,
+    /// The "New version" button (#290); the app opens the release page.
+    NewVersion,
 }
 
 impl Ribbon {
@@ -312,6 +314,7 @@ impl Ribbon {
                 self.collapsed = false;
             }
             RibbonMessage::ToggleCollapsed => self.collapsed = !self.collapsed,
+            RibbonMessage::NewVersion => {}
         }
     }
 }

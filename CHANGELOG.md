@@ -64,6 +64,9 @@ corrections from trying the app.
 - Files show their first rows at once and move into memory in the
   background when they fit the memory budget.
 - Dates and timestamps show in a chosen format (Settings → Appearance).
+- Checks for new versions when it starts: a "New version" button beside
+  the ribbon's tabs opens the download page (Settings → Updates turns the
+  check off).
 - Keyboard: F1 lists the shortcuts; Tab moves between text fields and the
   table.
 - Ribbon, light and dark themes (TOML), settings.

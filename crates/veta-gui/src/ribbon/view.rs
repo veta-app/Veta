@@ -13,9 +13,12 @@ use crate::settings::theme::Tokens;
 
 const SMALL_PER_COLUMN: usize = 3;
 
+/// The ribbon; `new_version` is a newer Veta to offer (#290), shown as a
+/// button beside the collapse button.
 pub fn view<'a, Message: Clone + 'a>(
     ribbon: &Ribbon,
     context: Context,
+    new_version: Option<&str>,
     on_message: impl Fn(RibbonMessage) -> Message + Copy + 'a,
     on_action: impl Fn(Action) -> Message + Copy + 'a,
 ) -> Element<'a, Message> {
@@ -36,7 +39,25 @@ pub fn view<'a, Message: Clone + 'a>(
     } else {
         Icon::ChevronUp
     };
-    strip = strip.push(Space::new().width(Length::Fill)).push(
+    strip = strip.push(Space::new().width(Length::Fill));
+    if let Some(version) = new_version {
+        strip = strip.push(
+            tooltip(
+                button(text(tr("ST_RIBBON_NEW_VERSION")).size(context.text_size - 1.0))
+                    .padding([4, 10])
+                    .style(move |_theme: &Theme, status| new_version_style(tokens, status))
+                    .on_press(on_message(RibbonMessage::NewVersion)),
+                tip(crate::i18n::tr_with(
+                    "ST_RIBBON_NEW_VERSION_TIP",
+                    &[("version", &version)],
+                )),
+                tooltip::Position::Left,
+            )
+            .padding(6)
+            .style(move |_theme: &Theme| tooltip_style(tokens)),
+        );
+    }
+    strip = strip.push(
         tooltip(
             button(icon(collapse_icon, context.text_size))
                 .padding([5, 8])
@@ -287,6 +308,32 @@ fn tab_style(tokens: Tokens, selected: bool, status: button::Status) -> button::
             color: Color::TRANSPARENT,
             width: 0.0,
             radius: iced::border::Radius::default().top(4.0),
+        },
+        ..button::Style::default()
+    }
+}
+
+/// The "New version" button: filled with the theme's main colour, so it
+/// stands out from the tabs.
+fn new_version_style(tokens: Tokens, status: button::Status) -> button::Style {
+    let shade = match status {
+        button::Status::Pressed => 0.8,
+        button::Status::Hovered => 0.9,
+        _ => 1.0,
+    };
+    let p = tokens.primary;
+    button::Style {
+        background: Some(Background::Color(Color {
+            r: p.r * shade,
+            g: p.g * shade,
+            b: p.b * shade,
+            a: p.a,
+        })),
+        text_color: Color::WHITE,
+        border: Border {
+            color: Color::TRANSPARENT,
+            width: 0.0,
+            radius: 4.0.into(),
         },
         ..button::Style::default()
     }

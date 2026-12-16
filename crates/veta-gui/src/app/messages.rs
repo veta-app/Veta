@@ -128,6 +128,8 @@ pub(crate) enum Message {
     Metadata(MetadataMessage),
     SystemMode(iced::theme::Mode),
     OpenDialog,
+    /// The start-up check's answer: a newer Veta, if any (#290).
+    NewVersion(Option<crate::platform::update::Release>),
 }
 
 /// A value produced on a worker thread. Messages must be `Clone`; documents
@@ -215,7 +217,8 @@ impl Message {
             | M::Tab(_)
             | M::Key(_)
             | M::SideTab(_)
-            | M::SystemMode(_) => Area::App,
+            | M::SystemMode(_)
+            | M::NewVersion(_) => Area::App,
         }
     }
 }

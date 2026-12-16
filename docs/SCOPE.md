@@ -86,6 +86,8 @@ interface that exposes the same editing capabilities.
     patterns in formulas.
   - `uds_windows` — the single-instance socket on Windows;
     `embed-resource` — the Windows icon and version info (build time).
+  - `ureq` + `rustls` — the desktop app's check for new versions, its only
+    use of the network.
   - Any new dependency must be justified in `docs/DECISIONS.md`.
 - A UI-free core library (`veta-core`) that both front ends, and other Rust
   programs, use (see `ARCHITECTURE.md`).

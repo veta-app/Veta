@@ -32,6 +32,10 @@ embed-resource = "3"
 statrs = { version = "0.19", default-features = false }
 # Decision 85: text patterns in formulas.
 regex = "1"
+# Decision 121: the check for new versions (#290). rustls with ring instead
+# of ureq's default aws-lc-rs, which is harder to build on Windows.
+ureq = { version = "3.6", default-features = false, features = ["rustls-no-provider", "platform-verifier", "win-system-proxy"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

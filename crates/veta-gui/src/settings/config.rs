@@ -26,6 +26,7 @@ pub struct Config {
     pub data: Data,
     /// Writer settings for new and imported files.
     pub new_files: NewFiles,
+    pub updates: Updates,
     pub recent_files: Vec<PathBuf>,
 }
 
@@ -141,6 +142,20 @@ pub struct Data {
     /// Memory Veta may use for data (see `veta_core::memory`); `None` is the
     /// default, half of the machine's RAM.
     pub memory_budget_mib: Option<u64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Updates {
+    /// Ask GitHub for a newer version when Veta starts (#290); on unless
+    /// turned off.
+    pub check: bool,
+}
+
+impl Default for Updates {
+    fn default() -> Self {
+        Self { check: true }
+    }
 }
 
 impl Default for Appearance {

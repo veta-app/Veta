@@ -178,7 +178,8 @@ veta-gui/src/
                          view.rs (Settings and About dialogs),
                          config.toml (config.rs), themes (theme.rs)
   platform/              native file dialogs, single instance, system
-                         language, icon font
+                         language, icon font, update.rs (the check for
+                         new versions, opening links in the browser)
   ribbon/                the ribbon: mod.rs (Actions, tabs, what is
                          enabled, the shortcut tables), layout.rs (each
                          tab's groups), view.rs
@@ -404,6 +405,19 @@ then NUL-terminated absolute paths; the server answers `ok`, opens them as
 tabs and focuses the window. A socket left by a crash is replaced. If
 anything fails, the launch simply opens its own window. Windows uses
 `uds_windows` until `std::os::windows::net` is stable.
+
+## Checking for new versions
+
+The app's only use of the network (`veta-gui::platform::update`, decision
+121). When the app starts, unless Settings → Updates turns it off, a thread
+asks `api.github.com` for the repository's releases (the repository comes
+from `Cargo.toml`) and answers `Message::NewVersion` with the newest one
+newer than the running version: pre-releases only count for pre-release
+builds, drafts never. The ribbon then shows "New version" beside its tabs;
+clicking it opens the release page with the system's opener (`explorer.exe`,
+`open`, `xdg-open`). A failure of any kind (offline, timeout of 10 s, rate
+limit, odd answer) shows nothing. `$VETA_UPDATE_URL` points the check at
+another address, to try it without a real release.
 
 ## CLI
 

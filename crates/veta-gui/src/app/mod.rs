@@ -39,7 +39,7 @@ use crate::grid::{GRID_ID, GridEvent, GridView, MenuTarget, Nav, Selection};
 use crate::i18n::errors::{error_text, io_text};
 use crate::i18n::{tr, tr_with};
 use crate::platform::files::FileKind;
-use crate::platform::{files, icon, instance};
+use crate::platform::{files, icon, instance, update};
 use crate::ribbon::{Action, Ribbon, RibbonMessage};
 use crate::settings::config::Config;
 #[cfg(test)]
@@ -109,6 +109,21 @@ pub fn run(files: Vec<PathBuf>) -> iced::Result {
     .font(icon::FONT_BYTES)
     .window(window_settings())
     .run()
+}
+
+/// Asks GitHub for a newer Veta on its own thread (#290), started only when
+/// the task runs; any failure answers `None`.
+fn check_for_new_version() -> Task<Message> {
+    Task::perform(
+        async {
+            let (sender, receiver) = iced::futures::channel::oneshot::channel();
+            std::thread::spawn(move || {
+                let _ = sender.send(update::check());
+            });
+            receiver.await.ok().flatten()
+        },
+        Message::NewVersion,
+    )
 }
 
 /// Names of the columns with nested types.
@@ -264,13 +279,19 @@ impl App {
             transfers: Vec::new(),
             next_transfer: 0,
             notice: None,
+            new_version: None,
         };
         app.config.apply_memory_budget();
         crate::grid::set_date_formats(app.config.date_formats());
         crate::i18n::Translations::set_language(app.config.language());
         let open = app.open(files);
         let system = iced::system::theme().map(Message::SystemMode);
-        (app, Task::batch([open, system]))
+        let check = if app.config.updates.check {
+            check_for_new_version()
+        } else {
+            Task::none()
+        };
+        (app, Task::batch([open, system, check]))
     }
 
     fn title(&self) -> String {
@@ -440,6 +461,7 @@ impl App {
                     | Message::ComputeProgress(..)
                     | Message::ComputeDone(..)
                     | Message::SystemMode(_)
+                    | Message::NewVersion(_)
                     | Message::Remote(_)
                     | Message::Grid(_, GridEvent::Resized { .. } | GridEvent::Scroll { .. })
             )
@@ -466,6 +488,16 @@ impl App {
             Message::Action(action) => {
                 self.notice = None;
                 return self.perform(action);
+            }
+            Message::Ribbon(RibbonMessage::NewVersion) => {
+                if let Some(release) = &self.new_version
+                    && let Err(error) = update::open_in_browser(&release.url)
+                {
+                    self.errors.push(tr_with(
+                        "ST_MSG_OPEN_LINK_FAILED",
+                        &[("url", &release.url), ("error", &io_text(error))],
+                    ));
+                }
             }
             Message::Ribbon(message) => self.ribbon.update(message),
             Message::WindowResized(size) => self.window_size = size,
@@ -539,6 +571,7 @@ impl App {
                 self.dialog = None;
                 self.closing = None;
             }
+            Message::NewVersion(release) => self.new_version = release,
             Message::SystemMode(mode) => {
                 self.system_mode = match mode {
                     iced::theme::Mode::Light => Some(Mode::Light),

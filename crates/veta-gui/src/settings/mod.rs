@@ -47,6 +47,7 @@ pub struct Draft {
     memory_mib: String,
     /// Shown when `memory_mib` is empty: the default budget.
     memory_placeholder: String,
+    check_updates: bool,
     /// Defaults for new files; `row_group` is the text being typed.
     new_files: WriterSettings,
     row_group: String,
@@ -74,6 +75,7 @@ pub enum SettingsMessage {
     TimestampFormat(FormatChoice),
     TimestampCustom(String),
     Memory(String),
+    CheckUpdates(bool),
     Compression(Compression),
     Level(Level),
     Dictionary(bool),
@@ -135,6 +137,7 @@ impl Draft {
                 .memory_budget_mib
                 .map(|mib| mib.to_string())
                 .unwrap_or_default(),
+            check_updates: config.updates.check,
             new_files: config.new_files.settings(),
             row_group: config.new_files.settings().max_row_group_rows.to_string(),
             error: None,
@@ -172,6 +175,7 @@ impl Draft {
             SettingsMessage::TimestampFormat(choice) => self.timestamp_format = choice,
             SettingsMessage::TimestampCustom(text) => self.timestamp_custom = text,
             SettingsMessage::Memory(mib) => self.memory_mib = mib,
+            SettingsMessage::CheckUpdates(on) => self.check_updates = on,
             SettingsMessage::Compression(c) => {
                 let d = &mut self.new_files.default_column;
                 let level = d
@@ -247,6 +251,7 @@ impl Draft {
         a.date_format = date_format;
         a.timestamp_format = timestamp_format;
         config.data.memory_budget_mib = memory;
+        config.updates.check = self.check_updates;
         config.new_files = NewFiles::from_settings(&new_files);
         Ok(config)
     }

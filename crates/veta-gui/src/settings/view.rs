@@ -200,10 +200,19 @@ pub fn view<'a>(
     ]
     .spacing(10);
 
+    let updates = column![
+        section(tr("ST_SETTINGS_SECTION_UPDATES")),
+        checkbox(draft.check_updates)
+            .label(tr("ST_SETTINGS_CHECK_UPDATES"))
+            .on_toggle(SettingsMessage::CheckUpdates),
+        note(tr("ST_SETTINGS_CHECK_UPDATES_NOTE")),
+    ]
+    .spacing(10);
+
     let mut body = column![
         text(tr("ST_SETTINGS_TITLE")).size(20),
         iced::widget::scrollable(
-            column![appearance, data, new_files]
+            column![appearance, data, new_files, updates]
                 .spacing(22)
                 .padding(iced::Padding::ZERO.right(18))
         )
