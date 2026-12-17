@@ -3,6 +3,9 @@
 //! holding a fresh copy of the fixed test files, and compares its output
 //! (stdout, or stderr when it fails) with the lines after it. `$ cat FILE`
 //! prints a file. See `veta_testkit::scenario` for the format.
+//!
+//! `VETA_CLI_BIN` runs another `veta-cli` instead of the one just built: the
+//! QA workflow points it at the packaged one (`packaging/ci/qa.yml`).
 
 #![allow(clippy::unwrap_used)] // Tests.
 
@@ -27,7 +30,9 @@ fn run(_: &mut (), dir: &std::path::Path, step: &Step) -> Outcome {
             output: text,
         };
     }
-    let output = Command::new(env!("CARGO_BIN_EXE_veta-cli"))
+    let bin =
+        std::env::var_os("VETA_CLI_BIN").unwrap_or_else(|| env!("CARGO_BIN_EXE_veta-cli").into());
+    let output = Command::new(bin)
         .args(&words)
         .current_dir(dir)
         .env("VETA_CONFIG_DIR", dir)

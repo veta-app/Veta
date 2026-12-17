@@ -30,6 +30,18 @@
 GitHub keeps one list of releases for the repository: a release belongs to
 its tag, and the tag to a commit on one of these branches.
 
+## QA run
+
+Before a beta, run **Actions → QA → Run workflow** on the branch to try
+(`.github/workflows/qa.yml`, kept in `packaging/ci/qa.yml` until it is
+copied there). It builds the packages on Linux, Windows and macOS and runs
+every test there, the CLI scenarios with the packaged `veta-cli`; on Linux
+it also runs the usability scenarios on the packaged app. It publishes
+nothing. Results are on the run's page: a summary and log per OS, and under
+Artifacts (kept 90 days) the packages, `qa-report.txt` and the usability
+screenshots, to look at by hand (`tests/scenarios/ux/REVIEW.md`). The
+installers (`.exe`, `.dmg`, AppImage) are built but not run.
+
 ## Steps
 
 1. Start from `dv` with a clean tree. Run the checks from `CLAUDE.md`
