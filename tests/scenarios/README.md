@@ -29,11 +29,14 @@ $ head people.parquet -n 2
   library versions (`Created by: parquet-rs version […]`, the encoded
   `ARROW:schema`), never for data.
 - `# known: #123` marks a scenario that fails because of issue #123: it is
-  reported, not failed, until the issue is fixed.
+  reported, not failed, until the issue is fixed. Its outputs are the
+  expected ones, written by hand, so blessing leaves it alone; when the
+  issue is fixed the run says so: drop the line.
 - To fill in outputs, write the commands and run
   `VETA_BLESS=1 cargo test -p veta-cli --test scenarios` (or
   `-p veta-gui gui_scenarios`); then check every output by eye. Only one
-  scenario: `VETA_SCENARIO=001`.
+  scenario: `VETA_SCENARIO=001`. Blessing keeps outputs that still match
+  and fails where a `$` command failed or a `$!` one succeeded.
 
 GUI commands are listed in `crates/veta-gui/src/app/tests/scenarios.rs`.
 

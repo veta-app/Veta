@@ -16,8 +16,8 @@
 //! significant digits, as maths libraries differ in the last digits from one
 //! OS to another; `[…]` in an expected line matches any text (a library
 //! version). `VETA_BLESS=1` writes the actual outputs into the files instead
-//! of comparing, keeping the steps whose old output still matches (check
-//! them by eye before committing).
+//! of comparing, keeping the steps whose old output still matches, and
+//! leaving `# known` scenarios alone (check them by eye before committing).
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -363,8 +363,33 @@ pub fn run_all<S>(
             }
             outcomes.push(outcome);
         }
-        if bless {
+        if bless && !scenario.known.is_empty() {
+            // Their outputs are the expected ones, written by hand: drop the
+            // `# known` line first once the issue is fixed.
+            eprintln!("not blessed (known): {}", scenario.name);
+        } else if bless {
             bless_file(&scenario, &outcomes);
+            // Blessing writes outputs, not `$` / `$!`: say where they're
+            // wrong.
+            for (step, outcome) in scenario.steps.iter().zip(&outcomes) {
+                if step.fails != outcome.failed && scenario.known.is_empty() {
+                    let _ = writeln!(
+                        failures,
+                        "{}:{}: {} {}
+  {}
+",
+                        path.display(),
+                        step.line,
+                        if step.fails { "$!" } else { "$" },
+                        step.command,
+                        if outcome.failed {
+                            "failed: write `$!` if it should"
+                        } else {
+                            "succeeded: write `$` if it should"
+                        }
+                    );
+                }
+            }
         } else if report.is_empty() {
             passed += 1;
             if !scenario.known.is_empty() {
