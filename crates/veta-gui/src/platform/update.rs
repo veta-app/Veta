@@ -92,13 +92,17 @@ struct Listed {
 
 /// The newest release in GitHub's answer `body` that is newer than
 /// `current`. Pre-releases count only when `current` is one: beta users
-/// hear of newer betas and releases, release users of releases only.
+/// hear of newer betas and releases, release users of releases only, and
+/// only those tagged exactly `vMAJOR.MINOR.PATCH` (so a beta whose
+/// pre-release box was left unticked stays hidden from them).
 fn newest(body: &str, current: &str) -> Option<Release> {
     let current = Version::parse(current)?;
     let listed: Vec<Listed> = serde_json::from_str(body).ok()?;
     listed
         .into_iter()
-        .filter(|r| !r.draft && (!r.prerelease || current.is_pre_release()))
+        .filter(|r| {
+            !r.draft && (current.is_pre_release() || (!r.prerelease && is_release_tag(&r.tag_name)))
+        })
         .filter_map(|r| {
             let version = Version::parse(r.tag_name.strip_prefix('v').unwrap_or(&r.tag_name))?;
             (version > current).then_some((version, r))
@@ -112,6 +116,19 @@ fn newest(body: &str, current: &str) -> Option<Release> {
                 releases_page()
             },
         })
+}
+
+/// Whether `tag` is exactly `vMAJOR.MINOR.PATCH`: three numbers, nothing
+/// before or after.
+fn is_release_tag(tag: &str) -> bool {
+    let Some(numbers) = tag.strip_prefix('v') else {
+        return false;
+    };
+    let parts: Vec<&str> = numbers.split('.').collect();
+    parts.len() == 3
+        && parts
+            .iter()
+            .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// Whether `url` is a page on GitHub safe to hand to the browser: HTTPS,
@@ -321,6 +338,26 @@ mod tests {
         // And of the release that follows it.
         let body = listing(&[("v1.0.0", false, false), ("v1.0.0-beta.2", false, true)]);
         assert_eq!(newest(&body, "1.0.0-beta.1").unwrap().version, "1.0.0");
+    }
+
+    #[test]
+    fn release_users_hear_only_of_plain_tags() {
+        // Not marked as pre-releases on GitHub, but not vX.Y.Z either.
+        let body = listing(&[
+            ("v1.1.0-beta.1", false, false),
+            ("v1.2.0+build.5", false, false),
+            ("1.3.0", false, false),
+            ("v1.4", false, false),
+            ("v1.5.0.1", false, false),
+            ("release-1.6.0", false, false),
+        ]);
+        assert_eq!(newest(&body, "1.0.0"), None);
+        // A plain tag among them is found.
+        let body = listing(&[("v1.1.0-beta.1", false, false), ("v1.0.1", false, false)]);
+        assert_eq!(newest(&body, "1.0.0").unwrap().version, "1.0.1");
+        assert!(is_release_tag("v10.20.30"));
+        assert!(!is_release_tag("v1.0.0-rc.1"));
+        assert!(!is_release_tag("v1..0"));
     }
 
     #[test]
