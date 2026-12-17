@@ -18,7 +18,8 @@
 //! - `click ACTION`: a ribbon button (`SortAscending`, `Undo`, …).
 //! - `fill [N] FIELD [VALUE…]`: set a field of the open dialog (of its
 //!   condition or sort key N, from 1), e.g. `fill column city`,
-//!   `fill 2 op Greater`, `fill add`; `ok`: its Apply (OK) button.
+//!   `fill 2 op Greater`, `fill add`; `\s` in VALUE is a space (`fill find
+//!   \s\s`); `ok`: its Apply (OK) button.
 //! - `paste TEXT`: paste TEXT (`\t` between cells, `\n` between rows)
 //!   into the selection; `cut`: Ctrl+X.
 //! - `import FILE`: Import a CSV file; its dialog takes `fill` (delimiter,
@@ -31,16 +32,20 @@
 //! - `expand COLUMN`, `collapse COLUMN`: show a struct's fields as
 //!   sub-columns (view only), or fold them back (COLUMN: a sub-column).
 //! - `save [FILE]`: Save, or Save As to FILE.
+//! - `save-recipe FILE`, `load-recipe FILE`; `recipe replace|append|cancel`
+//!   answers whether a loaded recipe replaces the steps; `cat FILE` prints a
+//!   file.
 
 use super::*;
 use crate::dialogs::{
     CastMessage, CastTarget, ColumnMessage, CustomMessage, DecimalMark, Delimiter, Direction,
-    FilterMessage, ImportMessage, Matching, Nulls, Quote, ReplaceMessage, RowPlace, RowsMessage,
-    Separator, SortMessage,
+    FilterMessage, FormatMessage, ImportMessage, Matching, Nulls, Quote, ReplaceMessage, RowPlace,
+    RowsMessage, Separator, SortMessage, SplitKeep, SplitMessage, SplitMode,
 };
 use crate::document::FilterOp;
 use std::fmt::Write as _;
 use veta_core::transforms::cast::OnError;
+use veta_core::transforms::text::TextOp;
 use veta_testkit::scenario::{self, Outcome, split_words};
 
 #[test]
@@ -258,6 +263,27 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
             let _ = app.update(Message::ConfirmStep(arg(1)? == "yes"));
             Ok(String::new())
         }
+        "save-recipe" | "load-recipe" => {
+            let id = app.active.ok_or("no file open")?;
+            let path = Some(dir.join(arg(1)?));
+            let _ = app.update(if words[0] == "save-recipe" {
+                Message::SaveRecipeTo(id, path)
+            } else {
+                Message::LoadRecipeFrom(id, path)
+            });
+            Ok(String::new())
+        }
+        // Answers the "replace the steps?" question of load-recipe.
+        "recipe" => {
+            let choice = match arg(1)? {
+                "replace" => Some(true),
+                "append" => Some(false),
+                _ => None,
+            };
+            let _ = app.update(Message::RecipeChoice(choice));
+            Ok(String::new())
+        }
+        "cat" => std::fs::read_to_string(dir.join(arg(1)?)).map_err(|e| e.to_string()),
         "paste" => {
             // What the clipboard holds, as typed: \t between cells, \n
             // between rows.
@@ -316,6 +342,8 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
                         "CastDialog" => StepMessage::Cast(CastMessage::Apply),
                         "ColumnDialog" => StepMessage::Column(ColumnMessage::Submit),
                         "CustomDialog" => StepMessage::Custom(CustomMessage::Apply),
+                        "FormatDialog" => StepMessage::Format(FormatMessage::Apply),
+                        "SplitDialog" => StepMessage::Split(SplitMessage::Apply),
                         other => return Err(format!("ok: not supported in {other}")),
                     })
                 }
@@ -466,7 +494,8 @@ fn fill(app: &mut App, words: &[String]) -> Result<String, String> {
         _ => (0, words),
     };
     let field = words.first().ok_or("fill: which field?")?.as_str();
-    let value = words[1.min(words.len())..].join(" ");
+    // `\s` for a space where spaces matter (they are trimmed otherwise).
+    let value = words[1.min(words.len())..].join(" ").replace("\\s", " ");
     let flag = || match value.as_str() {
         "yes" | "true" => Ok(true),
         "no" | "false" => Ok(false),
@@ -563,6 +592,22 @@ fn fill(app: &mut App, words: &[String]) -> Result<String, String> {
                 }),
                 "ColumnDialog" => StepMessage::Column(match field {
                     "name" => ColumnMessage::Name(value),
+                    _ => return Err(unknown()),
+                }),
+                "FormatDialog" => StepMessage::Format(match field {
+                    "op" => FormatMessage::Op(pick(&TextOp::ALL, &value)?),
+                    _ => return Err(unknown()),
+                }),
+                "SplitDialog" => StepMessage::Split(match field {
+                    "mode" => SplitMessage::Mode(pick(
+                        &[SplitMode::Delimiter, SplitMode::Positions],
+                        &value,
+                    )?),
+                    "keep" => SplitMessage::Keep(pick(&[SplitKeep::All, SplitKeep::One], &value)?),
+                    "part" => SplitMessage::Part(value),
+                    "delimiter" => SplitMessage::Delimiter(value),
+                    "parts" => SplitMessage::Parts(value),
+                    "positions" => SplitMessage::Positions(value),
                     _ => return Err(unknown()),
                 }),
                 other => return Err(format!("fill: not supported in {other}")),

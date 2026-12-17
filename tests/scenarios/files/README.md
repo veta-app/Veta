@@ -17,3 +17,6 @@ Parquet files were made (pyarrow 26.0.1, DuckDB 2.0.1).
 | `events.ndjson` | by hand | 4 JSON lines with a nested user object, a list, a null and a key appearing late |
 | `top-sales.json` | by hand | a recipe for `sales.parquet`: filter, formula column, sort, keep columns |
 | `broken-recipe.json` | by hand | a recipe that names columns `sales.parquet` doesn't have |
+| `clean-messy.json` | by hand | a recipe for `messy.parquet`: trim, title case, replace, lower case, casts with formats, split, rename, fill nulls, drop nulls, sort |
+| `stale-column-recipe.json` | by hand | a formula naming a column an earlier step renamed |
+| `typo-recipe.json` | by hand | a step whose `columns` is text instead of a list |

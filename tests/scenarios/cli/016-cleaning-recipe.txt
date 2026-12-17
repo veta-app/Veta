@@ -1,0 +1,84 @@
+# A cleaning recipe on text as typed in forms: trim and title case names,
+# collapse double spaces, lower-case emails, read amounts with a thousands
+# comma and dates as dd/mm/yyyy (what doesn't fit becomes null), split
+# codes into three parts, rename, fill and drop nulls, sort.
+$ apply clean-messy.json messy.parquet -o clean.parquet
+Applied 11 steps; saved clean.parquet
+
+$ schema clean.parquet
+raw_name: string
+amount: float64
+date: date
+code.1: string
+code.2: string
+code.3: string
+email: string
+
+$ head clean.parquet -n 20
+raw_name      │  amount │ date       │ code.1 │ code.2 │ code.3 │ email
+string        │ float64 │ date       │ string │ string │ string │ string
+──────────────┼─────────┼────────────┼────────┼────────┼────────┼─────────────────
+Ana García    │  1234.5 │ 2026-01-03 │ A      │ 001    │ ES     │ ana@example.com
+Gina          │    42.0 │ null       │ G      │ 7      │ IT     │ gina@
+Eva Lopez     │    35.0 │ 2026-02-01 │ E      │ 005    │ DE     │ eva@example.com
+Ben Smith     │    12.5 │ 2025-12-31 │ B      │ 002    │ FR     │ ben@example.com
+Hugo B.       │   0.001 │ 2007-07-07 │ H      │ 008    │ ES     │ hugo@example.com
+              │     0.0 │ null       │ D      │ 004    │ PT-X   │ null
+Dan O'Neil    │     0.0 │ null       │        │ null   │ null   │ dan@example.org
+Félix  Martín │     0.0 │ null       │ F      │ 006    │ ES     │ felix@example.es
+Carla Ruiz    │    -7.0 │ 2024-02-29 │ C      │ 003    │ null   │ carla@example
+
+# Amounts: "3,5" read with a thousands comma is 35; "1.000.000,25" and
+# "abc" don't fit and become 0 after the fill. Dates: 29/02/2025 doesn't
+# exist, 1/2/2026 has one digit and fits, ISO and dotted dates don't
+# (date stats: #298).
+$ stats clean.parquet -c amount
+column │ type    │ count │ nulls │ distinct │ min  │ max    │     mean │  std dev │ q1 │ median │ q3
+───────┼─────────┼───────┼───────┼──────────┼──────┼────────┼──────────┼──────────┼────┼────────┼───
+amount │ float64 │     9 │     0 │        7 │ -7.0 │ 1234.5 │ 146.3334 │ 385.0632 │  0 │  0.001 │ 35
+
+# Codes split at "-" into at most three parts; the last keeps the rest.
+$ stats clean.parquet -c code.3 --top --lengths
+column │ type   │ count │ nulls │ distinct │ min │ max  │ mean │ std dev │   q1 │ median │   q3 │ length            │ most frequent
+───────┼────────┼───────┼───────┼──────────┼─────┼──────┼──────┼─────────┼──────┼────────┼──────┼───────────────────┼──────────────
+code.3 │ string │     7 │     2 │        5 │ DE  │ PT-X │ null │    null │ null │   null │ null │ 2–4 (mean 2.2857) │ ES
+
+# apply takes Parquet only, and says so poorly (#320); convert first.
+$ convert messy.parquet messy.csv
+Wrote 10 rows to messy.csv
+
+$! apply clean-messy.json messy.csv -o clean2.parquet
+veta-cli: Parquet error: Parquet error: Invalid Parquet file. Corrupt footer
+
+$ convert messy.csv messy2.parquet
+Saved messy2.parquet
+
+$ apply clean-messy.json messy2.parquet -o clean2.parquet
+Applied 11 steps; saved clean2.parquet
+
+# 8 rows, not 9: CSV has no empty text apart from null, so the empty name
+# comes back null and is dropped.
+$ head clean2.parquet -n 3
+raw_name   │  amount │ date       │ code.1 │ code.2 │ code.3 │ email
+string     │ float64 │ date       │ string │ string │ string │ string
+───────────┼─────────┼────────────┼────────┼────────┼────────┼─────────────────
+Ana García │  1234.5 │ 2026-01-03 │ A      │ 001    │ ES     │ ana@example.com
+Gina       │    42.0 │ null       │ G      │ 7      │ IT     │ gina@
+Eva Lopez  │    35.0 │ 2026-02-01 │ E      │ 005    │ DE     │ eva@example.com
+(3 of 8 rows)
+
+# A formula naming a column renamed by an earlier step; the file is not
+# changed.
+$! apply stale-column-recipe.json messy.parquet
+veta-cli: Recipe step 2: at character 1: no column named "amount_text"
+
+$ schema messy.parquet
+raw_name: string
+amount_text: string
+date_text: string
+code: string
+email: string
+
+# A step written by hand with a mistake (#321).
+$! apply typo-recipe.json messy.parquet
+veta-cli: Recipe: data did not match any variant of untagged enum List at line 9 column 7
