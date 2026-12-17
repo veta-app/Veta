@@ -491,7 +491,7 @@ impl GridView {
     }
 
     /// Selected screen columns, inclusive span.
-    fn selected_display_columns(&self) -> Option<Range<usize>> {
+    pub(crate) fn selected_display_columns(&self) -> Option<Range<usize>> {
         match (self.span, self.selected) {
             (Span::Columns(a, b), _) => Some(a.min(b)..a.max(b) + 1),
             (_, Some((_, c))) => Some(c..c + 1),

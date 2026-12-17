@@ -319,7 +319,25 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
                 Some("entry") => MenuTarget::Entry,
                 Some("field") => MenuTarget::Field,
                 Some("rows") => MenuTarget::Rows,
-                Some(name) => MenuTarget::Column(column(app, name)?),
+                Some(name) => {
+                    // As a right-click on the header: it selects the column
+                    // first, unless it is already selected.
+                    let c = column(app, name)?;
+                    let selected = active_tab(app)?
+                        .grid
+                        .selected_display_columns()
+                        .is_some_and(|r| r.contains(&c));
+                    if !selected {
+                        grid(
+                            app,
+                            GridEvent::SelectColumns {
+                                column: c,
+                                extend: false,
+                            },
+                        )?;
+                    }
+                    MenuTarget::Column(c)
+                }
             };
             let id = app.active.ok_or("no file open")?;
             let position = iced::Point::ORIGIN;
