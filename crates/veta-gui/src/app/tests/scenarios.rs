@@ -34,9 +34,9 @@
 
 use super::*;
 use crate::dialogs::{
-    CastMessage, CastTarget, ColumnMessage, DecimalMark, Delimiter, Direction, FilterMessage,
-    ImportMessage, Matching, Nulls, Quote, ReplaceMessage, RowPlace, RowsMessage, Separator,
-    SortMessage,
+    CastMessage, CastTarget, ColumnMessage, CustomMessage, DecimalMark, Delimiter, Direction,
+    FilterMessage, ImportMessage, Matching, Nulls, Quote, ReplaceMessage, RowPlace, RowsMessage,
+    Separator, SortMessage,
 };
 use crate::document::FilterOp;
 use std::fmt::Write as _;
@@ -49,7 +49,7 @@ fn gui_scenarios() {
         &scenario::root().join("gui"),
         |_| app(),
         |app, dir, step| {
-            let words = split_words(&step.command);
+            let words = command_words(&step.command);
             let errors_before = app.errors.len();
             // An import reports values that didn't fit in a banner: output,
             // not a failure.
@@ -84,6 +84,34 @@ fn gui_scenarios() {
             }
         },
     );
+}
+
+/// The command's words. What `type` and `paste` type, and the value of
+/// `fill [N] FIELD VALUE`, are taken as written, quotes included (formulas
+/// have quotes of their own).
+fn command_words(command: &str) -> Vec<String> {
+    let (name, rest) = command.split_once(' ').unwrap_or((command, ""));
+    let rest = rest.trim_start();
+    match name {
+        "type" | "paste" => vec![name.into(), rest.into()],
+        "fill" => {
+            let mut words = vec![name.to_string()];
+            let mut rest = rest;
+            // [N] FIELD, then the value.
+            while let Some(word) = rest.split(' ').next().filter(|w| !w.is_empty()) {
+                words.push(word.into());
+                rest = rest[word.len()..].trim_start();
+                if word.parse::<usize>().is_err() {
+                    break;
+                }
+            }
+            if !rest.is_empty() {
+                words.push(rest.into());
+            }
+            words
+        }
+        _ => split_words(command),
+    }
 }
 
 fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
@@ -287,6 +315,7 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
                         "ReplaceDialog" => StepMessage::Replace(ReplaceMessage::Apply),
                         "CastDialog" => StepMessage::Cast(CastMessage::Apply),
                         "ColumnDialog" => StepMessage::Column(ColumnMessage::Submit),
+                        "CustomDialog" => StepMessage::Custom(CustomMessage::Apply),
                         other => return Err(format!("ok: not supported in {other}")),
                     })
                 }
@@ -527,6 +556,11 @@ fn fill(app: &mut App, words: &[String]) -> Result<String, String> {
                     )?),
                     _ => return Err(unknown()),
                 }),
+                "CustomDialog" => StepMessage::Custom(match field {
+                    "name" => CustomMessage::Name(value),
+                    "formula" => CustomMessage::Expression(value),
+                    _ => return Err(unknown()),
+                }),
                 "ColumnDialog" => StepMessage::Column(match field {
                     "name" => ColumnMessage::Name(value),
                     _ => return Err(unknown()),
@@ -737,7 +771,8 @@ fn status(app: &App) -> String {
         if let Some(start) = text.find("error: Some(\"") {
             let rest = &text[start + 13..];
             let end = rest.find("\")").unwrap_or(rest.len());
-            let _ = writeln!(out, "dialog error: {}", &rest[..end]);
+            let error = rest[..end].replace("\\\"", "\"");
+            let _ = writeln!(out, "dialog error: {error}");
         }
     }
     if let Some(edit) = &app.edit {

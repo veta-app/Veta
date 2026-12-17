@@ -1,0 +1,110 @@
+# A typical sales file: decimals for money, a UTC timestamp, nulls in
+# discount. Stats (checked against pandas, std dev of the population:
+# #299), a CSV for a spreadsheet, and a tight memory budget.
+$ info sales.parquet
+File:        sales.parquet
+Size:        2.4 KiB (2.3 KiB uncompressed)
+Rows:        40
+Columns:     9
+Row groups:  1 (max 40 rows)
+Format:      1.0
+Created by:  DuckDB version v2.0.1 (build 8d78114e90)
+
+Writer: format 1.0, 40 rows per row group
+column     │ compression │ encoding │ dictionary │ statistics │ bloom
+───────────┼─────────────┼──────────┼────────────┼────────────┼──────
+order_id   │ zstd        │ plain    │ no         │ chunk      │ no
+day        │ zstd        │ plain    │ no         │ chunk      │ no
+region     │ zstd        │ plain    │ yes        │ chunk      │ yes
+product    │ zstd        │ plain    │ yes        │ chunk      │ yes
+qty        │ zstd        │ plain    │ no         │ chunk      │ no
+unit_price │ zstd        │ plain    │ yes        │ chunk      │ yes
+discount   │ zstd        │ plain    │ no         │ chunk      │ no
+customer   │ zstd        │ plain    │ yes        │ chunk      │ yes
+placed_at  │ zstd        │ plain    │ no         │ chunk      │ no
+
+$ head sales.parquet -n 3
+order_id │ day        │ region │ product │   qty │    unit_price │       discount │ customer │ placed_at
+   int64 │ date       │ string │ string  │ int32 │ decimal(8, 2) │ decimal(22, 2) │ string   │ timestamp[us, UTC]
+─────────┼────────────┼────────┼─────────┼───────┼───────────────┼────────────────┼──────────┼─────────────────────
+    1001 │ 2026-01-08 │ South  │ Stapler │     5 │          7.25 │           0.05 │ Stark    │ 2026-01-01T21:11:00Z
+    1002 │ 2026-01-15 │ East   │ Paper   │     9 │          4.99 │           0.10 │ Hooli    │ 2026-01-02T09:22:00Z
+    1003 │ 2026-01-22 │ West   │ Folder  │     4 │          0.85 │           0.15 │ Umbrella │ 2026-01-02T21:33:00Z
+(3 of 40 rows)
+
+$ stats sales.parquet -c qty -c unit_price -c discount
+column     │ type           │ count │ nulls │ distinct │ min  │ max   │   mean │ std dev │   q1 │ median │   q3
+───────────┼────────────────┼───────┼───────┼──────────┼──────┼───────┼────────┼─────────┼──────┼────────┼─────
+qty        │ int32          │    40 │     0 │        9 │ 1    │ 9     │   5.15 │  2.5744 │    3 │      5 │ 7.25
+unit_price │ decimal(8, 2)  │    40 │     0 │        5 │ 0.85 │ 18.50 │  6.558 │  6.4318 │  1.2 │   4.99 │ 7.25
+discount   │ decimal(22, 2) │    34 │     6 │        4 │ 0.00 │ 0.15  │ 0.0794 │  0.0557 │ 0.05 │  0.075 │ 0.15
+
+# The CSV keeps decimals exact and writes timestamps in ISO 8601 with Z.
+$ keep-rows sales.parquet --top 3 -o first.parquet
+Saved first.parquet
+
+$ convert first.parquet first.csv
+Wrote 3 rows to first.csv
+
+$ cat first.csv
+order_id,day,region,product,qty,unit_price,discount,customer,placed_at
+1001,2026-01-08,South,Stapler,5,7.25,0.05,Stark,2026-01-01T21:11:00Z
+1002,2026-01-15,East,Paper,9,4.99,0.10,Hooli,2026-01-02T09:22:00Z
+1003,2026-01-22,West,Folder,4,0.85,0.15,Umbrella,2026-01-02T21:33:00Z
+
+# JSON: decimals are numbers, with their scale (0.10).
+$ convert first.parquet first.ndjson
+Wrote 3 rows to first.ndjson
+
+$ cat first.ndjson
+{"order_id":1001,"day":"2026-01-08","region":"South","product":"Stapler","qty":5,"unit_price":7.25,"discount":0.05,"customer":"Stark","placed_at":"2026-01-01T21:11:00Z"}
+{"order_id":1002,"day":"2026-01-15","region":"East","product":"Paper","qty":9,"unit_price":4.99,"discount":0.10,"customer":"Hooli","placed_at":"2026-01-02T09:22:00Z"}
+{"order_id":1003,"day":"2026-01-22","region":"West","product":"Folder","qty":4,"unit_price":0.85,"discount":0.15,"customer":"Umbrella","placed_at":"2026-01-02T21:33:00Z"}
+
+# Remove two ranges of rows at once.
+$ remove-rows sales.parquet --rows 1-10,31-40
+Saved sales.parquet
+
+$ head sales.parquet -n 2
+order_id │ day        │ region │ product │   qty │    unit_price │       discount │ customer │ placed_at
+   int64 │ date       │ string │ string  │ int32 │ decimal(8, 2) │ decimal(22, 2) │ string   │ timestamp[us, UTC]
+─────────┼────────────┼────────┼─────────┼───────┼───────────────┼────────────────┼──────────┼─────────────────────
+    1011 │ 2026-03-19 │ West   │ Stapler │     9 │          7.25 │           0.15 │ Globex   │ 2026-01-06T23:01:00Z
+    1012 │ 2026-03-26 │ North  │ Paper   │     4 │          4.99 │           null │ Acme     │ 2026-01-07T11:12:00Z
+(2 of 20 rows)
+
+$ info sales.parquet
+File:        sales.parquet
+Size:        3.1 KiB (1.1 KiB uncompressed)
+Rows:        20
+Columns:     9
+Row groups:  1 (max 20 rows)
+Format:      1.0
+Created by:  parquet-rs version […]
+
+Metadata:
+  ARROW:schema = […]
+
+Writer: format 1.0, 20 rows per row group
+column     │ compression │ encoding │ dictionary │ statistics │ bloom
+───────────┼─────────────┼──────────┼────────────┼────────────┼──────
+order_id   │ zstd        │ plain    │ no         │ chunk      │ no
+day        │ zstd        │ plain    │ no         │ chunk      │ no
+region     │ zstd        │ plain    │ yes        │ chunk      │ yes
+product    │ zstd        │ plain    │ yes        │ chunk      │ yes
+qty        │ zstd        │ plain    │ no         │ chunk      │ no
+unit_price │ zstd        │ plain    │ yes        │ chunk      │ yes
+discount   │ zstd        │ plain    │ no         │ chunk      │ no
+customer   │ zstd        │ plain    │ yes        │ chunk      │ yes
+placed_at  │ zstd        │ plain    │ no         │ chunk      │ no
+
+# A tiny memory budget still works on a small file.
+$ stats sales.parquet -c qty --memory 1M
+column │ type  │ count │ nulls │ distinct │ min │ max │ mean │ std dev │ q1 │ median │   q3
+───────┼───────┼───────┼───────┼──────────┼─────┼─────┼──────┼─────────┼────┼────────┼─────
+qty    │ int32 │    20 │     0 │        9 │ 1   │ 9   │ 5.15 │  2.6129 │  3 │      5 │ 7.25
+
+$! stats sales.parquet -c qty --memory lots
+error: invalid value 'lots' for '--memory <SIZE>': "lots" is not a memory size; use e.g. 512M, 4G or 25%
+
+For more information, try '--help'.
