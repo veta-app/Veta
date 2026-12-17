@@ -22,3 +22,5 @@ Parquet files were made (pyarrow 26.0.1, DuckDB 2.0.1).
 | `typo-recipe.json` | by hand | a step whose `columns` is text instead of a list |
 | `last-order.json` | by hand | a recipe for `sales.parquet`: a filter with AND/OR/NOT, a two-key sort, unique, shift, an inserted column, a set cell, keep and reorder columns, reverse |
 | `excel-names-recipe.json` | by hand | a filter using a spreadsheet function name (`ISNULL`) |
+| `order-lines.json` | by hand | a recipe for `nested.parquet`: unnest a struct, explode a list of structs, unnest it, filter, a formula on the new columns, implode back per id and city |
+| `nested-fields.json` | by hand | a recipe for `nested.parquet`: add and remove struct fields (in a struct and inside a list), explode a list of text, drop columns |
