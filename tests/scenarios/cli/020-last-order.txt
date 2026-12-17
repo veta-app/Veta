@@ -1,0 +1,35 @@
+# A recipe with the row steps not seen yet: the last North or South order
+# with a discount, per customer. Filter (AND, OR, NOT, is_null), sort by
+# customer then newest first, unique keeping the first, shift qty down a
+# row (the previous customer's), an inserted column with one cell set, keep
+# and reorder columns, reverse. Checked against DuckDB:
+#   with f as (select * from sales where region in ('North','South') and
+#   discount is not null) select … qualify row_number() over (partition by
+#   customer order by placed_at desc) = 1
+$ apply last-order.json sales.parquet -o last.parquet
+Applied 9 steps; saved last.parquet
+
+$ head last.parquet
+note    │ customer │   qty │ placed_at
+string  │ string   │ int32 │ timestamp[us, UTC]
+────────┼──────────┼───────┼─────────────────────
+null    │ Umbrella │     5 │ 2026-01-18T03:03:00Z
+null    │ Stark    │     8 │ 2026-01-20T03:47:00Z
+null    │ Initech  │     3 │ 2026-01-21T16:20:00Z
+null    │ Hooli    │     9 │ 2026-01-17T14:52:00Z
+checked │ Globex   │  null │ 2026-01-16T02:19:00Z
+
+$ schema last.parquet
+note: string
+customer: string
+qty: int32
+placed_at: timestamp[us, UTC]
+
+# The recipe, applied a second time to its own result, filters on a column
+# no longer there.
+$! apply last-order.json last.parquet
+veta-cli: Recipe step 1: at character 2: no column named "region"
+
+# A spreadsheet habit: ISNULL instead of is_null; no hint (#333).
+$! apply excel-names-recipe.json sales.parquet
+veta-cli: Recipe step 1: at character 5: unknown function ISNULL

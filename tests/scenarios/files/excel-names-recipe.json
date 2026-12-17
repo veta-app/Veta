@@ -1,0 +1,12 @@
+{
+  "format": "veta-recipe",
+  "version": 2,
+  "name": "excel habits",
+  "steps": [
+    {
+      "filter": {
+        "condition": "NOT ISNULL([discount])"
+      }
+    }
+  ]
+}

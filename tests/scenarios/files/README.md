@@ -20,3 +20,5 @@ Parquet files were made (pyarrow 26.0.1, DuckDB 2.0.1).
 | `clean-messy.json` | by hand | a recipe for `messy.parquet`: trim, title case, replace, lower case, casts with formats, split, rename, fill nulls, drop nulls, sort |
 | `stale-column-recipe.json` | by hand | a formula naming a column an earlier step renamed |
 | `typo-recipe.json` | by hand | a step whose `columns` is text instead of a list |
+| `last-order.json` | by hand | a recipe for `sales.parquet`: a filter with AND/OR/NOT, a two-key sort, unique, shift, an inserted column, a set cell, keep and reorder columns, reverse |
+| `excel-names-recipe.json` | by hand | a filter using a spreadsheet function name (`ISNULL`) |
