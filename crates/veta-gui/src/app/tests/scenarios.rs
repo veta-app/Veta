@@ -782,6 +782,11 @@ fn status(app: &App) -> String {
             doc.num_rows(),
             doc.schema().fields().len()
         );
+        // What the Steps pane marks: the step that stopped the others.
+        if let crate::document::Status::Broken { step, error } = doc.status() {
+            let _ = step;
+            let _ = writeln!(out, "broken: {}", crate::i18n::errors::error_text(&error));
+        }
     }
     if let Ok(tab) = active_tab(app)
         && let Some(filter) = tab.grid.filter()
