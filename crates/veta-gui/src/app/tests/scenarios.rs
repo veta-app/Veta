@@ -5,7 +5,8 @@
 //! after each command. See `veta_testkit::scenario` for the file format.
 //!
 //! Commands (rows count from 1, as on screen; columns by name):
-//! - `open FILE…`: open files as tabs, as from the file manager.
+//! - `open FILE…`: open files as tabs, as from the file manager (Parquet,
+//!   or JSON and JSON lines, imported; CSV goes through `import`).
 //! - `show [FIRST-LAST]`: the table of the active tab (rows in sight, at
 //!   most 15, or the rows given).
 //! - `status`: title, row count, banners, the cell editor's error.
@@ -142,10 +143,23 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
         "open" => {
             for name in &words[1..] {
                 let path = dir.join(name);
-                let result = Document::open(&path).map(Loaded::new);
+                // JSON is imported, as the app does (CSV goes through the
+                // Import dialog: `import`).
+                let json = veta_core::convert::ImportFormat::from_path(&path)
+                    == Some(veta_core::convert::ImportFormat::Json);
+                let result = if json {
+                    crate::app::documents::import(&path, &mut |_| true, |p| {
+                        veta_core::DataFrame::new()
+                            .with_progress(p)
+                            .read_json(&path)
+                    })
+                    .map(|(doc, _)| Loaded::new(doc))
+                } else {
+                    Document::open(&path).map(Loaded::new)
+                };
                 let ok = result.is_ok();
                 let _ = app.update(Message::Opened(path, result));
-                if ok {
+                if ok && !json {
                     finish_reading_into_memory(app);
                 }
             }
