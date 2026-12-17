@@ -1,0 +1,16 @@
+{
+  "format": "veta-recipe",
+  "version": 2,
+  "name": "report columns",
+  "steps": [
+    {"sort": {"keys": [["day", "asc"], ["order_id", "asc"]], "nulls_first": false}},
+    {"apply_formula": {"name": "month", "formula": "format(start_of([day], \"month\"), \"%Y-%m\")"}},
+    {"apply_formula": {"name": "weekday", "formula": "weekday([day])"}},
+    {"apply_formula": {"name": "due", "formula": "[day] + days(30)"}},
+    {"apply_formula": {"name": "net", "formula": "round([qty] * [unit_price] * (1 - fill_null([discount], 0)), 2)"}},
+    {"apply_formula": {"name": "running", "formula": "cum_sum([net])"}},
+    {"apply_formula": {"name": "size", "formula": "ifs([qty] >= 8, \"large\", [qty] >= 4, \"medium\", \"small\")"}},
+    {"apply_formula": {"name": "ref", "formula": "concat_with(\"-\", upper(left([customer], 3)), pad_start(cast([order_id] - 1000, \"string\"), 3, \"0\"))"}},
+    {"keep_columns": {"columns": ["ref", "day", "month", "weekday", "due", "qty", "size", "net", "running"]}}
+  ]
+}
