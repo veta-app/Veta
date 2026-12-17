@@ -25,6 +25,9 @@ $ head people.parquet -n 2
 
 - Numbers match to 12 significant digits (maths libraries differ in the
   last digits between systems).
+- `[…]` in an expected line matches any text: use it for what changes with
+  library versions (`Created by: parquet-rs version […]`, the encoded
+  `ARROW:schema`), never for data.
 - `# known: #123` marks a scenario that fails because of issue #123: it is
   reported, not failed, until the issue is fixed.
 - To fill in outputs, write the commands and run

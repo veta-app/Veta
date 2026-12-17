@@ -47,7 +47,7 @@ Created by:  parquet-cpp-arrow version 26.0.1
 Metadata:
   source = veta test files
   team = qa
-  ARROW:schema = /////wACAAAQAAAAAAAKAA4ABgAFAAgACgAAAAABBAAQAAAAAAAKAAwAAAAEAAgACgAAAGgAAAAEAAAA… (696 B)
+  ARROW:schema = […]
 
 Writer: format 2.x, 5 rows per row group
 column │ compression │ encoding │ dictionary │ statistics │ bloom

@@ -14,8 +14,10 @@
 //! lines after a command, up to the next `$` or `#` line, are its expected
 //! output (trailing blank lines ignored). Numbers are compared to 12
 //! significant digits, as maths libraries differ in the last digits from one
-//! OS to another. `VETA_BLESS=1` writes the actual outputs into the files
-//! instead of comparing (check them by eye before committing).
+//! OS to another; `[…]` in an expected line matches any text (a library
+//! version). `VETA_BLESS=1` writes the actual outputs into the files instead
+//! of comparing, keeping the steps whose old output still matches (check
+//! them by eye before committing).
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -172,11 +174,15 @@ pub fn output_lines(output: &str) -> Vec<String> {
 }
 
 /// Two lines are the same if their text matches, numbers to 12 significant
-/// digits.
+/// digits. `[…]` in the expected line matches any text (a library version,
+/// an encoded schema).
 fn same_line(want: &str, got: &str) -> bool {
     let (want, got) = (want.trim_end(), got.trim_end());
     if want == got {
         return true;
+    }
+    if want.contains(ANY) {
+        return matches_any(want, got);
     }
     let (a, b) = (tokens(want), tokens(got));
     a.len() == b.len()
@@ -185,6 +191,26 @@ fn same_line(want: &str, got: &str) -> bool {
             (Token::Text(x), Token::Text(y)) => x == y,
             _ => false,
         })
+}
+
+/// Matches any text in an expected line.
+const ANY: &str = "[…]";
+
+/// `got` is `want` with each `[…]` replaced by some text.
+fn matches_any(want: &str, got: &str) -> bool {
+    let parts: Vec<&str> = want.split(ANY).collect();
+    let (first, last) = (parts[0], parts[parts.len() - 1]);
+    if !got.starts_with(first) || got.len() < first.len() + last.len() || !got.ends_with(last) {
+        return false;
+    }
+    let mut rest = &got[first.len()..got.len() - last.len()];
+    for part in &parts[1..parts.len() - 1] {
+        match rest.find(part) {
+            Some(i) => rest = &rest[i + part.len()..],
+            None => return false,
+        }
+    }
+    true
 }
 
 fn close(a: f64, b: f64) -> bool {
@@ -375,8 +401,12 @@ fn bless_file(scenario: &Scenario, outcomes: &[Outcome]) {
         out.push('\n');
         i += 1;
         if line.starts_with("$ ") || line.starts_with("$! ") {
-            for l in output_lines(&outcomes[step].output) {
-                out.push_str(&l);
+            // Old lines that still match are kept, with their `[…]`.
+            let old = &scenario.steps[step].expected;
+            let new = output_lines(&outcomes[step].output);
+            let keep = old.len() == new.len() && old.iter().zip(&new).all(|(a, b)| same_line(a, b));
+            for l in if keep { old } else { &new } {
+                out.push_str(l);
                 out.push('\n');
             }
             step += 1;
@@ -414,6 +444,12 @@ mod tests {
         assert!(!same_line("mean │ 0.31", "mean │ 0.3"));
         assert!(!same_line("col1 2", "col1 3"));
         assert!(same_line("x1 │ 2", "x1 │ 2.0000000000001"));
+        assert!(same_line(
+            "by: parquet-rs version […]",
+            "by: parquet-rs version 60.0.0"
+        ));
+        assert!(same_line("a = […]… ([…] B)", "a = /xyz… (856 B)"));
+        assert!(!same_line("a = […] B", "a = 856 KiB"));
 
         let dir = crate::TempDir::new();
         let path = dir.join("s.txt");

@@ -15,3 +15,5 @@ Parquet files were made (pyarrow 26.0.1, DuckDB 2.0.1).
 | `products.csv` | by hand | 5 products, comma-separated, a quoted value with a comma, empty cells |
 | `ventas_es.csv` | by hand | Spanish style: `;` separator, decimal comma, dd/mm/yyyy dates, an empty and a bad number |
 | `events.ndjson` | by hand | 4 JSON lines with a nested user object, a list, a null and a key appearing late |
+| `top-sales.json` | by hand | a recipe for `sales.parquet`: filter, formula column, sort, keep columns |
+| `broken-recipe.json` | by hand | a recipe that names columns `sales.parquet` doesn't have |

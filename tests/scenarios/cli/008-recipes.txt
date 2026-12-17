@@ -28,10 +28,10 @@ Rows:        30
 Columns:     4
 Row groups:  1 (max 30 rows)
 Format:      1.0
-Created by:  parquet-rs version 60.0.0
+Created by:  parquet-rs version […]
 
 Metadata:
-  ARROW:schema = /////yQBAAAQAAAAAAAKAAwACgAJAAQACgAAABAAAAAAAQQACAAIAAAABAAIAAAABAAAAAQAAAC4AAAA… (400 B)
+  ARROW:schema = […]
 
 Writer: format 1.0, 30 rows per row group
 column   │ compression │ encoding │ dictionary │ statistics │ bloom

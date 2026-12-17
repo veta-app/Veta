@@ -20,6 +20,9 @@
 //!   condition or sort key N, from 1), e.g. `fill column city`,
 //!   `fill 2 op Greater`, `fill add`; `ok`: its Apply (OK) button.
 //! - `clear-filter`: the filter bar's Clear.
+//! - `remove-step N`, `move-step N M`, `edit-step N`: the Steps pane's
+//!   buttons (steps from 1); `preview-step N`: click step N to see the data
+//!   after it (0: the source); `confirm yes|no`: answer its question.
 //! - `expand COLUMN`, `collapse COLUMN`: show a struct's fields as
 //!   sub-columns (view only), or fold them back (COLUMN: a sub-column).
 //! - `save [FILE]`: Save, or Save As to FILE.
@@ -188,6 +191,29 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
         "collapse" => {
             let column = column(app, arg(1)?)?;
             grid(app, GridEvent::Collapse { column })
+        }
+        "remove-step" => {
+            let _ = app.update(Message::RemoveStep(number(arg(1)?)?));
+            Ok(String::new())
+        }
+        "move-step" => {
+            let (from, to) = (number(arg(1)?)?, number(arg(2)?)?);
+            let _ = app.update(Message::MoveStep(from, to));
+            Ok(String::new())
+        }
+        "edit-step" => {
+            let _ = app.update(Message::EditStep(number(arg(1)?)?));
+            Ok(String::new())
+        }
+        "preview-step" => {
+            let id = app.active.ok_or("no file open")?;
+            let level = arg(1)?.parse::<usize>().map_err(|e| e.to_string())?;
+            let _ = app.update(Message::PreviewStep(id, level));
+            Ok(String::new())
+        }
+        "confirm" => {
+            let _ = app.update(Message::ConfirmStep(arg(1)? == "yes"));
+            Ok(String::new())
         }
         "clear-filter" => {
             let _ = app.update(Message::ClearFilter);

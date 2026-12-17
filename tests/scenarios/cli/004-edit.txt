@@ -43,12 +43,12 @@ Rows:        11
 Columns:     7
 Row groups:  3 (max 5 rows)
 Format:      2.x
-Created by:  parquet-rs version 60.0.0
+Created by:  parquet-rs version […]
 
 Metadata:
   source = veta test files
   team = qa
-  ARROW:schema = /////xACAAAQAAAAAAAKAA4ADAALAAQACgAAABQAAAAAAAABBAAKAAwAAAAIAAQACgAAAAgAAABkAAAA… (716 B)
+  ARROW:schema = […]
 
 Writer: format 2.x, 5 rows per row group
 column │ compression │ encoding │ dictionary │ statistics │ bloom

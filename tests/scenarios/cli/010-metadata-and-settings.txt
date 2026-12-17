@@ -1,0 +1,116 @@
+# File and column metadata, and writer settings: read, change, and check
+# that the data stays the same. (`meta list` is left out: it prints the
+# writer's ARROW:schema, which changes with the library version; #309.)
+$ meta get people.parquet team
+qa
+
+$ meta get people.parquet source
+veta test files
+
+$ meta set people.parquet owner "Data team"
+Saved people.parquet
+
+$ meta set people.parquet team analytics
+Saved people.parquet
+
+$ meta get people.parquet owner
+Data team
+
+$ meta get people.parquet team
+analytics
+
+$ meta remove people.parquet source
+Saved people.parquet
+
+$! meta get people.parquet source
+veta-cli: no metadata key "source"
+
+# Column metadata lives in the schema.
+$ meta set people.parquet -c score unit points
+Saved people.parquet
+
+$ meta list people.parquet -c score
+unit = points
+
+$ meta get people.parquet -c score unit
+points
+
+# Missing keys and columns.
+$! meta get people.parquet nothing
+veta-cli: no metadata key "nothing"
+
+$! meta remove people.parquet nothing
+veta-cli: no metadata key "nothing"
+
+$! meta set people.parquet -c nothing unit points
+veta-cli: no column named "nothing"
+
+# Writer settings as read from the file.
+$ writer-settings people.parquet
+Writer: format 2.x, 5 rows per row group
+column │ compression │ encoding │ dictionary │ statistics │ bloom
+───────┼─────────────┼──────────┼────────────┼────────────┼──────
+id     │ snappy      │ plain    │ yes        │ chunk      │ no
+name   │ snappy      │ plain    │ yes        │ chunk      │ no
+city   │ snappy      │ plain    │ yes        │ chunk      │ no
+age    │ snappy      │ plain    │ yes        │ chunk      │ no
+score  │ snappy      │ plain    │ yes        │ chunk      │ no
+joined │ snappy      │ plain    │ yes        │ chunk      │ no
+active │ snappy      │ plain    │ no         │ chunk      │ no
+
+# Change compression and row groups; the values are unchanged.
+$ writer-settings people.parquet --compression zstd --level 9 --row-group-rows 4 -o packed.parquet
+Saved packed.parquet
+
+$ writer-settings people.parquet --column score --encoding byte-stream-split -o packed2.parquet
+Saved packed2.parquet
+
+$ writer-settings packed.parquet
+Writer: format 2.x, 4 rows per row group
+column │ compression │ encoding │ dictionary │ statistics │ bloom
+───────┼─────────────┼──────────┼────────────┼────────────┼──────
+id     │ zstd        │ plain    │ yes        │ chunk      │ no
+name   │ zstd        │ plain    │ yes        │ chunk      │ no
+city   │ zstd        │ plain    │ yes        │ chunk      │ no
+age    │ zstd        │ plain    │ yes        │ chunk      │ no
+score  │ zstd        │ plain    │ yes        │ chunk      │ no
+joined │ zstd        │ plain    │ yes        │ chunk      │ no
+active │ zstd        │ plain    │ no         │ chunk      │ no
+
+$ info packed.parquet
+File:        packed.parquet
+Size:        4.5 KiB (1.3 KiB uncompressed)
+Rows:        12
+Columns:     7
+Row groups:  3 (max 4 rows)
+Format:      2.x
+Created by:  parquet-rs version […]
+
+Metadata:
+  team = analytics
+  owner = Data team
+  ARROW:schema = […]
+
+Writer: format 2.x, 4 rows per row group
+column │ compression │ encoding │ dictionary │ statistics │ bloom
+───────┼─────────────┼──────────┼────────────┼────────────┼──────
+id     │ zstd        │ plain    │ yes        │ chunk      │ no
+name   │ zstd        │ plain    │ yes        │ chunk      │ no
+city   │ zstd        │ plain    │ yes        │ chunk      │ no
+age    │ zstd        │ plain    │ yes        │ chunk      │ no
+score  │ zstd        │ plain    │ yes        │ chunk      │ no
+joined │ zstd        │ plain    │ yes        │ chunk      │ no
+active │ zstd        │ plain    │ no         │ chunk      │ no
+
+$ head packed.parquet -n 3
+   id │ name   │ city   │   age │   score │ joined     │ active
+int64 │ string │ string │ int32 │ float64 │ date       │ bool
+──────┼────────┼────────┼───────┼─────────┼────────────┼───────
+    1 │ Ana    │ Madrid │    34 │     7.5 │ 2021-03-14 │ true
+    2 │ Ben    │ Paris  │    28 │     6.0 │ 2022-07-01 │ false
+    3 │ Carla  │ Madrid │    45 │    9.25 │ 2020-01-31 │ true
+(3 of 12 rows)
+
+# An encoding a column type can't use.
+$! writer-settings people.parquet --column name --encoding byte-stream-split
+veta-cli: byte_stream_split encoding does not apply to column name
