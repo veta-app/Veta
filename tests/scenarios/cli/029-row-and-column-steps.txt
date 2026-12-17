@@ -1,0 +1,31 @@
+# Recipe steps not tried before: reverse, drop and keep rows by position,
+# insert rows, merge and combine columns, move a column, shift every
+# column, fill up. Checked by hand against people.parquet: reversed
+# (12..1), row 0 dropped (11..1), the first 8 kept (11..4), an empty row
+# at 2, then everything one row down (row 4 falls off the end) and the
+# null ids filled from the row below.
+# Merging: one null counts as empty text ("Jon / "), both null give null
+# (the inserted row).
+$ apply people-rows.json people.parquet -o rows.parquet
+Applied 9 steps; saved rows.parquet
+$ schema rows.parquet
+active: bool
+id: int64
+who: string
+numbers: struct
+  age: int32
+  score: float64
+joined: date
+$ head rows.parquet -n 20
+active │    id │ who            │ numbers                            │ joined
+bool   │ int64 │ string         │ struct<age: int32, score: float64> │ date
+───────┼───────┼────────────────┼────────────────────────────────────┼───────────
+null   │    11 │ null           │ null                               │ null
+true   │    11 │ Karen / Berlin │ {age: 41, score: null}             │ 2021-10-05
+true   │    10 │ Jon /          │ {age: 30, score: 6.25}             │ 2022-12-31
+null   │     9 │ null           │ {age: null, score: null}           │ null
+false  │     9 │ Inés / Lisbon  │ {age: 23, score: 9.5}              │ 2025-06-15
+true   │     8 │ Hugo / Berlin  │ {age: 61, score: 4.75}             │ 2018-09-09
+null   │     7 │ Gina / Madrid  │ {age: 27, score: 7.0}              │ 2024-02-29
+true   │     6 │ Félix / Paris  │ {age: 38, score: 5.5}              │ 2023-02-28
+false  │     5 │ Eva / Lisbon   │ {age: 52, score: 8.0}              │ 2019-05-20

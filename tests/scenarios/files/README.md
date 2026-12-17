@@ -25,3 +25,4 @@ Parquet files were made (pyarrow 26.0.1, DuckDB 2.0.1).
 | `order-lines.json` | by hand | a recipe for `nested.parquet`: unnest a struct, explode a list of structs, unnest it, filter, a formula on the new columns, implode back per id and city |
 | `nested-fields.json` | by hand | a recipe for `nested.parquet`: add and remove struct fields (in a struct and inside a list), explode a list of text, drop columns |
 | `report-columns.json` | by hand | a recipe for `sales.parquet`: a two-key sort, then formulas with dates (`start_of`, `format`, `weekday`, `+ days`), rounding, a running total, `ifs`, text (`concat_with`, `upper`, `left`, `pad_start`, `cast`), keep columns |
+| `people-rows.json` | by hand | a recipe for `people.parquet`: reverse, drop and keep rows by position, insert rows, merge and combine columns, move a column, shift all columns, fill nulls up |

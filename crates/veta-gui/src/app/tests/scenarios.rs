@@ -34,8 +34,9 @@
 //! - `expand COLUMN`, `collapse COLUMN`: show a struct's fields as
 //!   sub-columns (view only), or fold them back (COLUMN: a sub-column).
 //! - `cell`: the selected cell's text, as the formula bar shows it.
-//! - `menu ITEM [cell|item|entry|field|rows|COLUMN]`: right-click (on the
-//!   selected cell by default) and pick ITEM (`ClearCell`, `AddField`, …).
+//! - `menu ITEM [cell|item|entry|field|rows|blank|COLUMN]`: right-click (on
+//!   the selected cell by default; `blank`: the empty area) and pick ITEM
+//!   (`ClearCell`, `AddField`, `AddRow`, …).
 //! - `save [FILE]`: Save, or Save As to FILE; `file-info FILE`: a saved
 //!   file's metadata and writer settings, read back.
 //! - In the Metadata dialog: `fill scope N` (0 the file, N column N),
@@ -52,7 +53,8 @@ use crate::dialogs::{
     CastMessage, CastTarget, CollectMessage, ColumnMessage, CombineMessage, CustomMessage,
     DecimalMark, Delimiter, Direction, FilterMessage, FormatMessage, ImportMessage, Matching,
     MergeMessage, Nulls, Quote, ReplaceMessage, RowPlace, RowsMessage, ScopeChoice, Separator,
-    SortMessage, SplitKeep, SplitMessage, SplitMode, WriterMessage,
+    SortMessage, SplitKeep, SplitMessage, SplitMode, TypeChoice, TypeOption, TypeStep,
+    WriterMessage,
 };
 use crate::document::FilterOp;
 use std::fmt::Write as _;
@@ -333,6 +335,7 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
                 Some("entry") => MenuTarget::Entry,
                 Some("field") => MenuTarget::Field,
                 Some("rows") => MenuTarget::Rows,
+                Some("blank") => MenuTarget::Blank,
                 Some(name) => {
                     // As a right-click on the header: it selects the column
                     // first, unless it is already selected.
@@ -728,6 +731,22 @@ fn fill(app: &mut App, words: &[String]) -> Result<String, String> {
                 }),
                 "ColumnDialog" => StepMessage::Column(match field {
                     "name" => ColumnMessage::Name(value),
+                    // The column's type, or (`item-type`) its list's items.
+                    "type" | "item-type" => {
+                        let path = if field == "type" {
+                            vec![]
+                        } else {
+                            vec![TypeStep::Item]
+                        };
+                        let option = match value.as_str() {
+                            "List" => TypeOption::List,
+                            "FixedList" => TypeOption::FixedList,
+                            "Struct" => TypeOption::Struct,
+                            "Map" => TypeOption::Map,
+                            plain => TypeOption::Plain(pick(&TypeChoice::ALL, plain)?),
+                        };
+                        ColumnMessage::Type(path, option)
+                    }
                     _ => return Err(unknown()),
                 }),
                 "FormatDialog" => StepMessage::Format(match field {
