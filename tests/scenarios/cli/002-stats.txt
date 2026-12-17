@@ -1,0 +1,34 @@
+# Statistics of number columns, as a table and as JSON. Checked against
+# pandas: age mean 36.1667, quartiles 27.75 / 35 / 42; score skips its two
+# nulls (count 10, mean 7.225). Std dev is the population's (#299).
+$ stats people.parquet -c id -c age -c score
+column │ type    │ count │ nulls │ distinct │ min  │ max │    mean │ std dev │     q1 │ median │    q3
+───────┼─────────┼───────┼───────┼──────────┼──────┼─────┼─────────┼─────────┼────────┼────────┼──────
+id     │ int64   │    12 │     0 │       12 │ 1    │ 12  │     6.5 │  3.4521 │   3.75 │    6.5 │  9.25
+age    │ int32   │    12 │     0 │       12 │ 19   │ 61  │ 36.1667 │ 11.6679 │  27.75 │     35 │    42
+score  │ float64 │    10 │     2 │       10 │ 4.75 │ 9.5 │   7.225 │  1.5225 │ 6.0625 │   7.25 │ 8.375
+
+$ stats people.parquet -c score --json
+[
+  {
+    "column": "score",
+    "type": "float64",
+    "count": 10,
+    "nulls": 2,
+    "distinct": 10,
+    "min": 4.75,
+    "max": 9.5,
+    "mean": 7.225,
+    "std_dev": 1.5225389978585113,
+    "q1": 6.0625,
+    "median": 7.25,
+    "q3": 8.375
+  }
+]
+
+# A decimal column written by DuckDB, and an integer column.
+$ stats sales.parquet -c unit_price -c qty
+column     │ type          │ count │ nulls │ distinct │ min  │ max   │  mean │ std dev │  q1 │ median │   q3
+───────────┼───────────────┼───────┼───────┼──────────┼──────┼───────┼───────┼─────────┼─────┼────────┼─────
+unit_price │ decimal(8, 2) │    40 │     0 │        5 │ 0.85 │ 18.50 │ 6.558 │  6.4318 │ 1.2 │   4.99 │ 7.25
+qty        │ int32         │    40 │     0 │        9 │ 1    │ 9     │  5.15 │  2.5744 │   3 │      5 │ 7.25

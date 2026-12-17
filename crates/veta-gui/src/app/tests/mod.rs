@@ -15,6 +15,7 @@ mod documents;
 mod editing;
 mod nested;
 mod rows;
+mod scenarios;
 mod steps;
 
 fn app() -> App {

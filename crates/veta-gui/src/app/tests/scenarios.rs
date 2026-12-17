@@ -1,0 +1,453 @@
+//! Runs the GUI scenarios in `tests/scenarios/gui` (#293): what a user does
+//! in the app, one command per `$` line, and what the app must show after
+//! it. Messages go through `App::update` as the window sends them; work the
+//! app does on other threads (steps, statistics, saving) is run in place
+//! after each command. See `veta_testkit::scenario` for the file format.
+//!
+//! Commands (rows count from 1, as on screen; columns by name):
+//! - `open FILE…`: open files as tabs, as from the file manager.
+//! - `show [FIRST-LAST]`: the table of the active tab (rows in sight, at
+//!   most 15, or the rows given).
+//! - `status`: title, row count, banners, the cell editor's error.
+//! - `steps`: the applied steps as the Steps pane names them.
+//! - `select ROW COLUMN`, `rows FIRST[-LAST]`, `columns FIRST[-LAST]`:
+//!   click a cell, row numbers or column headers.
+//! - `type TEXT`: start typing in the selected cell; `key NAME`: Enter,
+//!   Escape, Delete, Up, Down, Left, Right, Home, End, Ctrl+Z, Ctrl+Y, …
+//! - `click ACTION`: a ribbon button (`SortAscending`, `Undo`, …).
+//! - `save [FILE]`: Save, or Save As to FILE.
+
+use super::*;
+use std::fmt::Write as _;
+use veta_testkit::scenario::{self, Outcome, split_words};
+
+#[test]
+fn gui_scenarios() {
+    scenario::run_all(
+        &scenario::root().join("gui"),
+        |_| app(),
+        |app, dir, step| {
+            let words = split_words(&step.command);
+            let errors_before = app.errors.len();
+            match run(app, dir, &words) {
+                Ok(output) => {
+                    settle(app);
+                    // A command that ends in an error banner failed.
+                    let new_errors = &app.errors[errors_before.min(app.errors.len())..];
+                    if new_errors.is_empty() {
+                        Outcome {
+                            failed: false,
+                            output,
+                        }
+                    } else {
+                        Outcome {
+                            failed: true,
+                            output: format!("{output}{}", new_errors.join("\n")),
+                        }
+                    }
+                }
+                Err(e) => Outcome {
+                    failed: true,
+                    output: e,
+                },
+            }
+        },
+    );
+}
+
+fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
+    let arg = |i: usize| -> Result<&str, String> {
+        words
+            .get(i)
+            .map(String::as_str)
+            .ok_or_else(|| format!("{}: missing argument {i}", words[0]))
+    };
+    match words.first().map(String::as_str).unwrap_or("") {
+        "open" => {
+            for name in &words[1..] {
+                let path = dir.join(name);
+                let result = Document::open(&path).map(Loaded::new);
+                let ok = result.is_ok();
+                let _ = app.update(Message::Opened(path, result));
+                if ok {
+                    finish_reading_into_memory(app);
+                }
+            }
+            Ok(String::new())
+        }
+        "show" => {
+            let range = match words.get(1) {
+                Some(r) => Some(rows(r)?),
+                None => None,
+            };
+            show(app, range)
+        }
+        "status" => Ok(status(app)),
+        "steps" => {
+            let doc = active_doc(app)?;
+            Ok(doc
+                .steps()
+                .iter()
+                .enumerate()
+                .map(|(i, op)| format!("{}. {}\n", i + 1, crate::i18n::model::step_name(op)))
+                .collect())
+        }
+        "select" => {
+            let row = number(arg(1)?)?;
+            let column = column(app, arg(2)?)?;
+            grid(app, GridEvent::Select { row, column })
+        }
+        "rows" => {
+            let range = rows(arg(1)?)?;
+            grid(
+                app,
+                GridEvent::SelectRows {
+                    row: range.start,
+                    extend: false,
+                },
+            )?;
+            grid(
+                app,
+                GridEvent::SelectRows {
+                    row: range.end - 1,
+                    extend: true,
+                },
+            )
+        }
+        "columns" => {
+            let (first, last) = match arg(1)?.split_once('-') {
+                Some((a, b)) => (column(app, a)?, column(app, b)?),
+                None => {
+                    let c = column(app, arg(1)?)?;
+                    (c, c)
+                }
+            };
+            grid(
+                app,
+                GridEvent::SelectColumns {
+                    column: first,
+                    extend: false,
+                },
+            )?;
+            grid(
+                app,
+                GridEvent::SelectColumns {
+                    column: last,
+                    extend: true,
+                },
+            )
+        }
+        "type" => {
+            let text = words[1..].join(" ");
+            if app.edit.is_some() {
+                let _ = app.update(Message::EditInput(text));
+                Ok(String::new())
+            } else {
+                grid(
+                    app,
+                    GridEvent::StartEdit {
+                        initial: Some(text),
+                    },
+                )
+            }
+        }
+        "key" => key(app, arg(1)?),
+        "click" => {
+            let action = action(arg(1)?)?;
+            let _ = app.update(Message::Action(action));
+            Ok(String::new())
+        }
+        "save" => {
+            let id = app.active.ok_or("no file open")?;
+            let target = words.get(1).map(|f| dir.join(f));
+            let job = app
+                .workbook
+                .get(id)
+                .ok_or("no document")?
+                .save_job(target)
+                .map_err(|e| crate::i18n::errors::error_text(&e))?;
+            app.saving = Some(id);
+            let _ = app.update(Message::Saved(id, job.run(&mut |_| true).map(Slot::new)));
+            Ok(String::new())
+        }
+        other => Err(format!("unknown command {other:?}")),
+    }
+}
+
+/// Runs the work the app hands to other threads, as they would.
+fn settle(app: &mut App) {
+    for _ in 0..20 {
+        if let Some(c) = &app.computing {
+            let (id, target) = (c.document, c.target);
+            finish_job(app, id, target);
+        } else if app.stats.running.is_some() {
+            finish_stats(app);
+        } else {
+            return;
+        }
+    }
+}
+
+fn active_doc(app: &App) -> Result<&Document, String> {
+    app.active
+        .and_then(|id| app.workbook.get(id))
+        .ok_or_else(|| "no file open".to_string())
+}
+
+fn active_tab(app: &App) -> Result<&Tab, String> {
+    let id = app.active.ok_or("no file open")?;
+    app.tabs
+        .iter()
+        .find(|t| t.id == id)
+        .ok_or_else(|| "no tab".to_string())
+}
+
+fn grid(app: &mut App, event: GridEvent) -> Result<String, String> {
+    let id = app.active.ok_or("no file open")?;
+    let _ = app.update(Message::Grid(id, event));
+    Ok(String::new())
+}
+
+/// A row number from 1, as an index.
+fn number(text: &str) -> Result<usize, String> {
+    match text.parse::<usize>() {
+        Ok(n) if n > 0 => Ok(n - 1),
+        _ => Err(format!("not a row number: {text}")),
+    }
+}
+
+/// `5` or `2-7` (from 1, both included) as indices.
+fn rows(text: &str) -> Result<std::ops::Range<usize>, String> {
+    match text.split_once('-') {
+        Some((a, b)) => Ok(number(a)?..number(b)? + 1),
+        None => {
+            let n = number(text)?;
+            Ok(n..n + 1)
+        }
+    }
+}
+
+/// The screen column named `name` (fields joined with dots).
+fn column(app: &App, name: &str) -> Result<usize, String> {
+    let (columns, _) = active_tab(app)?.grid.layout();
+    columns
+        .iter()
+        .position(|(n, _)| n == name)
+        .ok_or_else(|| format!("no column {name:?} on screen"))
+}
+
+fn key(app: &mut App, name: &str) -> Result<String, String> {
+    let nav = |nav| GridEvent::Navigate(nav);
+    let editing = app.edit.is_some();
+    let message = match name {
+        "Enter" if editing => Message::CommitEdit,
+        "Enter" => {
+            return grid(app, GridEvent::StartEdit { initial: None });
+        }
+        "Escape" => Message::Escape,
+        "Delete" => {
+            return grid(app, GridEvent::ClearCell);
+        }
+        "Up" if editing => return grid(app, GridEvent::EditMove(Nav::Up)),
+        "Down" if editing => return grid(app, GridEvent::EditMove(Nav::Down)),
+        "Tab" if editing => return grid(app, GridEvent::EditMove(Nav::Right)),
+        "Up" => return grid(app, nav(Nav::Up)),
+        "Down" => return grid(app, nav(Nav::Down)),
+        "Left" => return grid(app, nav(Nav::Left)),
+        "Right" => return grid(app, nav(Nav::Right)),
+        "Home" => return grid(app, nav(Nav::RowStart)),
+        "End" => return grid(app, nav(Nav::RowEnd)),
+        "Ctrl+Home" => return grid(app, nav(Nav::Top)),
+        "Ctrl+End" => return grid(app, nav(Nav::Bottom)),
+        "PageDown" => return grid(app, nav(Nav::PageDown)),
+        "PageUp" => return grid(app, nav(Nav::PageUp)),
+        "Tab" => Message::Tab(false),
+        "Shift+Tab" => Message::Tab(true),
+        "F1" => Message::Key(Action::Shortcuts),
+        other => {
+            let combo = other
+                .strip_prefix("Ctrl+")
+                .ok_or_else(|| format!("unknown key {other:?}"))?;
+            let (shift, letter) = match combo.strip_prefix("Shift+") {
+                Some(l) => (true, l),
+                None => (false, combo),
+            };
+            let action =
+                Action::for_key(letter, shift).ok_or_else(|| format!("no shortcut {other:?}"))?;
+            Message::Key(action)
+        }
+    };
+    let _ = app.update(message);
+    Ok(String::new())
+}
+
+/// A ribbon action by its name (`SortAscending`).
+fn action(name: &str) -> Result<Action, String> {
+    use Action as A;
+    const ALL: &[Action] = &[
+        A::New,
+        A::Open,
+        A::Save,
+        A::SaveAs,
+        A::Close,
+        A::Import,
+        A::Export,
+        A::LoadRecipe,
+        A::SaveRecipe,
+        A::Undo,
+        A::Redo,
+        A::Copy,
+        A::Cut,
+        A::Paste,
+        A::KeepColumns,
+        A::RemoveColumns,
+        A::AddColumn,
+        A::DuplicateColumn,
+        A::RenameColumn,
+        A::MoveColumnLeft,
+        A::MoveColumnRight,
+        A::FilterRows,
+        A::KeepRows,
+        A::RemoveRows,
+        A::InsertRowsAt,
+        A::SortAscending,
+        A::SortDescending,
+        A::CustomSort,
+        A::ExpandStruct,
+        A::CombineStruct,
+        A::CollectList,
+        A::ExpandAll,
+        A::ExplodeList,
+        A::DataType,
+        A::ReplaceValues,
+        A::FillDown,
+        A::FillUp,
+        A::SplitColumn,
+        A::MergeColumns,
+        A::FormatText,
+        A::CustomColumn,
+        A::IndexColumn,
+        A::ToggleDetails,
+        A::AppliedSteps,
+        A::StatisticsPane,
+        A::FileMetadata,
+        A::WriterSettings,
+        A::ZoomIn,
+        A::ZoomOut,
+        A::ZoomReset,
+        A::Settings,
+        A::Shortcuts,
+        A::About,
+    ];
+    ALL.iter()
+        .copied()
+        .find(|a| format!("{a:?}") == name)
+        .ok_or_else(|| format!("unknown action {name:?}"))
+}
+
+/// The active tab's table as text: a header of names and types, then the
+/// rows with their numbers; `▸` marks the selected cell, `…` a cell not
+/// read yet.
+fn show(app: &App, range: Option<std::ops::Range<usize>>) -> Result<String, String> {
+    let tab = active_tab(app)?;
+    let (columns, num_rows) = tab.grid.layout();
+    let first = tab.grid.first_row();
+    let range = range.unwrap_or(first..(first + 15).min(num_rows));
+    let selected = tab.grid.selected();
+    let mut table: Vec<Vec<String>> = vec![
+        std::iter::once("row".to_string())
+            .chain(columns.iter().map(|(n, _)| n.clone()))
+            .collect(),
+        std::iter::once(String::new())
+            .chain(columns.iter().map(|(_, t)| t.clone()))
+            .collect(),
+    ];
+    for r in range.start..range.end.min(num_rows) {
+        let mut line = vec![(r + 1).to_string()];
+        for c in 0..columns.len() {
+            let text = match tab.grid.value(r, c) {
+                Some(Some(t)) => t.to_string(),
+                Some(None) => "null".to_string(),
+                None => "…".to_string(),
+            };
+            let mark = if selected.map(|(sr, _)| sr) == Some(r)
+                && selected_screen_column(app, tab) == Some(c)
+            {
+                "▸"
+            } else {
+                ""
+            };
+            line.push(format!("{mark}{text}"));
+        }
+        table.push(line);
+    }
+    let widths: Vec<usize> = (0..table[0].len())
+        .map(|c| {
+            table
+                .iter()
+                .map(|l| l[c].chars().count())
+                .max()
+                .unwrap_or(0)
+        })
+        .collect();
+    let mut out = String::new();
+    for line in &table {
+        let cells: Vec<String> = line
+            .iter()
+            .zip(&widths)
+            .map(|(t, w)| format!("{t:<w$}"))
+            .collect();
+        let _ = writeln!(out, "{}", cells.join(" │ ").trim_end());
+    }
+    let _ = writeln!(out, "({} rows)", num_rows);
+    Ok(out)
+}
+
+/// The selected cell's screen column.
+fn selected_screen_column(app: &App, tab: &Tab) -> Option<usize> {
+    let (targets, _) = tab.grid.selected_targets()?;
+    let (source, path) = targets.first()?;
+    let doc = app.workbook.get(tab.id)?;
+    let schema = doc
+        .schema_at(doc.evaluated_steps())
+        .unwrap_or_else(|| doc.schema());
+    let mut name = vec![schema.field(*source).name().clone()];
+    name.extend(path.iter().cloned());
+    let name = name.join(".");
+    let (columns, _) = tab.grid.layout();
+    columns.iter().position(|(n, _)| *n == name)
+}
+
+fn status(app: &App) -> String {
+    let mut out = String::new();
+    let _ = writeln!(out, "title: {}", app.title());
+    if let Ok(doc) = active_doc(app) {
+        let _ = writeln!(
+            out,
+            "rows: {}, columns: {}",
+            doc.num_rows(),
+            doc.schema().fields().len()
+        );
+    }
+    if let Some(dialog) = &app.dialog {
+        let _ = writeln!(out, "dialog: {}", dialog_name(dialog));
+    }
+    if let Some(edit) = &app.edit {
+        let _ = writeln!(out, "editing: {:?}", edit.text);
+        if let Some(error) = &edit.error {
+            let _ = writeln!(out, "editor error: {error}");
+        }
+    }
+    for error in &app.errors {
+        let _ = writeln!(out, "error: {error}");
+    }
+    if let Some(notice) = &app.notice {
+        let _ = writeln!(out, "notice: {notice}");
+    }
+    out
+}
+
+fn dialog_name(dialog: &Dialog) -> String {
+    let text = format!("{dialog:?}");
+    text.split(['(', ' ', '{']).next().unwrap_or("").to_string()
+}

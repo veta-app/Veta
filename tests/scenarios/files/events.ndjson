@@ -1,0 +1,4 @@
+{"id": 1, "user": {"name": "Ana", "langs": ["es", "en"]}, "amount": 10.5}
+{"id": 2, "user": {"name": "Ben", "langs": []}, "amount": null}
+{"id": 3, "user": null, "amount": 3}
+{"id": 4, "user": {"name": "Carla", "langs": ["pt"]}, "extra": "late key", "amount": 7.25}

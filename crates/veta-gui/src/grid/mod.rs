@@ -564,6 +564,18 @@ impl GridView {
         self.cell(row, column).map(Option::as_deref)
     }
 
+    /// The screen columns' names (fields joined with dots) and types, and
+    /// the row count: for scenario tests.
+    #[cfg(test)]
+    pub(crate) fn layout(&self) -> (Vec<(String, String)>, usize) {
+        let columns = self
+            .columns
+            .iter()
+            .map(|c| (c.key.join("."), c.type_name.clone()))
+            .collect();
+        (columns, self.num_rows)
+    }
+
     /// Error from the last read, if it failed.
     pub fn error(&self) -> Option<&str> {
         self.error.as_deref()

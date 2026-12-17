@@ -1,0 +1,61 @@
+# Inspect a file written by another tool (pyarrow): its layout, schema and
+# first rows. people.parquet: 12 rows in 3 row groups, a null city and score.
+$ schema people.parquet
+id: int64
+name: string
+city: string
+age: int32
+score: float64
+joined: date
+active: bool
+
+$ head people.parquet -n 4
+   id │ name   │ city   │   age │   score │ joined     │ active
+int64 │ string │ string │ int32 │ float64 │ date       │ bool
+──────┼────────┼────────┼───────┼─────────┼────────────┼───────
+    1 │ Ana    │ Madrid │    34 │     7.5 │ 2021-03-14 │ true
+    2 │ Ben    │ Paris  │    28 │     6.0 │ 2022-07-01 │ false
+    3 │ Carla  │ Madrid │    45 │    9.25 │ 2020-01-31 │ true
+    4 │ Dan    │ null   │    19 │    null │ 2025-11-02 │ true
+(4 of 12 rows)
+
+$ head people.parquet
+   id │ name   │ city   │   age │   score │ joined     │ active
+int64 │ string │ string │ int32 │ float64 │ date       │ bool
+──────┼────────┼────────┼───────┼─────────┼────────────┼───────
+    1 │ Ana    │ Madrid │    34 │     7.5 │ 2021-03-14 │ true
+    2 │ Ben    │ Paris  │    28 │     6.0 │ 2022-07-01 │ false
+    3 │ Carla  │ Madrid │    45 │    9.25 │ 2020-01-31 │ true
+    4 │ Dan    │ null   │    19 │    null │ 2025-11-02 │ true
+    5 │ Eva    │ Lisbon │    52 │     8.0 │ 2019-05-20 │ false
+    6 │ Félix  │ Paris  │    38 │     5.5 │ 2023-02-28 │ true
+    7 │ Gina   │ Madrid │    27 │     7.0 │ 2024-02-29 │ null
+    8 │ Hugo   │ Berlin │    61 │    4.75 │ 2018-09-09 │ true
+    9 │ Inés   │ Lisbon │    23 │     9.5 │ 2025-06-15 │ false
+   10 │ Jon    │ null   │    30 │    6.25 │ 2022-12-31 │ true
+(10 of 12 rows)
+
+$ info people.parquet
+File:        people.parquet
+Size:        4.6 KiB (1.9 KiB uncompressed)
+Rows:        12
+Columns:     7
+Row groups:  3 (max 5 rows)
+Format:      2.x
+Created by:  parquet-cpp-arrow version 26.0.1
+
+Metadata:
+  source = veta test files
+  team = qa
+  ARROW:schema = /////wACAAAQAAAAAAAKAA4ABgAFAAgACgAAAAABBAAQAAAAAAAKAAwAAAAEAAgACgAAAGgAAAAEAAAA… (696 B)
+
+Writer: format 2.x, 5 rows per row group
+column │ compression │ encoding │ dictionary │ statistics │ bloom
+───────┼─────────────┼──────────┼────────────┼────────────┼──────
+id     │ snappy      │ plain    │ yes        │ chunk      │ no
+name   │ snappy      │ plain    │ yes        │ chunk      │ no
+city   │ snappy      │ plain    │ yes        │ chunk      │ no
+age    │ snappy      │ plain    │ yes        │ chunk      │ no
+score  │ snappy      │ plain    │ yes        │ chunk      │ no
+joined │ snappy      │ plain    │ yes        │ chunk      │ no
+active │ snappy      │ plain    │ no         │ chunk      │ no

@@ -1,0 +1,17 @@
+# Fixed test files
+
+Small files the scenarios start from. They are kept as they are, never
+regenerated: scenarios check exact values. `make.py` records how the
+Parquet files were made (pyarrow 26.0.1, DuckDB 2.0.1).
+
+| File | Made by | Holds |
+|---|---|---|
+| `people.parquet` | pyarrow | 12 people: id, name (accents), city (2 nulls), age (int32), score (2 nulls), joined (date, a 29 February), active (bool, 1 null); 3 row groups (5, 5, 2), snappy, file metadata `source`, `team` |
+| `sales.parquet` | DuckDB | 40 orders: order_id, day, region, product, qty, unit_price (decimal(8,2)), discount (decimal, 6 nulls), customer, placed_at (timestamp, UTC); zstd |
+| `nested.parquet` | pyarrow | 6 rows: address (struct), tags (list of text, empty and null lists), counts (map text → int64), orders (list of structs), point (fixed-size list of 2); one row null in every nested column |
+| `messy.parquet` | pyarrow | 10 rows of text as typed in forms: names with spaces and mixed case, amounts with `,` and `.`, dates in several formats, codes with `-`, emails; empty strings and nulls; uncompressed |
+| `types.parquet` | pyarrow | 4 rows of less common types: int8, uint16, uint64, float32, decimal128(12,3), time, duration, timestamp in Europe/Madrid, timestamp (ms), binary, large text, dictionary; row 3 null everywhere; gzip |
+| `empty.parquet` | pyarrow | no rows; id, name, when |
+| `products.csv` | by hand | 5 products, comma-separated, a quoted value with a comma, empty cells |
+| `ventas_es.csv` | by hand | Spanish style: `;` separator, decimal comma, dd/mm/yyyy dates, an empty and a bad number |
+| `events.ndjson` | by hand | 4 JSON lines with a nested user object, a list, a null and a key appearing late |

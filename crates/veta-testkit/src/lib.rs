@@ -5,6 +5,7 @@
 #![allow(clippy::unwrap_used)] // Test-only crate: panicking on setup failure is intended.
 
 pub mod fixtures;
+pub mod scenario;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
