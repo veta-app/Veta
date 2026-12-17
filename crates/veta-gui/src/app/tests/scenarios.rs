@@ -32,6 +32,9 @@
 //!   after it (0: the source); `confirm yes|no`: answer its question.
 //! - `expand COLUMN`, `collapse COLUMN`: show a struct's fields as
 //!   sub-columns (view only), or fold them back (COLUMN: a sub-column).
+//! - `cell`: the selected cell's text, as the formula bar shows it.
+//! - `menu ITEM [cell|item|entry|field|rows|COLUMN]`: right-click (on the
+//!   selected cell by default) and pick ITEM (`ClearCell`, `AddField`, …).
 //! - `save [FILE]`: Save, or Save As to FILE; `file-info FILE`: a saved
 //!   file's metadata and writer settings, read back.
 //! - In the Metadata dialog: `fill scope N` (0 the file, N column N),
@@ -298,6 +301,35 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
             Ok(String::new())
         }
         "file-info" => file_info(&dir.join(arg(1)?)),
+        // The selected cell's text, as the formula bar shows it.
+        "cell" => {
+            let id = app.active.ok_or("no file open")?;
+            Ok(match app.cell_value(id) {
+                Some(Some(text)) => format!("{text:?}"),
+                Some(None) => "null".into(),
+                None => "no cell selected".into(),
+            })
+        }
+        "menu" => {
+            // Right-click on the selection (or TARGET), then the item.
+            let item = pick(&MENU_ITEMS, arg(1)?)?;
+            let target = match words.get(2).map(String::as_str) {
+                None | Some("cell") => MenuTarget::Cell,
+                Some("item") => MenuTarget::Item,
+                Some("entry") => MenuTarget::Entry,
+                Some("field") => MenuTarget::Field,
+                Some("rows") => MenuTarget::Rows,
+                Some(name) => MenuTarget::Column(column(app, name)?),
+            };
+            let id = app.active.ok_or("no file open")?;
+            let position = iced::Point::ORIGIN;
+            let _ = app.update(Message::Grid(
+                id,
+                GridEvent::ContextMenu { target, position },
+            ));
+            let _ = app.update(Message::Menu(item));
+            Ok(String::new())
+        }
         "cat" => std::fs::read_to_string(dir.join(arg(1)?)).map_err(|e| e.to_string()),
         "paste" => {
             // What the clipboard holds, as typed: \t between cells, \n
@@ -749,6 +781,49 @@ fn file_info(path: &Path) -> Result<String, String> {
     }
     Ok(out)
 }
+
+/// The right-click menu's items, for `menu`.
+const MENU_ITEMS: [MenuItem; 39] = [
+    MenuItem::AddColumn,
+    MenuItem::AddField,
+    MenuItem::AddFormulaColumn,
+    MenuItem::AddInside,
+    MenuItem::AddRow,
+    MenuItem::ChangeType,
+    MenuItem::ClearCell,
+    MenuItem::Copy,
+    MenuItem::Cut,
+    MenuItem::DeleteItem,
+    MenuItem::DeleteRows,
+    MenuItem::DuplicateColumn,
+    MenuItem::EditCell,
+    MenuItem::EditKey,
+    MenuItem::ExcludeValue,
+    MenuItem::FillDown,
+    MenuItem::FillUp,
+    MenuItem::FilterColumn,
+    MenuItem::FormatText,
+    MenuItem::InsertColumnLeft,
+    MenuItem::InsertColumnRight,
+    MenuItem::InsertFormulaLeft,
+    MenuItem::InsertFormulaRight,
+    MenuItem::InsertItem,
+    MenuItem::InsertItemBelow,
+    MenuItem::InsertRowsAbove,
+    MenuItem::InsertRowsBelow,
+    MenuItem::KeepColumns,
+    MenuItem::KeepRows,
+    MenuItem::KeepValue,
+    MenuItem::MoveColumnLeft,
+    MenuItem::MoveColumnRight,
+    MenuItem::Paste,
+    MenuItem::RemoveColumns,
+    MenuItem::RemoveField,
+    MenuItem::RenameColumn,
+    MenuItem::ReplaceValues,
+    MenuItem::SortAscending,
+    MenuItem::SortDescending,
+];
 
 /// A compression by name (`Zstd`, `Gzip`, …), at its default level.
 fn compression(name: &str) -> Result<Compression, String> {
