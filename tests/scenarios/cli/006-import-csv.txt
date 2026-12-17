@@ -1,0 +1,33 @@
+# CSV to Parquet: types are guessed per column; quoted commas, empty cells
+# and a column with an empty value keep their meaning.
+$ convert products.csv products.parquet
+Saved products.parquet
+
+$ schema products.parquet
+id: int64
+product: string
+price: float64
+in_stock: bool
+added: date
+
+$ head products.parquet
+   id │ product        │   price │ in_stock │ added
+int64 │ string         │ float64 │ bool     │ date
+──────┼────────────────┼─────────┼──────────┼───────────
+    1 │ Pens           │     1.2 │ true     │ 2026-01-05
+    2 │ Paper          │    4.99 │ true     │ 2026-01-07
+    3 │ Ink            │    18.5 │ false    │ 2026-02-01
+    4 │ Stapler, heavy │    7.25 │ true     │ null
+    5 │ Folder         │    0.85 │ null     │ 2026-03-10
+
+# Back to CSV: the same text as the input, apart from number formatting.
+$ convert products.parquet back.csv
+Wrote 5 rows to back.csv
+
+$ cat back.csv
+id,product,price,in_stock,added
+1,Pens,1.2,true,2026-01-05
+2,Paper,4.99,true,2026-01-07
+3,Ink,18.5,false,2026-02-01
+4,"Stapler, heavy",7.25,true,
+5,Folder,0.85,,2026-03-10

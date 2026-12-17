@@ -1,0 +1,174 @@
+# Filter rows through the Filter dialog: one condition, then two, then
+# conditions that need care (nulls, text case, any/all). The filter is a
+# view, not a step: the file keeps its rows until Keep Rows (GUI 005).
+$ open people.parquet
+
+# Filter on the selected column: the dialog starts on it.
+$ select 1 city
+
+$ click FilterRows
+
+$ status
+title: people.parquet — Veta
+rows: 12, columns: 7
+dialog: FilterDialog
+
+$ fill value Madrid
+
+$ ok
+
+$ show
+row │ id    │ name   │ city    │ age   │ score   │ joined     │ active
+    │ int64 │ string │ string  │ int32 │ float64 │ date       │ bool
+1   │ 1     │ Ana    │ ▸Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
+2   │ 3     │ Carla  │ Madrid  │ 45    │ 9.25    │ 2020-01-31 │ true
+3   │ 7     │ Gina   │ Madrid  │ 27    │ 7.0     │ 2024-02-29 │ null
+4   │ 12    │ Luis   │ Madrid  │ 36    │ 8.5     │ 2020-04-01 │ false
+(4 rows)
+
+$ steps
+
+# Clear it, then two conditions: from Madrid or Paris (any).
+$ clear-filter
+
+$ click FilterRows
+
+$ fill value Madrid
+
+$ fill add
+
+$ fill 2 column city
+
+$ fill 2 value Paris
+
+$ fill matching Any
+
+$ ok
+
+$ show
+row │ id    │ name   │ city    │ age   │ score   │ joined     │ active
+    │ int64 │ string │ string  │ int32 │ float64 │ date       │ bool
+1   │ 1     │ Ana    │ ▸Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
+2   │ 2     │ Ben    │ Paris   │ 28    │ 6.0     │ 2022-07-01 │ false
+3   │ 3     │ Carla  │ Madrid  │ 45    │ 9.25    │ 2020-01-31 │ true
+4   │ 6     │ Félix  │ Paris   │ 38    │ 5.5     │ 2023-02-28 │ true
+5   │ 7     │ Gina   │ Madrid  │ 27    │ 7.0     │ 2024-02-29 │ null
+6   │ 12    │ Luis   │ Madrid  │ 36    │ 8.5     │ 2020-04-01 │ false
+(6 rows)
+
+# Rows with no city are left out by "city = Madrid"; "is null" finds them.
+$ clear-filter
+
+$ click FilterRows
+
+$ fill op IsNull
+
+$ ok
+
+$ show
+row │ id    │ name   │ city   │ age   │ score   │ joined     │ active
+    │ int64 │ string │ string │ int32 │ float64 │ date       │ bool
+1   │ 4     │ Dan    │ ▸null  │ 19    │ null    │ 2025-11-02 │ true
+2   │ 10    │ Jon    │ null   │ 30    │ 6.25    │ 2022-12-31 │ true
+(2 rows)
+
+# Text tests: "contains" is case-insensitive unless asked.
+$ clear-filter
+
+$ select 1 name
+
+$ click FilterRows
+
+$ fill op Contains
+
+$ fill value AN
+
+$ ok
+
+$ show
+row │ id    │ name   │ city   │ age   │ score   │ joined     │ active
+    │ int64 │ string │ string │ int32 │ float64 │ date       │ bool
+1   │ 1     │ ▸Ana   │ Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
+2   │ 4     │ Dan    │ null   │ 19    │ null    │ 2025-11-02 │ true
+(2 rows)
+
+$ clear-filter
+
+$ click FilterRows
+
+$ fill op Contains
+
+$ fill value AN
+
+$ fill case yes
+
+$ ok
+
+$ show
+row │ id    │ name   │ city   │ age   │ score   │ joined │ active
+    │ int64 │ string │ string │ int32 │ float64 │ date   │ bool
+(0 rows)
+
+# A number comparison, then a condition on another column: Add, as
+# GUI 005 checks the dialog doesn't do it alone (#304).
+$ clear-filter
+
+$ select 1 age
+
+$ click FilterRows
+
+$ fill op Greater
+
+$ fill value 30
+
+$ ok
+
+$ status
+title: people.parquet — Veta
+rows: 12, columns: 7
+filter: showing age is greater than "30"
+
+$ click FilterRows
+
+$ fill add
+
+$ fill 2 column score
+
+$ fill 2 op IsNotNull
+
+$ ok
+
+$ show
+row │ id    │ name   │ city   │ age   │ score   │ joined     │ active
+    │ int64 │ string │ string │ int32 │ float64 │ date       │ bool
+1   │ 1     │ Ana    │ Madrid │ ▸34   │ 7.5     │ 2021-03-14 │ true
+2   │ 3     │ Carla  │ Madrid │ 45    │ 9.25    │ 2020-01-31 │ true
+3   │ 5     │ Eva    │ Lisbon │ 52    │ 8.0     │ 2019-05-20 │ false
+4   │ 6     │ Félix  │ Paris  │ 38    │ 5.5     │ 2023-02-28 │ true
+5   │ 8     │ Hugo   │ Berlin │ 61    │ 4.75    │ 2018-09-09 │ true
+6   │ 12    │ Luis   │ Madrid │ 36    │ 8.5     │ 2020-04-01 │ false
+(6 rows)
+
+$ status
+title: people.parquet — Veta
+rows: 12, columns: 7
+filter: showing age is greater than "30" and score is not null
+
+# A value that is not a number for a number column is refused in the dialog.
+$ clear-filter
+
+$ select 1 age
+
+$ click FilterRows
+
+$ fill op Greater
+
+$ fill value thirty
+
+$ ok
+
+$ status
+title: people.parquet — Veta
+rows: 12, columns: 7
+dialog: FilterDialog
+dialog error: Can't compare int32 and string

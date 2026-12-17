@@ -285,7 +285,8 @@ pub fn files_in(dir: &Path) -> Vec<PathBuf> {
 
 /// The repository's `tests/scenarios` folder.
 pub fn root() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/scenarios")
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/scenarios");
+    dir.canonicalize().unwrap_or(dir)
 }
 
 /// Copies the fixed test files (`tests/scenarios/files`) into `dir`.
@@ -327,9 +328,10 @@ pub fn run_all<S>(
             if let Some(diff) = step.check(&outcome) {
                 let _ = write!(
                     report,
-                    "{}:{}: $ {}\n{diff}",
+                    "{}:{}: {} {}\n{diff}",
                     path.display(),
                     step.line,
+                    if step.fails { "$!" } else { "$" },
                     step.command
                 );
             }

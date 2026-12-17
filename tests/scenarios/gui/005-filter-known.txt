@@ -1,0 +1,43 @@
+# Filter details that don't work as they should yet.
+# known: #303, #304
+$ open people.parquet
+
+# The filter bar shows the value as typed (#303).
+$ select 1 city
+
+$ click FilterRows
+
+$ fill value Madrid
+
+$ ok
+
+$ status
+title: people.parquet — Veta
+rows: 12, columns: 7
+filter: showing city equals "Madrid"
+
+# Filter on a second column adds a condition for it (#304).
+$ clear-filter
+
+$ select 1 age
+
+$ click FilterRows
+
+$ fill op Greater
+
+$ fill value 30
+
+$ ok
+
+$ select 1 score
+
+$ click FilterRows
+
+$ fill 2 op IsNotNull
+
+$ ok
+
+$ status
+title: people.parquet — Veta
+rows: 12, columns: 7
+filter: showing age is greater than "30" and score is not null

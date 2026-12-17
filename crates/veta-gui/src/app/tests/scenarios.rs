@@ -13,12 +13,23 @@
 //! - `select ROW COLUMN`, `rows FIRST[-LAST]`, `columns FIRST[-LAST]`:
 //!   click a cell, row numbers or column headers.
 //! - `type TEXT`: start typing in the selected cell; `key NAME`: Enter,
-//!   Escape, Delete, Up, Down, Left, Right, Home, End, Ctrl+Z, Ctrl+Y, …
+//!   Escape, Delete, Backspace, F2, Up, Down, Left, Right, Home,
+//!   End, Ctrl+Z, Ctrl+Y, Ctrl+- (delete rows), Ctrl++ (insert rows), …
 //! - `click ACTION`: a ribbon button (`SortAscending`, `Undo`, …).
+//! - `fill [N] FIELD [VALUE…]`: set a field of the open dialog (of its
+//!   condition or sort key N, from 1), e.g. `fill column city`,
+//!   `fill 2 op Greater`, `fill add`; `ok`: its Apply (OK) button.
+//! - `clear-filter`: the filter bar's Clear.
 //! - `save [FILE]`: Save, or Save As to FILE.
 
 use super::*;
+use crate::dialogs::{
+    CastMessage, CastTarget, ColumnMessage, Direction, FilterMessage, Matching, Nulls,
+    ReplaceMessage, RowPlace, RowsMessage, Separator, SortMessage,
+};
+use crate::document::FilterOp;
 use std::fmt::Write as _;
+use veta_core::transforms::cast::OnError;
 use veta_testkit::scenario::{self, Outcome, split_words};
 
 #[test]
@@ -157,6 +168,30 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
             let _ = app.update(Message::Action(action));
             Ok(String::new())
         }
+        "fill" => fill(app, &words[1..]),
+        "clear-filter" => {
+            let _ = app.update(Message::ClearFilter);
+            Ok(String::new())
+        }
+        "ok" => {
+            let message = match &app.dialog {
+                Some(Dialog::Rows { .. }) => Message::Rows(RowsMessage::Apply),
+                Some(Dialog::Step { dialog, .. }) => {
+                    let kind = format!("{dialog:?}");
+                    Message::Step(match kind.split([' ', '(', '{']).next().unwrap_or("") {
+                        "FilterDialog" => StepMessage::Filter(FilterMessage::Apply),
+                        "SortDialog" => StepMessage::Sort(SortMessage::Apply),
+                        "ReplaceDialog" => StepMessage::Replace(ReplaceMessage::Apply),
+                        "CastDialog" => StepMessage::Cast(CastMessage::Apply),
+                        "ColumnDialog" => StepMessage::Column(ColumnMessage::Submit),
+                        other => return Err(format!("ok: not supported in {other}")),
+                    })
+                }
+                _ => return Err("ok: no dialog open".into()),
+            };
+            let _ = app.update(message);
+            Ok(String::new())
+        }
         "save" => {
             let id = app.active.ok_or("no file open")?;
             let target = words.get(1).map(|f| dir.join(f));
@@ -261,6 +296,17 @@ fn key(app: &mut App, name: &str) -> Result<String, String> {
         "Ctrl+End" => return grid(app, nav(Nav::Bottom)),
         "PageDown" => return grid(app, nav(Nav::PageDown)),
         "PageUp" => return grid(app, nav(Nav::PageUp)),
+        "Ctrl+-" => return grid(app, GridEvent::DeleteRows),
+        "Ctrl++" => return grid(app, GridEvent::InsertRows),
+        "Backspace" => {
+            return grid(
+                app,
+                GridEvent::StartEdit {
+                    initial: Some(String::new()),
+                },
+            );
+        }
+        "F2" => return grid(app, GridEvent::StartEdit { initial: None }),
         "Tab" => Message::Tab(false),
         "Shift+Tab" => Message::Tab(true),
         "F1" => Message::Key(Action::Shortcuts),
@@ -279,6 +325,106 @@ fn key(app: &mut App, name: &str) -> Result<String, String> {
     };
     let _ = app.update(message);
     Ok(String::new())
+}
+
+/// `fill [N] FIELD [VALUE…]` in the open dialog.
+fn fill(app: &mut App, words: &[String]) -> Result<String, String> {
+    let (n, words) = match words.first().and_then(|w| w.parse::<usize>().ok()) {
+        Some(n) if n > 0 => (n - 1, &words[1..]),
+        _ => (0, words),
+    };
+    let field = words.first().ok_or("fill: which field?")?.as_str();
+    let value = words[1.min(words.len())..].join(" ");
+    let flag = || match value.as_str() {
+        "yes" | "true" => Ok(true),
+        "no" | "false" => Ok(false),
+        v => Err(format!("fill {field}: yes or no, not {v:?}")),
+    };
+    let message = match &app.dialog {
+        Some(Dialog::Rows { .. }) => Message::Rows(match field {
+            "count" => RowsMessage::Count(value),
+            "place" => RowsMessage::Place(pick(
+                &[RowPlace::Top, RowPlace::Bottom, RowPlace::At],
+                &value,
+            )?),
+            "at" => RowsMessage::At(value),
+            _ => return Err(format!("fill: no field {field:?} in the rows dialog")),
+        }),
+        Some(Dialog::Step { dialog, .. }) => {
+            let kind = format!("{dialog:?}");
+            let kind = kind.split([' ', '(', '{']).next().unwrap_or("").to_string();
+            let unknown = || format!("fill: no field {field:?} in {kind}");
+            Message::Step(match kind.as_str() {
+                "FilterDialog" => StepMessage::Filter(match field {
+                    "column" => FilterMessage::Column(n, value),
+                    "op" => FilterMessage::Op(n, pick(&FilterOp::ALL, &value)?),
+                    "value" => FilterMessage::Value(n, value),
+                    "case" => FilterMessage::CaseSensitive(n, flag()?),
+                    "add" => FilterMessage::Add,
+                    "remove" => FilterMessage::Remove(n),
+                    "matching" => {
+                        FilterMessage::Matching(pick(&[Matching::All, Matching::Any], &value)?)
+                    }
+                    _ => return Err(unknown()),
+                }),
+                "SortDialog" => StepMessage::Sort(match field {
+                    "column" => SortMessage::Column(n, value),
+                    "direction" => SortMessage::Direction(
+                        n,
+                        pick(&[Direction::Ascending, Direction::Descending], &value)?,
+                    ),
+                    "nulls" => SortMessage::Nulls(pick(&[Nulls::Last, Nulls::First], &value)?),
+                    "add" => SortMessage::Add,
+                    "remove" => SortMessage::Remove(n),
+                    _ => return Err(unknown()),
+                }),
+                "ReplaceDialog" => StepMessage::Replace(match field {
+                    "find" => ReplaceMessage::Find(value),
+                    "with" => ReplaceMessage::With(value),
+                    "find-null" => ReplaceMessage::FindNull(flag()?),
+                    "with-null" => ReplaceMessage::WithNull(flag()?),
+                    "whole-cell" => ReplaceMessage::WholeCell(flag()?),
+                    _ => return Err(unknown()),
+                }),
+                "CastDialog" => StepMessage::Cast(match field {
+                    "type" => CastMessage::Type(pick(&CastTarget::ALL, &value)?),
+                    "other" => CastMessage::Other(value),
+                    "decimal" => CastMessage::Decimal(pick(&SEPARATORS, &value)?),
+                    "thousands" => CastMessage::Thousands(pick(&SEPARATORS, &value)?),
+                    "format" => CastMessage::Format(value),
+                    "on-error" => CastMessage::OnError(pick(
+                        &[OnError::Null, OnError::Fail, OnError::ErrorColumn],
+                        &value,
+                    )?),
+                    _ => return Err(unknown()),
+                }),
+                "ColumnDialog" => StepMessage::Column(match field {
+                    "name" => ColumnMessage::Name(value),
+                    _ => return Err(unknown()),
+                }),
+                other => return Err(format!("fill: not supported in {other}")),
+            })
+        }
+        _ => return Err("fill: no dialog open".into()),
+    };
+    let _ = app.update(message);
+    Ok(String::new())
+}
+
+const SEPARATORS: [Separator; 5] = [
+    Separator::None,
+    Separator::Dot,
+    Separator::Comma,
+    Separator::Space,
+    Separator::Apostrophe,
+];
+
+/// The item of `list` whose Debug name is `name`.
+fn pick<T: std::fmt::Debug + Copy>(list: &[T], name: &str) -> Result<T, String> {
+    list.iter()
+        .copied()
+        .find(|item| format!("{item:?}") == name)
+        .ok_or_else(|| format!("{name:?} is not one of {list:?}"))
 }
 
 /// A ribbon action by its name (`SortAscending`).
@@ -429,8 +575,22 @@ fn status(app: &App) -> String {
             doc.schema().fields().len()
         );
     }
+    if let Ok(tab) = active_tab(app)
+        && let Some(filter) = tab.grid.filter()
+    {
+        let how = if filter.exclude { "hiding" } else { "showing" };
+        let conditions = crate::i18n::model::conditions(filter);
+        let _ = writeln!(out, "filter: {how} {conditions}");
+    }
     if let Some(dialog) = &app.dialog {
         let _ = writeln!(out, "dialog: {}", dialog_name(dialog));
+        // Step dialogs show their errors in a line of their own.
+        let text = format!("{dialog:?}");
+        if let Some(start) = text.find("error: Some(\"") {
+            let rest = &text[start + 13..];
+            let end = rest.find("\")").unwrap_or(rest.len());
+            let _ = writeln!(out, "dialog error: {}", &rest[..end]);
+        }
     }
     if let Some(edit) = &app.edit {
         let _ = writeln!(out, "editing: {:?}", edit.text);
@@ -448,6 +608,10 @@ fn status(app: &App) -> String {
 }
 
 fn dialog_name(dialog: &Dialog) -> String {
-    let text = format!("{dialog:?}");
+    let text = match dialog {
+        // The kind of step dialog (`FilterDialog`), not just `Step`.
+        Dialog::Step { dialog, .. } => format!("{dialog:?}"),
+        _ => format!("{dialog:?}"),
+    };
     text.split(['(', ' ', '{']).next().unwrap_or("").to_string()
 }
