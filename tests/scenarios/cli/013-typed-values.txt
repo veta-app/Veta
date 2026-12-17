@@ -1,0 +1,65 @@
+# Values typed into less common types: each is read as its column's type,
+# shown back the same way, and refused when it doesn't fit. (Negative
+# values need --value=-5 for now: #312.)
+$ set-cell types.parquet --row 3 --column i8 --value=-5
+Saved types.parquet
+
+$ set-cell types.parquet --row 3 --column u16 --value 65535
+Saved types.parquet
+
+$ set-cell types.parquet --row 3 --column u64 --value 18446744073709551615
+Saved types.parquet
+
+$ set-cell types.parquet --row 3 --column f32 --value 0.1
+Saved types.parquet
+
+$ set-cell types.parquet --row 3 --column dec --value 12.5
+Saved types.parquet
+
+$ set-cell types.parquet --row 3 --column time --value 08:15:30.25
+Saved types.parquet
+
+$ set-cell types.parquet --row 3 --column ts_tz --value 2026-12-17T10:00:00+01:00
+Saved types.parquet
+
+$ set-cell types.parquet --row 3 --column ts_ms --value "2026-12-17 10:00:00.123"
+Saved types.parquet
+
+$ set-cell types.parquet --row 3 --column big_text --value "línea con acentos"
+Saved types.parquet
+
+$ set-cell types.parquet --row 3 --column dict --value blue
+Saved types.parquet
+
+$ head types.parquet
+  i8 │    u16 │                  u64 │     f32 │            dec │ time         │ dur          │ ts_tz                        │ ts_ms                   │ bin      │ big_text                                 │ dict
+int8 │ uint16 │               uint64 │ float32 │ decimal(12, 3) │ time[us]     │ duration[ms] │ timestamp[us, Europe/Madrid] │ timestamp[ms]           │ binary   │ string                                   │ string
+─────┼────────┼──────────────────────┼─────────┼────────────────┼──────────────┼──────────────┼──────────────────────────────┼─────────────────────────┼──────────┼──────────────────────────────────────────┼───────
+-128 │      0 │                    0 │     1.5 │        123.456 │ 00:00:00     │ P0D          │ 2026-03-29T01:30:00+01:00    │ 1970-01-01T00:00:00     │          │                                          │ red
+   0 │      1 │                    1 │   -0.25 │         -0.001 │ 12:30:15.500 │ PT1.5S       │ 2026-03-29T03:30:00+02:00    │ 2000-02-29T23:59:59     │ 0001     │ ñandú                                    │ green
+  -5 │  65535 │ 18446744073709551615 │     0.1 │         12.500 │ 08:15:30.250 │ null         │ 2026-12-17T10:00:00+01:00    │ 2026-12-17T10:00:00.123 │ null     │ línea con acentos                        │ blue
+ 127 │  65535 │ 18446744073709551615 │  3.4e38 │  999999999.999 │ 23:59:59     │ PT86400S     │ 2026-10-25T02:30:00+01:00    │ 2038-01-19T03:14:08     │ 76657461 │ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa │ red
+
+# Out of range or wrong form: refused, saying what was expected.
+$! set-cell types.parquet --row 1 --column i8 --value 128
+veta-cli: "128" is not a valid int8
+
+$! set-cell types.parquet --row 1 --column u16 --value=-1
+veta-cli: "-1" is not a valid uint16
+
+$! set-cell types.parquet --row 1 --column dec --value 1000000000
+veta-cli: "1000000000" is not a valid decimal(12, 3)
+
+$! set-cell types.parquet --row 1 --column time --value 25:00:00
+veta-cli: "25:00:00" is not a valid time[us]
+
+$! set-cell types.parquet --row 1 --column ts_ms --value yesterday
+veta-cli: "yesterday" is not a valid timestamp[ms]
+
+# Nothing changed by the refused ones.
+$ head types.parquet -n 1
+  i8 │    u16 │    u64 │     f32 │            dec │ time     │ dur          │ ts_tz                        │ ts_ms               │ bin    │ big_text │ dict
+int8 │ uint16 │ uint64 │ float32 │ decimal(12, 3) │ time[us] │ duration[ms] │ timestamp[us, Europe/Madrid] │ timestamp[ms]       │ binary │ string   │ string
+─────┼────────┼────────┼─────────┼────────────────┼──────────┼──────────────┼──────────────────────────────┼─────────────────────┼────────┼──────────┼───────
+-128 │      0 │      0 │     1.5 │        123.456 │ 00:00:00 │ P0D          │ 2026-03-29T01:30:00+01:00    │ 1970-01-01T00:00:00 │        │          │ red
+(1 of 4 rows)

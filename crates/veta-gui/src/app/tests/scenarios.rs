@@ -19,6 +19,11 @@
 //! - `fill [N] FIELD [VALUE…]`: set a field of the open dialog (of its
 //!   condition or sort key N, from 1), e.g. `fill column city`,
 //!   `fill 2 op Greater`, `fill add`; `ok`: its Apply (OK) button.
+//! - `paste TEXT`: paste TEXT (`\t` between cells, `\n` between rows)
+//!   into the selection; `cut`: Ctrl+X.
+//! - `import FILE`: Import a CSV file; its dialog takes `fill` (delimiter,
+//!   decimal, `fill N type T`, date-format, on-error, header) and `ok`,
+//!   which also runs the import (values that didn't fit are its output).
 //! - `clear-filter`: the filter bar's Clear.
 //! - `remove-step N`, `move-step N M`, `edit-step N`: the Steps pane's
 //!   buttons (steps from 1); `preview-step N`: click step N to see the data
@@ -29,8 +34,9 @@
 
 use super::*;
 use crate::dialogs::{
-    CastMessage, CastTarget, ColumnMessage, Direction, FilterMessage, Matching, Nulls,
-    ReplaceMessage, RowPlace, RowsMessage, Separator, SortMessage,
+    CastMessage, CastTarget, ColumnMessage, DecimalMark, Delimiter, Direction, FilterMessage,
+    ImportMessage, Matching, Nulls, Quote, ReplaceMessage, RowPlace, RowsMessage, Separator,
+    SortMessage,
 };
 use crate::document::FilterOp;
 use std::fmt::Write as _;
@@ -45,12 +51,21 @@ fn gui_scenarios() {
         |app, dir, step| {
             let words = split_words(&step.command);
             let errors_before = app.errors.len();
+            // An import reports values that didn't fit in a banner: output,
+            // not a failure.
+            let importing = words.first().is_some_and(|w| w == "ok")
+                && matches!(app.dialog, Some(Dialog::Import(_)));
             match run(app, dir, &words) {
                 Ok(output) => {
                     settle(app);
                     // A command that ends in an error banner failed.
                     let new_errors = &app.errors[errors_before.min(app.errors.len())..];
-                    if new_errors.is_empty() {
+                    if importing && app.opening.is_empty() {
+                        Outcome {
+                            failed: false,
+                            output: new_errors.iter().map(|e| format!("{e}\n")).collect(),
+                        }
+                    } else if new_errors.is_empty() {
                         Outcome {
                             failed: false,
                             output,
@@ -215,8 +230,50 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
             let _ = app.update(Message::ConfirmStep(arg(1)? == "yes"));
             Ok(String::new())
         }
+        "paste" => {
+            // What the clipboard holds, as typed: \t between cells, \n
+            // between rows.
+            let id = app.active.ok_or("no file open")?;
+            let text = words[1..]
+                .join(" ")
+                .replace("\\t", "\t")
+                .replace("\\n", "\n");
+            app.paste(id, &text);
+            Ok(String::new())
+        }
+        "cut" => {
+            let id = app.active.ok_or("no file open")?;
+            let _ = app.copy_selection(id, true);
+            Ok(String::new())
+        }
         "clear-filter" => {
             let _ = app.update(Message::ClearFilter);
+            Ok(String::new())
+        }
+        "import" => {
+            let path = dir.join(arg(1)?);
+            let _ = app.update(Message::ImportPicked(Some(path)));
+            Ok(String::new())
+        }
+        "ok" if matches!(app.dialog, Some(Dialog::Import(_))) => {
+            let Some(Dialog::Import(dialog)) = &app.dialog else {
+                unreachable!()
+            };
+            let (path, options) = (dialog.path.clone(), dialog.options());
+            let _ = app.update(Message::Import(ImportMessage::Import));
+            if app.opening.contains(&path) {
+                // The worker's part, in place.
+                let result = crate::app::documents::import(&path, &mut |_| true, |p| {
+                    veta_core::DataFrame::new()
+                        .with_progress(p)
+                        .read_csv(&path, options)
+                });
+                let transfer = app.transfers.last().map(|t| t.id);
+                let _ = app.update(Message::Imported(path, result.map(Slot::new)));
+                if let Some(transfer) = transfer {
+                    let _ = app.update(Message::TransferDone(transfer));
+                }
+            }
             Ok(String::new())
         }
         "ok" => {
@@ -387,6 +444,32 @@ fn fill(app: &mut App, words: &[String]) -> Result<String, String> {
         v => Err(format!("fill {field}: yes or no, not {v:?}")),
     };
     let message = match &app.dialog {
+        Some(Dialog::Import(_)) => Message::Import(match field {
+            "delimiter" => ImportMessage::Delimiter(pick(
+                &[
+                    Delimiter::Comma,
+                    Delimiter::Semicolon,
+                    Delimiter::Tab,
+                    Delimiter::Pipe,
+                    Delimiter::Other,
+                ],
+                &value,
+            )?),
+            "other" => ImportMessage::Other(value),
+            "quote" => ImportMessage::Quote(pick(&Quote::ALL, &value)?),
+            "header" => ImportMessage::Header(flag()?),
+            "decimal" => {
+                ImportMessage::Decimal(pick(&[DecimalMark::Dot, DecimalMark::Comma], &value)?)
+            }
+            // `fill N type T`: column N's type.
+            "type" => ImportMessage::Type(n, pick(&CastTarget::ALL, &value)?),
+            "date-format" => ImportMessage::DateFormat(value),
+            "on-error" => ImportMessage::OnError(pick(
+                &[OnError::Null, OnError::Fail, OnError::ErrorColumn],
+                &value,
+            )?),
+            _ => return Err(format!("fill: no field {field:?} in the import dialog")),
+        }),
         Some(Dialog::Rows { .. }) => Message::Rows(match field {
             "count" => RowsMessage::Count(value),
             "place" => RowsMessage::Place(pick(
@@ -627,6 +710,25 @@ fn status(app: &App) -> String {
         let how = if filter.exclude { "hiding" } else { "showing" };
         let conditions = crate::i18n::model::conditions(filter);
         let _ = writeln!(out, "filter: {how} {conditions}");
+    }
+    if let Some(Dialog::Import(dialog)) = &app.dialog {
+        // How the dialog will read the file, as it guessed or was told.
+        let o = dialog.options();
+        let types: Vec<String> = o
+            .types
+            .unwrap_or_default()
+            .iter()
+            .map(veta_core::display::type_name)
+            .collect();
+        let _ = writeln!(
+            out,
+            "import: delimiter {:?}, decimal {:?}, header {}, dates {}, types {}",
+            o.delimiter as char,
+            o.decimal,
+            o.header,
+            o.date_format.as_deref().unwrap_or("ISO"),
+            types.join(", ")
+        );
     }
     if let Some(dialog) = &app.dialog {
         let _ = writeln!(out, "dialog: {}", dialog_name(dialog));

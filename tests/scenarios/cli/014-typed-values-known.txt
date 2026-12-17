@@ -1,0 +1,26 @@
+# Typed values that don't work as they should yet.
+# known: #311, #312, #313, #314
+# A negative value after --value (#312).
+$ set-cell types.parquet --row 3 --column i8 --value -5
+Saved types.parquet
+
+# Binary takes hex, as shown (#313).
+$ set-cell types.parquet --row 3 --column bin --value 0aff
+Saved types.parquet
+
+# More decimals than the column keeps: refused (#314).
+$! set-cell types.parquet --row 1 --column dec --value 1.0005
+veta-cli: 1.0005 has more than 3 decimals for decimal(12, 3)
+
+# A duration typed as shown (#311).
+$ set-cell types.parquet --row 3 --column dur --value PT1M
+Saved types.parquet
+
+$ head types.parquet -n 3
+  i8 │    u16 │                  u64 │     f32 │            dec │ time         │ dur          │ ts_tz                        │ ts_ms               │ bin      │ big_text            │ dict
+int8 │ uint16 │               uint64 │ float32 │ decimal(12, 3) │ time[us]     │ duration[ms] │ timestamp[us, Europe/Madrid] │ timestamp[ms]       │ binary   │ string              │ string
+[…]
+-128 │      0 │                    0 │     1.5 │        123.456 │ 00:00:00     │ […]          │ 2026-03-29T01:30:00+01:00    │ 1970-01-01T00:00:00 │          │                     │ red
+   0 │      1 │                    1 │   -0.25 │         -0.001 │ 12:30:15.500 │ […]          │ 2026-03-29T03:30:00+02:00    │ 2000-02-29T23:59:59 │ 0001     │ ñandú               │ green
+  -5 │   null │                 null │    null │           null │ null         │ […]          │ null                         │ null                │ 0aff     │ null                │ null
+(3 of 4 rows)
