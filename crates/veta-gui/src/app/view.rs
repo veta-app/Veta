@@ -164,7 +164,7 @@ impl App {
     }
 
     /// What the ribbon enables: the document, the selection, its column.
-    fn ribbon_context(&self, ui: Ui) -> ribbon::Context {
+    pub(crate) fn ribbon_context(&self, ui: Ui) -> ribbon::Context {
         let active = self.active_document();
         let column = active.and_then(|(tab, doc)| {
             let c = tab.grid.selected_columns()?.start;

@@ -309,7 +309,7 @@ impl App {
         self.current_theme().iced.clone()
     }
 
-    fn ui(&self) -> Ui {
+    pub(crate) fn ui(&self) -> Ui {
         Ui {
             tokens: self.current_theme().tokens,
             size: self.interface_font().1,

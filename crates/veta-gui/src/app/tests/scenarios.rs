@@ -15,7 +15,8 @@
 //! - `type TEXT`: start typing in the selected cell; `key NAME`: Enter,
 //!   Escape, Delete, Backspace, F2, Up, Down, Left, Right, Home,
 //!   End, Ctrl+Z, Ctrl+Y, Ctrl+- (delete rows), Ctrl++ (insert rows), …
-//! - `click ACTION`: a ribbon button (`SortAscending`, `Undo`, …).
+//! - `click ACTION`: a ribbon button (`SortAscending`, `Undo`, …); fails
+//!   if the button is greyed out.
 //! - `fill [N] FIELD [VALUE…]`: set a field of the open dialog (of its
 //!   condition or sort key N, from 1), e.g. `fill column city`,
 //!   `fill 2 op Greater`, `fill add`; `\s` in VALUE is a space (`fill find
@@ -38,9 +39,10 @@
 
 use super::*;
 use crate::dialogs::{
-    CastMessage, CastTarget, ColumnMessage, CustomMessage, DecimalMark, Delimiter, Direction,
-    FilterMessage, FormatMessage, ImportMessage, Matching, Nulls, Quote, ReplaceMessage, RowPlace,
-    RowsMessage, Separator, SortMessage, SplitKeep, SplitMessage, SplitMode,
+    CastMessage, CastTarget, CollectMessage, ColumnMessage, CombineMessage, CustomMessage,
+    DecimalMark, Delimiter, Direction, FilterMessage, FormatMessage, ImportMessage, Matching,
+    MergeMessage, Nulls, Quote, ReplaceMessage, RowPlace, RowsMessage, Separator, SortMessage,
+    SplitKeep, SplitMessage, SplitMode,
 };
 use crate::document::FilterOp;
 use std::fmt::Write as _;
@@ -228,6 +230,11 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
         "key" => key(app, arg(1)?),
         "click" => {
             let action = action(arg(1)?)?;
+            // As with the mouse: a greyed-out button does nothing. (Actions
+            // outside the ribbon, such as Undo by key, are always on.)
+            if !app.ribbon_context(app.ui()).enabled(action) {
+                return Err(format!("{action:?} is greyed out"));
+            }
             let _ = app.update(Message::Action(action));
             Ok(String::new())
         }
@@ -344,6 +351,9 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
                         "CustomDialog" => StepMessage::Custom(CustomMessage::Apply),
                         "FormatDialog" => StepMessage::Format(FormatMessage::Apply),
                         "SplitDialog" => StepMessage::Split(SplitMessage::Apply),
+                        "CombineDialog" => StepMessage::Combine(CombineMessage::Apply),
+                        "CollectDialog" => StepMessage::Collect(CollectMessage::Apply),
+                        "MergeDialog" => StepMessage::Merge(MergeMessage::Apply),
                         other => return Err(format!("ok: not supported in {other}")),
                     })
                 }
@@ -608,6 +618,20 @@ fn fill(app: &mut App, words: &[String]) -> Result<String, String> {
                     "delimiter" => SplitMessage::Delimiter(value),
                     "parts" => SplitMessage::Parts(value),
                     "positions" => SplitMessage::Positions(value),
+                    _ => return Err(unknown()),
+                }),
+                "CombineDialog" => StepMessage::Combine(match field {
+                    "name" => CombineMessage::Name(value),
+                    _ => return Err(unknown()),
+                }),
+                // `fill N key yes|no`: column N is a key.
+                "CollectDialog" => StepMessage::Collect(match field {
+                    "key" => CollectMessage::ToggleKey(n, flag()?),
+                    _ => return Err(unknown()),
+                }),
+                "MergeDialog" => StepMessage::Merge(match field {
+                    "separator" => MergeMessage::Separator(value),
+                    "name" => MergeMessage::Name(value),
                     _ => return Err(unknown()),
                 }),
                 other => return Err(format!("fill: not supported in {other}")),

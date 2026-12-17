@@ -342,7 +342,7 @@ pub struct Context {
 }
 
 impl Context {
-    fn enabled(&self, action: Action) -> bool {
+    pub(crate) fn enabled(&self, action: Action) -> bool {
         use Action as A;
         let column = self.column != ColumnKind::None;
         match action {
