@@ -25,7 +25,7 @@ struct MetadataScope {
 
 /// A choice in the scope picker.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ScopeChoice(usize, String);
+pub struct ScopeChoice(pub(crate) usize, pub(crate) String);
 
 impl std::fmt::Display for ScopeChoice {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

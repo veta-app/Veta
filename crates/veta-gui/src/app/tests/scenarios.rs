@@ -32,7 +32,13 @@
 //!   after it (0: the source); `confirm yes|no`: answer its question.
 //! - `expand COLUMN`, `collapse COLUMN`: show a struct's fields as
 //!   sub-columns (view only), or fold them back (COLUMN: a sub-column).
-//! - `save [FILE]`: Save, or Save As to FILE.
+//! - `save [FILE]`: Save, or Save As to FILE; `file-info FILE`: a saved
+//!   file's metadata and writer settings, read back.
+//! - In the Metadata dialog: `fill scope N` (0 the file, N column N),
+//!   `fill N key K`, `fill N value V`, `fill add`, `fill N remove`. In
+//!   Writer Settings: `fill version V1|V2`, `fill row-group N`, and
+//!   `fill [N] compression|dictionary|statistics|bloom|encoding VALUE`
+//!   (column N, or without N the defaults for new columns).
 //! - `save-recipe FILE`, `load-recipe FILE`; `recipe replace|append|cancel`
 //!   answers whether a loaded recipe replaces the steps; `cat FILE` prints a
 //!   file.
@@ -41,13 +47,14 @@ use super::*;
 use crate::dialogs::{
     CastMessage, CastTarget, CollectMessage, ColumnMessage, CombineMessage, CustomMessage,
     DecimalMark, Delimiter, Direction, FilterMessage, FormatMessage, ImportMessage, Matching,
-    MergeMessage, Nulls, Quote, ReplaceMessage, RowPlace, RowsMessage, Separator, SortMessage,
-    SplitKeep, SplitMessage, SplitMode,
+    MergeMessage, Nulls, Quote, ReplaceMessage, RowPlace, RowsMessage, ScopeChoice, Separator,
+    SortMessage, SplitKeep, SplitMessage, SplitMode, WriterMessage,
 };
 use crate::document::FilterOp;
 use std::fmt::Write as _;
 use veta_core::transforms::cast::OnError;
 use veta_core::transforms::text::TextOp;
+use veta_core::{Compression, Encoding, FormatVersion, StatisticsLevel};
 use veta_testkit::scenario::{self, Outcome, split_words};
 
 #[test]
@@ -290,6 +297,7 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
             let _ = app.update(Message::RecipeChoice(choice));
             Ok(String::new())
         }
+        "file-info" => file_info(&dir.join(arg(1)?)),
         "cat" => std::fs::read_to_string(dir.join(arg(1)?)).map_err(|e| e.to_string()),
         "paste" => {
             // What the clipboard holds, as typed: \t between cells, \n
@@ -340,6 +348,8 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
         "ok" => {
             let message = match &app.dialog {
                 Some(Dialog::Rows { .. }) => Message::Rows(RowsMessage::Apply),
+                Some(Dialog::Writer { .. }) => Message::Writer(WriterMessage::Apply),
+                Some(Dialog::Metadata { .. }) => Message::Metadata(MetadataMessage::Apply),
                 Some(Dialog::Step { dialog, .. }) => {
                     let kind = format!("{dialog:?}");
                     Message::Step(match kind.split([' ', '(', '{']).next().unwrap_or("") {
@@ -499,10 +509,12 @@ fn key(app: &mut App, name: &str) -> Result<String, String> {
 
 /// `fill [N] FIELD [VALUE…]` in the open dialog.
 fn fill(app: &mut App, words: &[String]) -> Result<String, String> {
-    let (n, words) = match words.first().and_then(|w| w.parse::<usize>().ok()) {
-        Some(n) if n > 0 => (n - 1, &words[1..]),
-        _ => (0, words),
+    let (n, words, given) = match words.first().and_then(|w| w.parse::<usize>().ok()) {
+        Some(n) if n > 0 => (n - 1, &words[1..], true),
+        _ => (0, words, false),
     };
+    // Writer settings: column N, or without N the defaults for new columns.
+    let column = given.then_some(n);
     let field = words.first().ok_or("fill: which field?")?.as_str();
     // `\s` for a space where spaces matter (they are trimmed otherwise).
     let value = words[1.min(words.len())..].join(" ").replace("\\s", " ");
@@ -546,6 +558,56 @@ fn fill(app: &mut App, words: &[String]) -> Result<String, String> {
             )?),
             "at" => RowsMessage::At(value),
             _ => return Err(format!("fill: no field {field:?} in the rows dialog")),
+        }),
+        // `fill scope N` (0: the file, N: column N), `fill N key K`,
+        // `fill N value V`, `fill add`, `fill remove N`.
+        Some(Dialog::Metadata { .. }) => Message::Metadata(match field {
+            "scope" => {
+                let i = value.parse().map_err(|_| "fill scope: a number")?;
+                MetadataMessage::Scope(ScopeChoice(i, String::new()))
+            }
+            "key" => MetadataMessage::Key(n, value),
+            "value" => MetadataMessage::Value(n, value),
+            "add" => MetadataMessage::Add,
+            "remove" => MetadataMessage::Remove(n),
+            _ => return Err(format!("fill: no field {field:?} in the metadata dialog")),
+        }),
+        // `fill [N] FIELD VALUE`: column N's setting, or without N the
+        // defaults for new columns (compression, dictionary, statistics).
+        Some(Dialog::Writer { .. }) => Message::Writer(match field {
+            "version" => {
+                WriterMessage::Version(pick(&[FormatVersion::V1, FormatVersion::V2], &value)?)
+            }
+            "row-group" => WriterMessage::RowGroup(value),
+            "compression" => WriterMessage::Compression(column, compression(&value)?),
+            "encoding" => WriterMessage::Encoding(
+                n,
+                pick(
+                    &[
+                        Encoding::Plain,
+                        Encoding::DeltaBinaryPacked,
+                        Encoding::DeltaLengthByteArray,
+                        Encoding::DeltaByteArray,
+                        Encoding::ByteStreamSplit,
+                        Encoding::Rle,
+                    ],
+                    &value,
+                )?,
+            ),
+            "dictionary" => WriterMessage::Dictionary(column, flag()?),
+            "statistics" => WriterMessage::Statistics(
+                column,
+                pick(
+                    &[
+                        StatisticsLevel::None,
+                        StatisticsLevel::Chunk,
+                        StatisticsLevel::Page,
+                    ],
+                    &value,
+                )?,
+            ),
+            "bloom" => WriterMessage::Bloom(column, flag()?),
+            _ => return Err(format!("fill: no field {field:?} in the writer dialog")),
         }),
         Some(Dialog::Step { dialog, .. }) => {
             let kind = format!("{dialog:?}");
@@ -650,6 +712,58 @@ const SEPARATORS: [Separator; 5] = [
     Separator::Space,
     Separator::Apostrophe,
 ];
+
+/// A saved Parquet file's metadata and writer settings, as read back.
+fn file_info(path: &Path) -> Result<String, String> {
+    let df = veta_core::read_parquet(path, true).map_err(|e| e.to_string())?;
+    let mut out = String::new();
+    for kv in &df.metadata().key_value {
+        if kv.key != "ARROW:schema" {
+            let _ = writeln!(out, "{} = {}", kv.key, kv.value.as_deref().unwrap_or(""));
+        }
+    }
+    let settings = df.writer_settings();
+    let rows = df.file_info().map(|i| i.row_groups.len()).unwrap_or(0);
+    let _ = writeln!(
+        out,
+        "format {:?}, {} row groups of up to {} rows",
+        settings.format_version, rows, settings.max_row_group_rows
+    );
+    for field in df.schema().fields() {
+        let c = settings.column(field.name());
+        let _ = writeln!(
+            out,
+            "{}: {:?}, {:?}, dictionary {}, statistics {:?}, bloom {}",
+            field.name(),
+            c.compression,
+            c.encoding,
+            c.dictionary,
+            c.statistics,
+            c.bloom_filter
+        );
+        let mut metadata: Vec<_> = field.metadata().iter().collect();
+        metadata.sort();
+        for (key, value) in metadata {
+            let _ = writeln!(out, "  {key} = {value}");
+        }
+    }
+    Ok(out)
+}
+
+/// A compression by name (`Zstd`, `Gzip`, …), at its default level.
+fn compression(name: &str) -> Result<Compression, String> {
+    Ok(match name {
+        "Uncompressed" => Compression::Uncompressed,
+        "Snappy" => Compression::Snappy,
+        "Gzip" => Compression::Gzip(None),
+        "Lzo" => Compression::Lzo,
+        "Brotli" => Compression::Brotli(None),
+        "Lz4" => Compression::Lz4,
+        "Zstd" => Compression::Zstd(None),
+        "Lz4Raw" => Compression::Lz4Raw,
+        _ => return Err(format!("{name:?} is not a compression")),
+    })
+}
 
 /// The item of `list` whose Debug name is `name`.
 fn pick<T: std::fmt::Debug + Copy>(list: &[T], name: &str) -> Result<T, String> {
