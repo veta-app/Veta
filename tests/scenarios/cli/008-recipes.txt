@@ -1,0 +1,92 @@
+# Apply a recipe saved from the app: filter, a formula column, sort and
+# keep columns, in that order. -o writes a copy; without it the file
+# changes in place.
+$ apply top-sales.json sales.parquet -o top.parquet
+Applied 4 steps; saved top.parquet
+
+$ schema top.parquet
+order_id: int64
+region: string
+product: string
+total: float64
+
+$ head top.parquet -n 5
+order_id │ region │ product │              total
+   int64 │ string │ string  │            float64
+─────────┼────────┼─────────┼───────────────────
+    1029 │ South  │ Ink     │ 158.17499999999998
+    1019 │ West   │ Ink     │             78.625
+    1039 │ West   │ Ink     │               62.9
+    1011 │ West   │ Stapler │            55.4625
+    1014 │ East   │ Ink     │              49.95
+(5 of 30 rows)
+
+$ info top.parquet
+File:        top.parquet
+Size:        1.6 KiB (676 B uncompressed)
+Rows:        30
+Columns:     4
+Row groups:  1 (max 30 rows)
+Format:      1.0
+Created by:  parquet-rs version 60.0.0
+
+Metadata:
+  ARROW:schema = /////yQBAAAQAAAAAAAKAAwACgAJAAQACgAAABAAAAAAAQQACAAIAAAABAAIAAAABAAAAAQAAAC4AAAA… (400 B)
+
+Writer: format 1.0, 30 rows per row group
+column   │ compression │ encoding │ dictionary │ statistics │ bloom
+─────────┼─────────────┼──────────┼────────────┼────────────┼──────
+order_id │ zstd        │ plain    │ no         │ chunk      │ no
+region   │ zstd        │ plain    │ yes        │ chunk      │ yes
+product  │ zstd        │ plain    │ yes        │ chunk      │ yes
+total    │ zstd        │ plain    │ no         │ chunk      │ no
+
+# The source is unchanged.
+$ schema sales.parquet
+order_id: int64
+day: date
+region: string
+product: string
+qty: int32
+unit_price: decimal(8, 2)
+discount: decimal(22, 2)
+customer: string
+placed_at: timestamp[us, UTC]
+
+# In place.
+$ apply top-sales.json sales.parquet
+Applied 4 steps; saved sales.parquet
+
+$ head sales.parquet -n 3
+order_id │ region │ product │              total
+   int64 │ string │ string  │            float64
+─────────┼────────┼─────────┼───────────────────
+    1029 │ South  │ Ink     │ 158.17499999999998
+    1019 │ West   │ Ink     │             78.625
+    1039 │ West   │ Ink     │               62.9
+(3 of 30 rows)
+
+# Applying it twice fails at the step that no longer fits, and names it;
+# the file stays as it was.
+$! apply top-sales.json sales.parquet
+veta-cli: Recipe step 2: at character 1: no column named "qty"
+
+$ head sales.parquet -n 1
+order_id │ region │ product │              total
+   int64 │ string │ string  │            float64
+─────────┼────────┼─────────┼───────────────────
+    1029 │ South  │ Ink     │ 158.17499999999998
+(1 of 30 rows)
+
+# A step about a column the file doesn't have: the error names the step and
+# the column.
+$! apply broken-recipe.json people.parquet
+veta-cli: Recipe step 1: no column named "region"
+
+# Not a recipe.
+$! apply products.csv people.parquet
+veta-cli: Recipe: expected value at line 1 column 1
+
+# A missing recipe file.
+$! apply nothing.json people.parquet
+veta-cli: I/O error: No such file or directory (os error 2)

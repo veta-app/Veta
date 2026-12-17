@@ -1,0 +1,11 @@
+{
+  "format": "veta-recipe",
+  "version": 2,
+  "name": "top sales",
+  "steps": [
+    { "filter": { "condition": "[region] <> \"North\"" } },
+    { "apply_formula": { "name": "total", "formula": "[qty] * [unit_price] * (1 - [discount])" } },
+    { "sort": { "keys": [["total", "desc"]] } },
+    { "keep_columns": { "columns": ["order_id", "region", "product", "total"] } }
+  ]
+}

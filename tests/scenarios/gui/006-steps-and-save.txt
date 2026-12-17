@@ -1,0 +1,100 @@
+# Turn a filter into a step with Keep Rows, then column steps through their
+# dialogs (rename, replace values, data type), save a copy and open it.
+$ open people.parquet
+
+$ select 1 city
+
+$ click FilterRows
+
+$ fill value Madrid
+
+$ ok
+
+# With a filter shown, Keep Rows keeps the rows shown, as a step. (The
+# value should read "Madrid", as typed: #303; update here when fixed.)
+$ click KeepRows
+
+$ status
+title: ● people.parquet — Veta
+rows: 4, columns: 7
+
+$ steps
+1. Kept rows where city equals "madrid"
+
+$ show
+row │ id    │ name   │ city    │ age   │ score   │ joined     │ active
+    │ int64 │ string │ string  │ int32 │ float64 │ date       │ bool
+1   │ 1     │ Ana    │ ▸Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
+2   │ 3     │ Carla  │ Madrid  │ 45    │ 9.25    │ 2020-01-31 │ true
+3   │ 7     │ Gina   │ Madrid  │ 27    │ 7.0     │ 2024-02-29 │ null
+4   │ 12    │ Luis   │ Madrid  │ 36    │ 8.5     │ 2020-04-01 │ false
+(4 rows)
+
+# Rename from the ribbon: the dialog starts with the current name.
+$ select 1 name
+
+$ click RenameColumn
+
+$ status
+title: ● people.parquet — Veta
+rows: 4, columns: 7
+dialog: ColumnDialog
+
+$ fill name full_name
+
+$ ok
+
+# Replace Values on the selected column.
+$ select 1 city
+
+$ click ReplaceValues
+
+$ fill find Madrid
+
+$ fill with MAD
+
+$ ok
+
+# Data Type: whole numbers to decimals.
+$ select 1 age
+
+$ click DataType
+
+$ fill type Float64
+
+$ ok
+
+$ show
+row │ id    │ full_name │ city   │ age     │ score   │ joined     │ active
+    │ int64 │ string    │ string │ float64 │ float64 │ date       │ bool
+1   │ 1     │ Ana       │ MAD    │ ▸34.0   │ 7.5     │ 2021-03-14 │ true
+2   │ 3     │ Carla     │ MAD    │ 45.0    │ 9.25    │ 2020-01-31 │ true
+3   │ 7     │ Gina      │ MAD    │ 27.0    │ 7.0     │ 2024-02-29 │ null
+4   │ 12    │ Luis      │ MAD    │ 36.0    │ 8.5     │ 2020-04-01 │ false
+(4 rows)
+
+$ steps
+1. Kept rows where city equals "madrid"
+2. Renamed name to full_name
+3. Replaced "Madrid" with "MAD" in city
+4. Changed age to float64
+
+# Save As a copy: the copy has the changes; the tab now shows the copy.
+$ save madrid.parquet
+
+$ status
+title: madrid.parquet — Veta
+rows: 4, columns: 7
+
+$ open madrid.parquet
+
+$ show
+row │ id    │ full_name │ city   │ age     │ score   │ joined     │ active
+    │ int64 │ string    │ string │ float64 │ float64 │ date       │ bool
+1   │ ▸1    │ Ana       │ MAD    │ 34.0    │ 7.5     │ 2021-03-14 │ true
+2   │ 3     │ Carla     │ MAD    │ 45.0    │ 9.25    │ 2020-01-31 │ true
+3   │ 7     │ Gina      │ MAD    │ 27.0    │ 7.0     │ 2024-02-29 │ null
+4   │ 12    │ Luis      │ MAD    │ 36.0    │ 8.5     │ 2020-04-01 │ false
+(4 rows)
+
+$ steps

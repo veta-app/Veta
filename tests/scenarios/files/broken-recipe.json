@@ -1,0 +1,9 @@
+{
+  "format": "veta-recipe",
+  "version": 2,
+  "name": "needs a column sales.parquet doesn't have",
+  "steps": [
+    { "rename": { "names": [["region", "area"]] } },
+    { "filter": { "condition": "[country] = \"ES\"" } }
+  ]
+}

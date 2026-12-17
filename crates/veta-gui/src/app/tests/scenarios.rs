@@ -20,6 +20,8 @@
 //!   condition or sort key N, from 1), e.g. `fill column city`,
 //!   `fill 2 op Greater`, `fill add`; `ok`: its Apply (OK) button.
 //! - `clear-filter`: the filter bar's Clear.
+//! - `expand COLUMN`, `collapse COLUMN`: show a struct's fields as
+//!   sub-columns (view only), or fold them back (COLUMN: a sub-column).
 //! - `save [FILE]`: Save, or Save As to FILE.
 
 use super::*;
@@ -100,7 +102,17 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
                 .steps()
                 .iter()
                 .enumerate()
-                .map(|(i, op)| format!("{}. {}\n", i + 1, crate::i18n::model::step_name(op)))
+                .map(|(i, op)| {
+                    // As the Steps pane names them: filters as conditions.
+                    let name = match op {
+                        veta_core::recipe::Op::Filter { condition } => doc
+                            .schema_at(i)
+                            .map(|schema| crate::i18n::model::filter_name(condition, &schema))
+                            .unwrap_or_else(|| crate::i18n::model::step_name(op)),
+                        _ => crate::i18n::model::step_name(op),
+                    };
+                    format!("{}. {name}\n", i + 1)
+                })
                 .collect())
         }
         "select" => {
@@ -169,6 +181,14 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
             Ok(String::new())
         }
         "fill" => fill(app, &words[1..]),
+        "expand" => {
+            let column = column(app, arg(1)?)?;
+            grid(app, GridEvent::Expand { column })
+        }
+        "collapse" => {
+            let column = column(app, arg(1)?)?;
+            grid(app, GridEvent::Collapse { column })
+        }
         "clear-filter" => {
             let _ = app.update(Message::ClearFilter);
             Ok(String::new())

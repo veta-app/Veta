@@ -12,9 +12,14 @@
 # wait_s SECONDS, stop.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/../.." && pwd)"
-export VETA_BIN="${VETA_BIN:-$root/target/debug/veta}"
+# A release build: Xvfb has no GPU, so the app draws in software, which a
+# debug build does too slowly (screenshots then show frames a second or more
+# behind).
+if [[ -z "${VETA_BIN:-}" ]]; then
+  cargo build --release -p veta --manifest-path "$root/Cargo.toml"
+  export VETA_BIN="$root/target/release/veta"
+fi
 export UX_ROOT="$root"
-[[ -x "$VETA_BIN" ]] || cargo build -p veta --manifest-path "$root/Cargo.toml"
 
 helpers='
 set -euo pipefail
@@ -27,7 +32,7 @@ cd "$work"
 pid=""
 start() { "$VETA_BIN" "$@" & pid=$!; sleep "${UX_START:-6}";
   win=$(xdotool search --name Veta | head -1); xdotool windowfocus "$win" 2>/dev/null || true; }
-shot() { import -window root "$UX_OUT/$1.png"; echo "  $1.png"; }
+shot() { sleep 0.3; import -window root "$UX_OUT/$1.png"; echo "  $1.png"; }
 click() { xdotool mousemove "$1" "$2" click 1; sleep 0.6; }
 double() { xdotool mousemove "$1" "$2" click --repeat 2 --delay 80 1; sleep 0.6; }
 right() { xdotool mousemove "$1" "$2" click 3; sleep 0.6; }
