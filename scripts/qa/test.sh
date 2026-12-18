@@ -3,8 +3,12 @@
 #   - qa-report.txt: the full output of `cargo test`;
 #   - a summary for the run's page ($GITHUB_STEP_SUMMARY, or the screen):
 #     results per test program and, for each failing test, what it printed;
-#   - if veta-cli crashed, scripts/qa/crash.sh's findings in both (#352).
-# Exits with cargo's status, so the step fails when a test does.
+#   - if veta-cli crashed, scripts/qa/crash.sh's findings in both (#352);
+#   - then the large-file scenarios (tests/scenarios/*-large: a 2 GB file),
+#     in a release build without LTO, which builds faster. On CI the debug
+#     build is deleted first to free its ~5 GB of disk. VETA_QA_LARGE=0
+#     skips them.
+# Exits with a failure if any test failed, so the step fails.
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 export RUST_BACKTRACE=1
@@ -16,6 +20,23 @@ rm -f "$scenarios"
 export VETA_SCENARIO_REPORT="$scenarios"
 cargo test --workspace --locked --no-fail-fast 2>&1 | tee qa-report.txt
 status=${PIPESTATUS[0]}
+crashed=false
+if [[ $status -ne 0 ]] && grep -qE 'crashed with|killed by signal' qa-report.txt; then
+  crashed=true
+  scripts/qa/crash.sh 2>&1 | tee crash.txt
+fi
+
+if [[ "${VETA_QA_LARGE:-1}" != 0 ]]; then
+  [[ -n "${CI:-}" ]] && rm -rf target/debug
+  echo "== large-file scenarios" | tee -a qa-report.txt
+  df -h . | tee -a qa-report.txt
+  export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
+  cargo test --release --locked -p veta-cli --test scenarios -- --ignored 2>&1 | tee -a qa-report.txt
+  [[ ${PIPESTATUS[0]} -ne 0 ]] && status=1
+  cargo test --release --locked -p veta-gui --lib gui_large_scenarios -- --ignored 2>&1 | tee -a qa-report.txt
+  [[ ${PIPESTATUS[0]} -ne 0 ]] && status=1
+fi
+
 summary=${GITHUB_STEP_SUMMARY:-/dev/stdout}
 {
   echo "## Tests on $(uname -s) ($(uname -m))"
@@ -23,10 +44,11 @@ summary=${GITHUB_STEP_SUMMARY:-/dev/stdout}
   # One line per test program: "Running unittests src/lib.rs (…/veta_cli-…)"
   # (cargo runs a package's unit tests before its tests/ files, so those
   # belong to the last package seen) or "Doc-tests veta_core", then its
-  # "test result:" line.
+  # "test result:" line. Those after "== large-file scenarios" are marked.
   echo '| Package | Tests | Result | Passed | Failed |'
   echo '|---|---|---|---|---|'
-  awk '/^ *Running /{
+  awk '/^== large-file scenarios/{large=" (large files, release build)"}
+       /^ *Running /{
          line=$0; sub(/^ *Running /, "", line)
          what=line; sub(/ \(.*/, "", what)
          if (sub(/^unittests /, "unit tests in ", what)) {
@@ -37,16 +59,16 @@ summary=${GITHUB_STEP_SUMMARY:-/dev/stdout}
        /^ *Doc-tests /{crate=$2; gsub(/_/, "-", crate); what="examples in doc comments"}
        /^test result:/{
          ok=($3 == "ok.") ? "ok" : "**FAILED**"
-         print "| " crate " | " what " | " ok " | " $4 " | " $6 " |"
+         print "| " crate " | " what large " | " ok " | " $4 " | " $6 " |"
        }' qa-report.txt
   if [[ -s "$scenarios" ]]; then
     echo
     echo "### Scenarios"
     echo
-    echo "From tests/scenarios/ (cli: run with the packaged veta-cli)."
+    echo "From tests/scenarios/ (cli: run with the packaged veta-cli; *-large: a 2 GB file, 256 MB of memory)."
     echo
-    echo '| Kind | Scenario | Result |'
-    echo '|---|---|---|'
+    echo '| Kind | Scenario | Result | Time |'
+    echo '|---|---|---|---|'
     sort "$scenarios"
   fi
   echo
@@ -61,9 +83,9 @@ summary=${GITHUB_STEP_SUMMARY:-/dev/stdout}
          n && lines++ < 40 {print}
          END{if (n) print "```"}' qa-report.txt
   fi
+  if $crashed; then
+    echo; echo "### veta-cli crash"; echo; echo '```'; head -c 60000 crash.txt; echo '```'
+  fi
 } >> "$summary"
-if [[ $status -ne 0 ]] && grep -qE 'crashed with|killed by signal' qa-report.txt; then
-  scripts/qa/crash.sh 2>&1 | tee -a qa-report.txt crash.txt
-  { echo; echo "### veta-cli crash"; echo; echo '```'; head -c 60000 crash.txt; echo '```'; } >> "$summary"
-fi
+$crashed && cat crash.txt >> qa-report.txt
 exit "$status"

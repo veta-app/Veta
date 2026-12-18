@@ -86,6 +86,9 @@ $ status
 title: madrid.parquet — Veta
 rows: 4, columns: 7
 
+# Closed and opened again: read back from the file.
+$ close
+
 $ open madrid.parquet
 
 $ show

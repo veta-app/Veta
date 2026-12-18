@@ -47,6 +47,23 @@
 //! - `save-recipe FILE`, `load-recipe FILE`; `recipe replace|append|cancel`
 //!   answers whether a loaded recipe replaces the steps; `cat FILE` prints a
 //!   file.
+//! - `make-big FILE ROWS`: write the big sales table
+//!   (`veta_testkit::fixtures::big_sales`); `rm FILE…`: delete files;
+//!   `memory SIZE`: the memory budget, as in Settings (`256M`); `source`:
+//!   whether the active file is in memory or read as needed.
+//!
+//! - `close`: close the active tab (prints the question if it asks about
+//!   unsaved changes); `answer save|discard|cancel`: answer it; `tabs`:
+//!   the open tabs, the active one marked `>`.
+//! - `same FILE`: whether FILE, as the app wrote it, is the same as
+//!   `tests/scenarios/files/FILE` (except its `created_with` line, the
+//!   app's version), for other scenarios to use; `VETA_BLESS=1` writes it
+//!   there.
+//!
+//! The scenarios in `tests/scenarios/gui-large` work on a 2 GB file: they
+//! only run when asked (`cargo test --release -p veta-gui --lib
+//! gui_large_scenarios -- --ignored`), as the QA workflow does
+//! (scripts/qa/test.sh).
 
 use super::*;
 use crate::dialogs::{
@@ -65,8 +82,18 @@ use veta_testkit::scenario::{self, Outcome, split_words};
 
 #[test]
 fn gui_scenarios() {
+    run_dir("gui");
+}
+
+#[test]
+#[ignore = "writes a 2 GB file; the QA workflow runs it"]
+fn gui_large_scenarios() {
+    run_dir("gui-large");
+}
+
+fn run_dir(name: &str) {
     scenario::run_all(
-        &scenario::root().join("gui"),
+        &scenario::root().join(name),
         |_| app(),
         |app, dir, step| {
             let words = command_words(&step.command);
@@ -145,6 +172,11 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
         "open" => {
             for name in &words[1..] {
                 let path = dir.join(name);
+                // A file already open is focused, as the app does.
+                if let Some(id) = app.find_open(&path) {
+                    app.active = Some(id);
+                    continue;
+                }
                 // JSON is imported, as the app does (CSV goes through the
                 // Import dialog: `import`).
                 let json = veta_core::convert::ImportFormat::from_path(&path)
@@ -366,6 +398,87 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
             Ok(String::new())
         }
         "cat" => std::fs::read_to_string(dir.join(arg(1)?)).map_err(|e| e.to_string()),
+        "close" => {
+            let id = app.active.ok_or("no file open")?;
+            let _ = app.update(Message::CloseTab(id));
+            Ok(match app.dialog {
+                Some(Dialog::ConfirmClose { document }) => format!(
+                    "asks: save the changes to {}?\n",
+                    app.workbook
+                        .get(document)
+                        .map(|d| d.title_or(""))
+                        .unwrap_or_default()
+                ),
+                _ => String::new(),
+            })
+        }
+        "answer" => {
+            let answer = match arg(1)? {
+                "save" => CloseAnswer::Save,
+                "discard" => CloseAnswer::Discard,
+                "cancel" => CloseAnswer::Cancel,
+                other => return Err(format!("answer: {other}?")),
+            };
+            let _ = app.update(Message::CloseAnswer(answer));
+            // The save runs here, as its worker thread would.
+            if let Some(id) = app.saving {
+                let job = app
+                    .workbook
+                    .get(id)
+                    .ok_or("no document")?
+                    .save_job(None)
+                    .map_err(|e| crate::i18n::errors::error_text(&e))?;
+                let _ = app.update(Message::Saved(id, job.run(&mut |_| true).map(Slot::new)));
+            }
+            Ok(String::new())
+        }
+        "tabs" => Ok(app
+            .tabs
+            .iter()
+            .filter_map(|t| {
+                let doc = app.workbook.get(t.id)?;
+                let mark = if app.active == Some(t.id) { ">" } else { " " };
+                Some(format!("{mark} {}\n", doc_label(doc)))
+            })
+            .collect()),
+        "same" => {
+            let written = std::fs::read_to_string(dir.join(arg(1)?)).map_err(|e| e.to_string())?;
+            let committed = scenario::root().join("files").join(arg(1)?);
+            if std::env::var_os("VETA_BLESS").is_some() {
+                std::fs::write(&committed, &written).map_err(|e| e.to_string())?;
+            }
+            let lines = |text: &str| -> Vec<String> {
+                text.lines()
+                    .filter(|l| !l.trim_start().starts_with("\"created_with\""))
+                    .map(str::to_owned)
+                    .collect()
+            };
+            let expected = std::fs::read_to_string(&committed).unwrap_or_default();
+            match lines(&written) == lines(&expected) {
+                true => Ok(format!("same as tests/scenarios/files/{}\n", arg(1)?)),
+                false => Err(format!("differs from tests/scenarios/files/{}", arg(1)?)),
+            }
+        }
+        "make-big" => {
+            let rows = arg(2)?.parse().map_err(|_| "make-big: rows".to_string())?;
+            veta_testkit::fixtures::big_sales(&dir.join(arg(1)?), rows);
+            Ok(String::new())
+        }
+        "rm" => {
+            for name in &words[1..] {
+                std::fs::remove_file(dir.join(name)).map_err(|e| e.to_string())?;
+            }
+            Ok(String::new())
+        }
+        "memory" => {
+            let bytes = veta_core::memory::parse_budget(arg(1)?).map_err(|e| e.to_string())?;
+            veta_core::memory::set_budget(Some(bytes));
+            Ok(String::new())
+        }
+        "source" => Ok(match active_doc(app)?.source_mode() {
+            veta_core::source::SourceMode::InMemory => "in memory\n".into(),
+            veta_core::source::SourceMode::Paged => "read as needed\n".into(),
+        }),
         "paste" => {
             // What the clipboard holds, as typed: \t between cells, \n
             // between rows.

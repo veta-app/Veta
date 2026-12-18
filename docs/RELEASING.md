@@ -36,7 +36,10 @@ Before a beta, run **Actions → QA → Run workflow** on the branch to try
 (`.github/workflows/qa.yml`). It builds the packages on Linux, Windows and
 macOS and runs every test there (`scripts/qa/test.sh`), the CLI scenarios
 with the packaged `veta-cli`; on Linux it also runs the usability
-scenarios on the packaged app. It publishes nothing. Results are on the
+scenarios on the packaged app. Then the large-file scenarios
+(`tests/scenarios/cli-large`, `gui-large`: a 2.1 GB file with a 256 MB
+budget) run with a release build, which adds about half an hour per OS; set
+`VETA_QA_LARGE=0` to skip them. It publishes nothing. Results are on the
 run's page: per OS, a table of the test programs and what each failing test
 printed, and the full log. Under Artifacts (kept 90 days): the packages,
 `qa-report.txt` (the full test output; `crash.txt` too if `veta-cli`

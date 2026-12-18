@@ -345,6 +345,7 @@ pub fn run_all<S>(
         if only.as_ref().is_some_and(|o| !scenario.name.contains(o)) {
             continue;
         }
+        let started = std::time::Instant::now();
         let work = crate::TempDir::new();
         copy_files(work.path());
         let mut state = start(work.path());
@@ -399,7 +400,7 @@ pub fn run_all<S>(
                 (false, true) => "**FAILED**".to_string(),
                 (false, false) => format!("known failure ({issues})"),
             };
-            report_line(dir, &scenario.name, &result);
+            report_line(dir, &scenario.name, &result, started.elapsed());
         }
         if bless {
             continue;
@@ -427,8 +428,8 @@ pub fn run_all<S>(
     assert!(failures.is_empty(), "scenarios failed:\n\n{failures}");
 }
 
-/// Adds `| kind | name | result |` to `$VETA_SCENARIO_REPORT`, if set.
-fn report_line(dir: &Path, name: &str, result: &str) {
+/// Adds `| kind | name | result | time |` to `$VETA_SCENARIO_REPORT`, if set.
+fn report_line(dir: &Path, name: &str, result: &str, time: std::time::Duration) {
     let Some(file) = std::env::var_os("VETA_SCENARIO_REPORT") else {
         return;
     };
@@ -439,7 +440,11 @@ fn report_line(dir: &Path, name: &str, result: &str) {
         .open(file)
     {
         use std::io::Write as _;
-        let _ = writeln!(f, "| {kind} | {name} | {result} |");
+        let _ = writeln!(
+            f,
+            "| {kind} | {name} | {result} | {:.1} s |",
+            time.as_secs_f64()
+        );
     }
 }
 

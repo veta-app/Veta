@@ -354,7 +354,7 @@ impl App {
         self.active = Some(id);
     }
 
-    fn find_open(&self, path: &Path) -> Option<DocumentId> {
+    pub(super) fn find_open(&self, path: &Path) -> Option<DocumentId> {
         let target = path.canonicalize().ok()?;
         self.workbook
             .iter()

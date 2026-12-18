@@ -469,6 +469,13 @@ a step that fails stops `apply`, naming it, before anything is written.
 - `veta-cli/tests/cli.rs`: runs the real `veta-cli` binary.
 - `veta-gui`: tests drive `App::update` with messages, as the window would;
   visual checks are screenshots under Xvfb (see `CLAUDE.md`).
+- Scenarios (decision 122) in `tests/scenarios/`: `cli/` and `gui/` compare
+  exact output (`veta-cli/tests/scenarios.rs`,
+  `veta-gui/src/app/tests/scenarios.rs`); `ux/` take screenshots
+  (`scripts/qa/ux.sh`); `files/` holds the small fixed files. `cli-large/`
+  and `gui-large/` work on a 2.1 GB file (150 million rows, made by
+  `veta-testkit`'s `big_sales`) with a 256 MB budget; they are `#[ignore]`d
+  and only the QA workflow runs them (`--ignored`, a release build).
 
 ## Core
 

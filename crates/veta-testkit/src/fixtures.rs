@@ -5,6 +5,7 @@
 //! | [`all_types`] | every primitive type we support, with nulls |
 //! | [`mixed_settings`] | several row groups, per-column compression, encoding, dictionary and statistics settings, key/value metadata |
 //! | [`large`] | many rows and row groups, for paging tests |
+//! | [`big_sales`] | a sales table of any size (GBs), for the large-file scenarios |
 //! | [`nested`] | struct, list, list of structs, map and struct-in-struct columns |
 //! | [`deep_nested`] | many rows of structs, lists and maps nested inside each other, with nulls and empties |
 
@@ -295,6 +296,56 @@ pub fn large(path: &Path, rows: usize, row_group_size: usize) {
         .unwrap();
         writer.write(&batch).unwrap();
         start = end;
+    }
+    writer.close().unwrap();
+}
+
+/// Regions in [`big_sales`], in the order rows cycle through them.
+pub const BIG_SALES_REGIONS: [&str; 5] = ["North", "South", "East", "West", "Centre"];
+
+/// Writes `rows` rows of a sales table, about 20 bytes a row (100 million
+/// rows ≈ 2 GB), generated in batches so memory use stays bounded:
+/// `id` (int64, 0…), `region` (text, 5 values), `day` (date from
+/// 2020-01-01, 5 years in a cycle), `amount` (float64, 0 to 999.99, null
+/// on every 97th row), `note` (text, 1000 values). Every value comes from
+/// the row's id, so a scenario's expected output never changes.
+pub fn big_sales(path: &Path, rows: usize) {
+    let schema = Arc::new(Schema::new(vec![
+        Field::new("id", DataType::Int64, false),
+        Field::new("region", DataType::Utf8, false),
+        Field::new("day", DataType::Date32, false),
+        Field::new("amount", DataType::Float64, true),
+        Field::new("note", DataType::Utf8, false),
+    ]));
+    let file = File::create(path).unwrap();
+    let mut writer = ArrowWriter::try_new(file, schema.clone(), None).unwrap();
+    // 2020-01-01 in days since 1970-01-01.
+    const START: i32 = 18_262;
+    const BATCH: usize = 256 * 1024;
+    let mut start = 0;
+    while start < rows {
+        let ids = start as i64..(start + BATCH).min(rows) as i64;
+        let batch = RecordBatch::try_new(
+            schema.clone(),
+            vec![
+                Arc::new(Int64Array::from_iter_values(ids.clone())),
+                Arc::new(StringArray::from_iter_values(
+                    ids.clone().map(|i| BIG_SALES_REGIONS[(i % 5) as usize]),
+                )),
+                Arc::new(Date32Array::from_iter_values(
+                    ids.clone().map(|i| START + (i % 1826) as i32),
+                )),
+                Arc::new(Float64Array::from_iter(ids.clone().map(|i| {
+                    (i % 97 != 0).then(|| ((i * 7919) % 100_000) as f64 / 100.0)
+                }))),
+                Arc::new(StringArray::from_iter_values(
+                    ids.map(|i| format!("note {}", (i * 31) % 1000)),
+                )),
+            ],
+        )
+        .unwrap();
+        writer.write(&batch).unwrap();
+        start += BATCH;
     }
     writer.close().unwrap();
 }
