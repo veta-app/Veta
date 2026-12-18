@@ -46,6 +46,11 @@ trap stop EXIT
 '
 
 filter="${1:-}"
+# In a workflow run, a table of the scenarios on the run's page.
+summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
+{ echo "## Usability scenarios"; echo
+  echo "Screenshots in the usability-screenshots artifact; a person judges them (tests/scenarios/ux/REVIEW.md)."; echo
+  echo "| Scenario | Ran | Screenshots |"; echo "|---|---|---|"; } >> "$summary"
 for script in "$root"/tests/scenarios/ux/*.sh; do
   name="$(basename "$script" .sh)"
   [[ -n "$filter" && "$name" != *"$filter"* ]] && continue
@@ -53,5 +58,6 @@ for script in "$root"/tests/scenarios/ux/*.sh; do
   rm -rf "$UX_OUT"; mkdir -p "$UX_OUT"
   echo "$name"
   xvfb-run -a -s "-screen 0 1280x800x24" bash -c "$helpers
-source \"$script\"" || echo "  $name failed"
+source \"$script\"" && ran=ok || { ran="**FAILED**"; echo "  $name failed"; }
+  echo "| $name | $ran | $(ls "$UX_OUT"/*.png 2>/dev/null | wc -l | tr -d ' ') |" >> "$summary"
 done

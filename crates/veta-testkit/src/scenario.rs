@@ -330,7 +330,8 @@ pub fn copy_files(dir: &Path) {
 /// files for each scenario, and each step in turn) and panics with a report
 /// if any fails, unless the failure is marked known. With `VETA_BLESS=1`,
 /// writes the actual outputs into the files instead. `VETA_SCENARIO=text`
-/// runs only scenarios whose name contains `text`.
+/// runs only scenarios whose name contains `text`. `VETA_SCENARIO_REPORT=file`
+/// adds a line per scenario to `file` (scripts/qa/test.sh makes a table).
 pub fn run_all<S>(
     dir: &Path,
     mut start: impl FnMut(&Path) -> S,
@@ -390,7 +391,20 @@ pub fn run_all<S>(
                     );
                 }
             }
-        } else if report.is_empty() {
+        } else {
+            let issues = scenario.known.join(", ");
+            let result = match (report.is_empty(), scenario.known.is_empty()) {
+                (true, true) => "passed".to_string(),
+                (true, false) => format!("passes now, but marked known ({issues})"),
+                (false, true) => "**FAILED**".to_string(),
+                (false, false) => format!("known failure ({issues})"),
+            };
+            report_line(dir, &scenario.name, &result);
+        }
+        if bless {
+            continue;
+        }
+        if report.is_empty() {
             passed += 1;
             if !scenario.known.is_empty() {
                 let _ = writeln!(
@@ -411,6 +425,22 @@ pub fn run_all<S>(
         eprintln!("known failures:\n{known}");
     }
     assert!(failures.is_empty(), "scenarios failed:\n\n{failures}");
+}
+
+/// Adds `| kind | name | result |` to `$VETA_SCENARIO_REPORT`, if set.
+fn report_line(dir: &Path, name: &str, result: &str) {
+    let Some(file) = std::env::var_os("VETA_SCENARIO_REPORT") else {
+        return;
+    };
+    let kind = dir.file_name().unwrap_or_default().to_string_lossy();
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(file)
+    {
+        use std::io::Write as _;
+        let _ = writeln!(f, "| {kind} | {name} | {result} |");
+    }
 }
 
 /// Rewrites a scenario file with the outputs its steps gave.

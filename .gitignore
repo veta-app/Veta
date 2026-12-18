@@ -24,4 +24,5 @@ __pycache__/
 
 # QA reports (scripts/qa/test.sh)
 /qa-report.txt
+/qa-scenarios.txt
 /crash.txt

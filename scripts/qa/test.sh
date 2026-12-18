@@ -8,26 +8,47 @@
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 export RUST_BACKTRACE=1
+# Plain text: colour codes would break the lines the summary reads.
+export CARGO_TERM_COLOR=never
+# The scenario runners add a line per scenario here.
+scenarios="$(pwd)/qa-scenarios.txt"
+rm -f "$scenarios"
+export VETA_SCENARIO_REPORT="$scenarios"
 cargo test --workspace --locked --no-fail-fast 2>&1 | tee qa-report.txt
 status=${PIPESTATUS[0]}
 summary=${GITHUB_STEP_SUMMARY:-/dev/stdout}
 {
   echo "## Tests on $(uname -s) ($(uname -m))"
   echo
-  # One line per test program: "Running unittests src/lib.rs (…)" then
-  # its "test result:" line.
-  echo '| Program | Tests | Result | Passed | Failed |'
+  # One line per test program: "Running unittests src/lib.rs (…/veta_cli-…)"
+  # (cargo runs a package's unit tests before its tests/ files, so those
+  # belong to the last package seen) or "Doc-tests veta_core", then its
+  # "test result:" line.
+  echo '| Package | Tests | Result | Passed | Failed |'
   echo '|---|---|---|---|---|'
   awk '/^ *Running /{
          line=$0; sub(/^ *Running /, "", line)
          what=line; sub(/ \(.*/, "", what)
-         crate=line; sub(/.*[\/\\]/, "", crate); sub(/-[0-9a-f]+(\.exe)?\)$/, "", crate)
+         if (sub(/^unittests /, "unit tests in ", what)) {
+           crate=line; sub(/\)$/, "", crate); gsub(/\\/, "/", crate)
+           sub(/.*\//, "", crate); sub(/-[0-9a-f]+(\.exe)?$/, "", crate); gsub(/_/, "-", crate)
+         }
        }
-       /^ *Doc-tests /{crate=$2; what="doc tests"}
+       /^ *Doc-tests /{crate=$2; gsub(/_/, "-", crate); what="examples in doc comments"}
        /^test result:/{
          ok=($3 == "ok.") ? "ok" : "**FAILED**"
          print "| " crate " | " what " | " ok " | " $4 " | " $6 " |"
        }' qa-report.txt
+  if [[ -s "$scenarios" ]]; then
+    echo
+    echo "### Scenarios"
+    echo
+    echo "From tests/scenarios/ (cli: run with the packaged veta-cli)."
+    echo
+    echo '| Kind | Scenario | Result |'
+    echo '|---|---|---|'
+    sort "$scenarios"
+  fi
   echo
   if [[ $status -eq 0 ]]; then
     echo "All tests passed."
