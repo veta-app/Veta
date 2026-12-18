@@ -5,7 +5,7 @@
 //! prints a file. See `veta_testkit::scenario` for the format.
 //!
 //! `VETA_CLI_BIN` runs another `veta-cli` instead of the one just built: the
-//! QA workflow points it at the packaged one (`packaging/ci/qa.yml`).
+//! QA workflow points it at the packaged one (`.github/workflows/qa.yml`).
 
 #![allow(clippy::unwrap_used)] // Tests.
 

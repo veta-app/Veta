@@ -33,14 +33,17 @@ its tag, and the tag to a commit on one of these branches.
 ## QA run
 
 Before a beta, run **Actions → QA → Run workflow** on the branch to try
-(`.github/workflows/qa.yml`, kept in `packaging/ci/qa.yml` until it is
-copied there). It builds the packages on Linux, Windows and macOS and runs
+(`.github/workflows/qa.yml`). It builds the packages on Linux, Windows and macOS and runs
 every test there, the CLI scenarios with the packaged `veta-cli`; on Linux
 it also runs the usability scenarios on the packaged app. It publishes
 nothing. Results are on the run's page: a summary and log per OS, and under
 Artifacts (kept 90 days) the packages, `qa-report.txt` and the usability
 screenshots, to look at by hand (`tests/scenarios/ux/REVIEW.md`). The
 installers (`.exe`, `.dmg`, AppImage) are built but not run.
+
+The workflow files are changed by the owner on GitHub's web page, on
+`dv`, `qa` and `pr` (`pr`, the default branch, lists the workflows that can
+be run by hand); pushing them needs a token with the `workflow` scope.
 
 ## Steps
 
@@ -50,9 +53,7 @@ installers (`.exe`, `.dmg`, AppImage) are built but not run.
    Move the notes under a new heading in `CHANGELOG.md`.
 3. Commit (`Release 1.0.0-beta.1`) and push to `dv`. Merge `dv` into `qa`
    (a beta) or `qa` into `pr` (a release) and push that branch.
-4. Push the tag `vX.Y.Z` (or `vX.Y.Z-beta.N`) on that branch's commit. GitHub Actions (`.github/workflows/release.yml`;
-   kept in `packaging/ci/release.yml` until it is copied there, since
-   pushing workflow files needs a token with the `workflow` scope)
+4. Push the tag `vX.Y.Z` (or `vX.Y.Z-beta.N`) on that branch's commit. GitHub Actions (`.github/workflows/release.yml`)
    builds every package on Linux, Windows and macOS and creates a **draft**
    release with them, `SHA256SUMS` and the changelog section. It can also
    be run by hand (Actions → Release → Run workflow); the packages are then
