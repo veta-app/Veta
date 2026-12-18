@@ -77,6 +77,24 @@ fn paged_reads_across_chunks_and_row_groups() {
 }
 
 #[test]
+fn paged_few_rows_hold_no_whole_chunk() {
+    // A filter keeping a row here and there must not keep every chunk it
+    // read in memory through slices of them.
+    let dir = TempDir::new();
+    let path = dir.join("large.parquet");
+    fixtures::large(&path, 2 * CHUNK_ROWS, 2 * CHUNK_ROWS);
+    let source = paged(&path, 0);
+    let names = vec!["id".to_string()];
+    let one = source.read_columns(10..11, &names).unwrap();
+    assert_eq!(ids(&one), [10]);
+    assert!(one.get_array_memory_size() < 4096);
+    let runs = source.read_runs(&[5..6, CHUNK_ROWS + 7..CHUNK_ROWS + 8], &names);
+    assert_eq!(ids(&runs.unwrap()), [5, CHUNK_ROWS as i64 + 7]);
+    let row = source.read(CHUNK_ROWS + 3..CHUNK_ROWS + 4).unwrap();
+    assert!(row.get_array_memory_size() < 16 * 1024);
+}
+
+#[test]
 fn paged_reads_the_same_in_any_order() {
     let dir = TempDir::new();
     let path = dir.join("large.parquet");

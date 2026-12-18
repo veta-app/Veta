@@ -614,7 +614,7 @@ impl DataSource for PagedSource {
             let batch = self.chunk(index)?;
             let from = range.start.max(span.start) - span.start;
             let to = range.end.min(span.start.saturating_add(span.len)) - span.start;
-            parts.push(batch.slice(from, to - from));
+            parts.push(crate::plan::part(&batch, from, to - from)?);
         }
         Ok(concat_batches(&self.schema, &parts)?)
     }
@@ -687,7 +687,7 @@ impl DataSource for PagedSource {
             };
             let from = range.start.max(span.start) - span.start;
             let to = range.end.min(span.start.saturating_add(span.len)) - span.start;
-            parts.push(batch.slice(from, to - from));
+            parts.push(crate::plan::part(&batch, from, to - from)?);
         }
         Ok(concat_batches(&schema, &parts)?)
     }

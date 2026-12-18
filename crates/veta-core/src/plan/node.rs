@@ -749,7 +749,7 @@ pub(crate) fn take_runs(
     runs: &[Range<usize>],
 ) -> Result<RecordBatch> {
     if let [run] = runs {
-        return Ok(batch.slice(run.start - start, run.len()));
+        return part(batch, run.start - start, run.len());
     }
     let parts: Vec<RecordBatch> = runs
         .iter()
@@ -765,6 +765,21 @@ pub(crate) fn take_runs(
         )?);
     }
     Ok(concat_batches(&batch.schema(), &parts)?)
+}
+
+/// Rows `from..from + len` of `batch`. A slice shares the whole batch's
+/// memory: fine for most of it, but a few rows kept from each batch read
+/// (a filter on a large file) would keep every batch in memory, so those
+/// are copied. (Arrow's `concat_batches` of one part is a slice too.)
+pub(crate) fn part(batch: &RecordBatch, from: usize, len: usize) -> Result<RecordBatch> {
+    if len * 2 >= batch.num_rows() || batch.num_columns() == 0 {
+        return Ok(batch.slice(from, len));
+    }
+    let rows = from as u32..(from + len) as u32;
+    Ok(take_record_batch(
+        batch,
+        &UInt32Array::from_iter_values(rows),
+    )?)
 }
 
 /// Positions of the new columns in a deriving step's output, in order.
