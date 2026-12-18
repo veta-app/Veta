@@ -36,6 +36,7 @@ fn run(_: &mut (), dir: &std::path::Path, step: &Step) -> Outcome {
         .args(&words)
         .current_dir(dir)
         .env("VETA_CONFIG_DIR", dir)
+        .env("VETA_LOG", "off")
         .output()
         .unwrap();
     let failed = !output.status.success();

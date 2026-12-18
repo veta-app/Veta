@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs the GUI usability scenarios (tests/scenarios/ux/*.sh, #294) in a
 # virtual screen (Xvfb, 1280×800) and saves their screenshots in
-# target/ux/<scenario>/, to be looked at by hand. Linux only; needs
+# target/ux/<scenario>/, with the app's log (veta.log), to be looked at
+# by hand. Linux only; needs
 # xvfb-run, xdotool and ImageMagick's import.
 #
 #   scripts/qa/ux.sh                      # every scenario
@@ -39,7 +40,8 @@ right() { xdotool mousemove "$1" "$2" click 3; sleep 0.6; }
 key() { xdotool key --delay 120 "$@"; sleep 0.6; }
 type() { xdotool type --delay 60 "$1"; sleep 0.4; }
 wait_s() { sleep "$1"; }
-stop() { [[ -n "$pid" ]] && kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null || true; pid=""; }
+stop() { [[ -n "$pid" ]] && kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null || true; pid="";
+  cp "$work/config/logs/veta.log" "$UX_OUT/" 2>/dev/null || true; }
 trap stop EXIT
 '
 

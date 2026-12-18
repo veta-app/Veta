@@ -21,6 +21,7 @@ impl App {
                 self.opening.retain(|p| p != &path);
                 match result.map(|slot| slot.take()) {
                     Ok(Some((document, report))) => {
+                        log::info!("imported {}", path.display());
                         if let Some(summary) = crate::i18n::model::import_report(&report) {
                             self.errors.push(summary);
                         }
@@ -125,6 +126,7 @@ impl App {
             Message::ExportTo(_, None) => {}
             Message::Exported(result) => match result {
                 Ok(path) => {
+                    log::info!("exported {}", path.display());
                     self.notice = Some(tr_with("ST_MSG_EXPORTED", &[("path", &path.display())]));
                 }
                 Err(veta_core::Error::Cancelled) => {

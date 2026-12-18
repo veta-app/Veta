@@ -25,9 +25,14 @@ struct Args {
 
 fn main() -> ExitCode {
     let args = Args::parse();
+    veta_core::logging::start("veta");
     match veta_gui::run(args.files) {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(()) => {
+            log::info!("closed");
+            ExitCode::SUCCESS
+        }
         Err(e) => {
+            log::error!("the window failed: {e}");
             eprintln!("veta: {e}");
             ExitCode::FAILURE
         }

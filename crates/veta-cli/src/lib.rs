@@ -192,6 +192,14 @@ pub fn run(command: Command) -> ExitCode {
     let stdout = std::io::stdout();
     let mut out = stdout.lock();
     let start = std::time::Instant::now();
+    // The command's name only: its arguments may hold values.
+    let debug = format!("{command:?}");
+    let name = debug
+        .split(|c: char| !c.is_alphanumeric())
+        .next()
+        .unwrap_or_default()
+        .to_owned();
+    log::info!("{name} started");
     let result = execute(command, &mut out);
     // With VETA_PROFILE set: where the time went.
     if let Some(timings) = veta_core::profile::timings() {
@@ -204,12 +212,17 @@ pub fn run(command: Command) -> ExitCode {
         }
         eprintln!("  {:<40} {:>9.2} s", "total", start.elapsed().as_secs_f64());
     }
+    let elapsed = start.elapsed().as_secs_f64();
     match result {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(()) => {
+            log::info!("{name} done in {elapsed:.2} s");
+            ExitCode::SUCCESS
+        }
         // Broken pipe (e.g. `veta-cli head f | head -1`) is not an error.
         Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
         Err(e) => {
             let _ = out.flush();
+            log::warn!("{name} failed after {elapsed:.2} s: {e}");
             eprintln!("veta-cli: {e}");
             ExitCode::FAILURE
         }

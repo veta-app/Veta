@@ -53,6 +53,8 @@ veta-core/src/
                          cause } built with invalid!(Code, name = value);
                          codes.rs: ErrorCode and each code's English
   parallel.rs            independent work on all cores
+  logging.rs             the log file (<config dir>/logs/veta.log) and the
+                         config dir, shared by the app and veta-cli
   memory.rs              the memory budget (half of RAM by default)
   profile.rs             timings of the parts of a pass (VETA_PROFILE=1)
   frame/                 DataFrame (sources, modes,

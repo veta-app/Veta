@@ -13,6 +13,8 @@ work=$(mktemp -d)
 cp tests/scenarios/files/people.parquet "$work/p.parquet"
 args=(set-cell p.parquet --row 1 --column name --value x)
 cd "$work"
+# The log goes here, with every detail.
+export VETA_CONFIG_DIR="$work" VETA_LOG=debug
 
 echo "== veta-cli ${args[*]}"
 RUST_BACKTRACE=full "$bin" "${args[@]}"
@@ -45,4 +47,6 @@ case "$(uname -s)" in
     fi
     ;;
 esac
+echo "== veta.log"
+cat "$work/logs/veta.log" 2>/dev/null || echo "(no log)"
 rm -rf "$work"

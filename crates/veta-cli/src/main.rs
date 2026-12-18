@@ -12,6 +12,7 @@ use std::process::ExitCode;
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
 fn main() -> ExitCode {
+    veta_core::logging::start("veta-cli");
     // Temp files left by Veta runs that crashed or were killed (decision
     // 61), before this run makes its own. Quick: one folder listing.
     veta_core::io::remove_stale_temp_files();

@@ -209,10 +209,19 @@ pub fn view<'a>(
     ]
     .spacing(10);
 
+    let logs = column![
+        section(tr("ST_SETTINGS_SECTION_LOGS")),
+        note(tr("ST_SETTINGS_LOGS_NOTE")),
+        button(text(tr("ST_SETTINGS_OPEN_LOGS")))
+            .style(button::secondary)
+            .on_press(SettingsMessage::OpenLogs),
+    ]
+    .spacing(10);
+
     let mut body = column![
         text(tr("ST_SETTINGS_TITLE")).size(20),
         iced::widget::scrollable(
-            column![appearance, data, new_files, updates]
+            column![appearance, data, new_files, updates, logs]
                 .spacing(22)
                 .padding(iced::Padding::ZERO.right(18))
         )

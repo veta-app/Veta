@@ -114,7 +114,12 @@ impl DataFrame {
     }
 
     /// This frame with `step` added.
-    fn then(&self, step: impl Step + 'static) -> Result<Self> {
+    fn then<S: Step + 'static>(&self, step: S) -> Result<Self> {
+        // The step's kind only: its fields may hold values.
+        let name = std::any::type_name::<S>();
+        let name = name.split('<').next().unwrap_or(name);
+        let kind = name.rsplit("::").next().unwrap_or(name);
+        log::info!("step {kind}");
         self.check_not_broken()?;
         let node = self.node.push(Arc::new(step), &self.context())?;
         Ok(self.changed_to(node))

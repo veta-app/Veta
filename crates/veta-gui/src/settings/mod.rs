@@ -76,6 +76,8 @@ pub enum SettingsMessage {
     TimestampCustom(String),
     Memory(String),
     CheckUpdates(bool),
+    /// Opens the folder of the log file (#353).
+    OpenLogs,
     Compression(Compression),
     Level(Level),
     Dictionary(bool),
@@ -176,6 +178,18 @@ impl Draft {
             SettingsMessage::TimestampCustom(text) => self.timestamp_custom = text,
             SettingsMessage::Memory(mib) => self.memory_mib = mib,
             SettingsMessage::CheckUpdates(on) => self.check_updates = on,
+            SettingsMessage::OpenLogs => {
+                let opened = veta_core::logging::logs_dir()
+                    .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::NotFound))
+                    .and_then(|dir| {
+                        std::fs::create_dir_all(&dir)?;
+                        crate::platform::update::open(&dir)
+                    });
+                if let Err(e) = opened {
+                    log::warn!("opening the log folder failed: {e}");
+                    self.error = Some(crate::i18n::errors::io_text(e));
+                }
+            }
             SettingsMessage::Compression(c) => {
                 let d = &mut self.new_files.default_column;
                 let level = d

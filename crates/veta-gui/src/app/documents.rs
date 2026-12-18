@@ -29,9 +29,14 @@ impl App {
             Message::Opened(path, result) => {
                 self.opening.retain(|p| p != &path);
                 match result.map(|loaded| loaded.take()) {
-                    Ok(Some(document)) => return self.add_document(&path, document),
+                    Ok(Some(document)) => {
+                        log::info!("opened {}", path.display());
+                        return self.add_document(&path, document);
+                    }
                     Ok(None) => {}
-                    Err(veta_core::Error::Cancelled) => {}
+                    Err(veta_core::Error::Cancelled) => {
+                        log::info!("opening {} cancelled", path.display())
+                    }
                     Err(e) => self.errors.push(tr_with(
                         "ST_MSG_OPEN_FAILED",
                         &[("path", &path.display()), ("error", &error_text(&e))],
@@ -56,6 +61,7 @@ impl App {
                         if let Some(doc) = self.workbook.get_mut(id) {
                             doc.finish_save(saved);
                             if let Some(path) = doc.path().map(Path::to_path_buf) {
+                                log::info!("saved {}", path.display());
                                 self.config.add_recent(&path);
                                 self.save_config();
                             }
@@ -71,6 +77,7 @@ impl App {
                     }
                     Ok(None) => {}
                     Err(e) => {
+                        log::warn!("saving failed: {e}");
                         self.errors
                             .push(tr_with("ST_MSG_SAVE_FAILED", &[("error", &error_text(&e))]));
                         self.closing = None;

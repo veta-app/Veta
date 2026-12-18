@@ -12,6 +12,7 @@ veta-core.workspace = true
 veta-fmt.workspace = true
 clap.workspace = true
 mimalloc.workspace = true
+log.workspace = true
 
 [lints]
 workspace = true

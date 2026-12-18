@@ -15,6 +15,7 @@ serde_json.workspace = true
 sysinfo.workspace = true
 statrs.workspace = true
 regex.workspace = true
+log.workspace = true
 
 [dev-dependencies]
 veta-testkit.workspace = true

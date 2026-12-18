@@ -263,27 +263,8 @@ impl Config {
     }
 }
 
-/// Veta's config directory: `$VETA_CONFIG_DIR` if set, otherwise the OS
-/// convention (`%APPDATA%\veta`, `~/Library/Application Support/veta`,
-/// `$XDG_CONFIG_HOME/veta` or `~/.config/veta`).
-pub fn config_dir() -> Option<PathBuf> {
-    let env = |name: &str| {
-        std::env::var_os(name)
-            .filter(|v| !v.is_empty())
-            .map(PathBuf::from)
-    };
-    if let Some(dir) = env("VETA_CONFIG_DIR") {
-        return Some(dir);
-    }
-    let base = if cfg!(windows) {
-        env("APPDATA")
-    } else if cfg!(target_os = "macos") {
-        env("HOME").map(|h| h.join("Library").join("Application Support"))
-    } else {
-        env("XDG_CONFIG_HOME").or_else(|| env("HOME").map(|h| h.join(".config")))
-    };
-    base.map(|b| b.join("veta"))
-}
+/// Veta's config directory (shared with `veta-cli`, whose log is there too).
+pub use veta_core::logging::config_dir;
 
 #[cfg(test)]
 mod tests {

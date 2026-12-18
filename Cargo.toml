@@ -20,6 +20,8 @@ arrow = { version = "60", features = ["chrono-tz"] }
 parquet = "60"
 iced = { version = "0.14", features = ["advanced"] }
 rfd = "0.17"
+# The logging facade iced and wgpu already use (decision 123).
+log = { version = "0.4", features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 toml = "1"
 serde_json = { version = "1", features = ["preserve_order"] }

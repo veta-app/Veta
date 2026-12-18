@@ -225,9 +225,9 @@ impl PartialOrd for Version {
     }
 }
 
-/// Opens `url` in the default browser. Waits for the opener in the
-/// background, so nothing is left behind.
-pub fn open_in_browser(url: &str) -> std::io::Result<()> {
+/// Opens `target`, a web page or a folder, with the system's default app.
+/// Waits for the opener in the background, so nothing is left behind.
+pub fn open(target: impl AsRef<std::ffi::OsStr>) -> std::io::Result<()> {
     #[cfg(target_os = "windows")]
     let mut command = std::process::Command::new("explorer.exe");
     #[cfg(target_os = "macos")]
@@ -235,7 +235,7 @@ pub fn open_in_browser(url: &str) -> std::io::Result<()> {
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]
     let mut command = std::process::Command::new("xdg-open");
     let mut child = command
-        .arg(url)
+        .arg(target)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())

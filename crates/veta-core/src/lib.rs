@@ -5,6 +5,7 @@ pub mod error;
 pub mod expr;
 pub mod files;
 pub mod frame;
+pub mod logging;
 pub mod memory;
 pub mod model;
 mod ops;

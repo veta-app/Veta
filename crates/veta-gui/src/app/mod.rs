@@ -408,7 +408,12 @@ impl App {
 
     fn update(&mut self, message: Message) -> Task<Message> {
         let had_dialog = self.dialog.is_some();
+        let banners = self.errors.len();
         let mut task = self.handle(message);
+        // What the user was told went wrong, as shown (in their language).
+        for error in self.errors.iter().skip(banners) {
+            log::warn!("banner: {error}");
+        }
         if had_dialog && self.dialog.is_none() {
             // The keyboard goes back to the table.
             task = task.chain(iced::widget::operation::focus(GRID_ID));
@@ -491,7 +496,7 @@ impl App {
             }
             Message::Ribbon(RibbonMessage::NewVersion) => {
                 if let Some(release) = &self.new_version
-                    && let Err(error) = update::open_in_browser(&release.url)
+                    && let Err(error) = update::open(&release.url)
                 {
                     self.errors.push(tr_with(
                         "ST_MSG_OPEN_LINK_FAILED",

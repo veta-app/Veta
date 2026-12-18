@@ -20,6 +20,7 @@ struct Run {
 fn veta(args: &[&str]) -> Run {
     let output = Command::new(env!("CARGO_BIN_EXE_veta-cli"))
         .args(args)
+        .env("VETA_LOG", "off")
         .output()
         .unwrap();
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
