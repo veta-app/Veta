@@ -47,8 +47,12 @@ fn app_with(paths: &[&Path]) -> App {
 fn finish_reading_into_memory(app: &mut App) {
     let transfer = app.transfers.last().expect("reading into memory");
     let (transfer, id) = (transfer.id, transfer.document.expect("of a document"));
-    let job = app.workbook.get(id).and_then(Document::memory_job).unwrap();
-    let _ = app.update(Message::InMemory(id, job.run(&mut |_| true)));
+    // The transfer's own thread runs too, and may have read it already.
+    let result = match app.workbook.get(id).and_then(Document::memory_job) {
+        Some(job) => job.run(&mut |_| true),
+        None => Ok(true),
+    };
+    let _ = app.update(Message::InMemory(id, result));
     let _ = app.update(Message::TransferDone(transfer));
 }
 

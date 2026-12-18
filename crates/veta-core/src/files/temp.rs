@@ -173,13 +173,15 @@ fn is_stale(path: &Path, _pid: u32) -> bool {
 #[cfg(windows)]
 fn is_stale(path: &Path, _pid: u32) -> bool {
     use std::os::windows::fs::OpenOptionsExt;
-    // Opening without sharing fails while another process has it open.
-    let unused = std::fs::OpenOptions::new()
-        .read(true)
-        .share_mode(0)
-        .open(path)
-        .is_ok();
-    unused && age(path) > std::time::Duration::from_secs(3600)
+    // Age first: opening without sharing fails while another process has it
+    // open, but while we hold it open, its owner can't open, rename or
+    // delete it (a save then failed with "used by another process", #352).
+    age(path) > std::time::Duration::from_secs(3600)
+        && std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(0)
+            .open(path)
+            .is_ok()
 }
 
 #[cfg(not(any(unix, windows)))]
