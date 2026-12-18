@@ -56,3 +56,46 @@ impl Drop for TempDir {
         let _ = std::fs::remove_dir_all(&self.path);
     }
 }
+
+/// How a process ended, when it didn't simply exit: "killed by signal 11
+/// (SIGSEGV)" on Unix, "crashed with 0xC0000005 (access violation)" on
+/// Windows. `None` for an ordinary exit code (#352).
+pub fn crash(status: &std::process::ExitStatus) -> Option<String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::ExitStatusExt;
+        let signal = status.signal()?;
+        let name = match signal {
+            4 => " (SIGILL)",
+            6 => " (SIGABRT)",
+            7 | 10 => " (SIGBUS)",
+            9 => " (SIGKILL)",
+            11 => " (SIGSEGV)",
+            _ => "",
+        };
+        Some(format!("killed by signal {signal}{name}"))
+    }
+    #[cfg(windows)]
+    {
+        // Windows reports a crash as an exit code with the top bits set
+        // (an NTSTATUS error).
+        let code = status.code()? as u32;
+        if code < 0xC000_0000 {
+            return None;
+        }
+        let name = match code {
+            0xC000_0005 => " (access violation)",
+            0xC000_001D => " (illegal instruction)",
+            0xC000_00FD => " (stack overflow)",
+            0xC000_0374 => " (heap corruption)",
+            0xC000_0409 => " (stack buffer overrun / fail fast)",
+            _ => "",
+        };
+        Some(format!("crashed with 0x{code:08X}{name}"))
+    }
+    #[cfg(not(any(unix, windows)))]
+    {
+        let _ = status;
+        None
+    }
+}

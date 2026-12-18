@@ -21,3 +21,7 @@ target
 #.idea/
 /dist
 __pycache__/
+
+# QA reports (scripts/qa/test.sh)
+/qa-report.txt
+/crash.txt

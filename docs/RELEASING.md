@@ -33,13 +33,16 @@ its tag, and the tag to a commit on one of these branches.
 ## QA run
 
 Before a beta, run **Actions → QA → Run workflow** on the branch to try
-(`.github/workflows/qa.yml`). It builds the packages on Linux, Windows and macOS and runs
-every test there, the CLI scenarios with the packaged `veta-cli`; on Linux
-it also runs the usability scenarios on the packaged app. It publishes
-nothing. Results are on the run's page: a summary and log per OS, and under
-Artifacts (kept 90 days) the packages, `qa-report.txt` and the usability
-screenshots, to look at by hand (`tests/scenarios/ux/REVIEW.md`). The
-installers (`.exe`, `.dmg`, AppImage) are built but not run.
+(`.github/workflows/qa.yml`). It builds the packages on Linux, Windows and
+macOS and runs every test there (`scripts/qa/test.sh`), the CLI scenarios
+with the packaged `veta-cli`; on Linux it also runs the usability
+scenarios on the packaged app. It publishes nothing. Results are on the
+run's page: per OS, a table of the test programs and what each failing test
+printed, and the full log. Under Artifacts (kept 90 days): the packages,
+`qa-report.txt` (the full test output; `crash.txt` too if `veta-cli`
+crashed, with a stack trace where a debugger is available) and the
+usability screenshots, to look at by hand (`tests/scenarios/ux/REVIEW.md`).
+The installers (`.exe`, `.dmg`, AppImage) are built but not run.
 
 The workflow files are changed by the owner on GitHub's web page, on
 `dv`, `qa` and `pr` (`pr`, the default branch, lists the workflows that can

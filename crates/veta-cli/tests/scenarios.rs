@@ -44,8 +44,13 @@ fn run(_: &mut (), dir: &std::path::Path, step: &Step) -> Outcome {
     } else {
         &output.stdout
     };
+    // On Windows usage lines name the program as started: `veta-cli.exe`.
+    let mut text = String::from_utf8_lossy(stream).replace("veta-cli.exe", "veta-cli");
+    if let Some(crash) = veta_testkit::crash(&output.status) {
+        text.push_str(&format!("\n(veta-cli {crash})\n"));
+    }
     Outcome {
         failed,
-        output: String::from_utf8_lossy(stream).into_owned(),
+        output: text,
     }
 }

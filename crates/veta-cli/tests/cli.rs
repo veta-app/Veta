@@ -22,10 +22,14 @@ fn veta(args: &[&str]) -> Run {
         .args(args)
         .output()
         .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
+    if let Some(crash) = veta_testkit::crash(&output.status) {
+        panic!("{args:?} {crash}; its stderr:\n{stderr}");
+    }
     Run {
         code: output.status.code().unwrap(),
         stdout: String::from_utf8(output.stdout).unwrap(),
-        stderr: String::from_utf8(output.stderr).unwrap(),
+        stderr,
     }
 }
 
@@ -76,7 +80,12 @@ fn cell(path: &Path, row: usize, column: usize) -> Option<String> {
 #[test]
 fn version_help_and_usage_errors() {
     assert!(ok(&["--version"]).starts_with("veta-cli "));
-    assert!(ok(&["--help"]).contains("Usage: veta-cli [OPTIONS] <COMMAND>"));
+    // On Windows the usage names the program as started: `veta-cli.exe`.
+    let help = ok(&["--help"]).replace("veta-cli.exe", "veta-cli");
+    assert!(
+        help.contains("Usage: veta-cli [OPTIONS] <COMMAND>"),
+        "{help}"
+    );
     let run = veta(&["nonsense"]);
     assert_eq!(run.code, 2);
     assert!(run.stderr.contains("unrecognized subcommand 'nonsense'"));
