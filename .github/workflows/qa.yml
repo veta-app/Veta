@@ -1,10 +1,9 @@
-# Copy to .github/workflows/qa.yml to enable it.
-#
 # QA run, started by hand only: Actions → QA → Run workflow, on any branch.
 # It never publishes anything. On Linux, Windows and macOS it:
 #   1. builds the packages, as the release workflow does;
-#   2. unpacks the portable archive and runs every test, with the CLI
-#      scenarios run against the packaged veta-cli;
+#   2. unpacks the portable archive and runs every test
+#      (scripts/qa/test.sh), with the CLI scenarios run against the
+#      packaged veta-cli;
 #   3. keeps the packages and the test report as the run's artifacts.
 # Then, on Linux, the usability scenarios run the packaged app on a virtual
 # screen and their screenshots are kept too, to be looked at by hand.
@@ -54,10 +53,7 @@ jobs:
           tar -xzf dist/veta-*-x86_64-unknown-linux-gnu.tar.gz -C pkg
           echo "VETA_CLI_BIN=$(realpath pkg/*/veta-cli)" >> "$GITHUB_ENV"
       - name: Tests
-        run: cargo test --workspace --locked 2>&1 | tee qa-report.txt
-      - name: Summary
-        if: always()
-        run: grep -E '^test result|^failures:|FAILED|failed' qa-report.txt >> "$GITHUB_STEP_SUMMARY" || true
+        run: scripts/qa/test.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -65,6 +61,7 @@ jobs:
           path: |
             dist/*
             qa-report.txt
+            crash.txt
 
   windows:
     runs-on: windows-latest
@@ -83,10 +80,7 @@ jobs:
           7z x -bd -bso0 -opkg dist/veta-*-x86_64-pc-windows-msvc.zip
           echo "VETA_CLI_BIN=$(cygpath -w "$(realpath pkg/*/veta-cli.exe)")" >> "$GITHUB_ENV"
       - name: Tests
-        run: cargo test --workspace --locked 2>&1 | tee qa-report.txt
-      - name: Summary
-        if: always()
-        run: grep -E '^test result|^failures:|FAILED|failed' qa-report.txt >> "$GITHUB_STEP_SUMMARY" || true
+        run: scripts/qa/test.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -94,6 +88,7 @@ jobs:
           path: |
             dist/*
             qa-report.txt
+            crash.txt
 
   macos:
     # Apple Silicon only: the runner can't run the Intel build, which the
@@ -113,10 +108,7 @@ jobs:
           tar -xzf dist/veta-*-aarch64-apple-darwin.tar.gz -C pkg
           echo "VETA_CLI_BIN=$(cd pkg/*/ && pwd)/veta-cli" >> "$GITHUB_ENV"
       - name: Tests
-        run: cargo test --workspace --locked 2>&1 | tee qa-report.txt
-      - name: Summary
-        if: always()
-        run: grep -E '^test result|^failures:|FAILED|failed' qa-report.txt >> "$GITHUB_STEP_SUMMARY" || true
+        run: scripts/qa/test.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -124,6 +116,7 @@ jobs:
           path: |
             dist/*
             qa-report.txt
+            crash.txt
 
   usability:
     # The packaged Linux app, driven on a virtual screen. Screenshots only:
