@@ -119,6 +119,7 @@ jobs:
             crash.txt
 
   usability:
+    name: usability (linux)
     # The packaged Linux app, driven on a virtual screen. Screenshots only:
     # this job doesn't judge them.
     needs: linux
