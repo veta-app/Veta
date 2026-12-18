@@ -48,7 +48,7 @@ trap stop EXIT
 filter="${1:-}"
 # In a workflow run, a table of the scenarios on the run's page.
 summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
-{ echo "## Usability scenarios"; echo
+{ echo "## Usability scenarios on Linux"; echo
   echo "Screenshots in the usability-screenshots artifact; a person judges them (tests/scenarios/ux/REVIEW.md)."; echo
   echo "| Scenario | Ran | Screenshots |"; echo "|---|---|---|"; } >> "$summary"
 for script in "$root"/tests/scenarios/ux/*.sh; do
