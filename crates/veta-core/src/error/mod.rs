@@ -87,6 +87,51 @@ impl Error {
         }
     }
 
+    /// The message for a log file: as [`Display`](fmt::Display), but the
+    /// values it would quote from the data (typed text, values, keys,
+    /// patterns, the messages of Arrow errors, which quote values) are
+    /// `…`. Column names, rows, positions, types and paths are kept.
+    pub fn log_text(&self) -> String {
+        /// Placeholders that never hold data.
+        const KEPT: [&str; 16] = [
+            "column",
+            "row",
+            "at",
+            "step",
+            "position",
+            "max",
+            "function",
+            "data_type",
+            "usage",
+            "code",
+            "zone",
+            "version",
+            "row_group",
+            "parts",
+            "format",
+            "path",
+        ];
+        match self {
+            Error::Arrow(_) => "Arrow error: …".into(),
+            Error::Invalid(invalid) => {
+                let mut text = invalid.code.english().to_owned();
+                for (name, value) in &invalid.args {
+                    let value = if KEPT.contains(name) {
+                        value.as_str()
+                    } else {
+                        "…"
+                    };
+                    text = text.replace(&format!("{{{name}}}"), value);
+                }
+                if let Some(cause) = &invalid.cause {
+                    text = text.replace("{cause}", &cause.log_text());
+                }
+                format!("{} ({:?})", text, invalid.code)
+            }
+            other => other.message(),
+        }
+    }
+
     /// The code of an [`Error::Invalid`].
     pub fn code(&self) -> Option<ErrorCode> {
         match self {
@@ -139,5 +184,27 @@ impl From<ParquetError> for Error {
 impl From<ArrowError> for Error {
     fn from(e: ArrowError) -> Self {
         Error::Arrow(Arc::new(e))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn log_text_leaves_data_out() {
+        let e = invalid!(
+            CastValue,
+            value = "Ana López",
+            column = "name",
+            data_type = "date"
+        );
+        assert_eq!(
+            e.log_text(),
+            "\"…\" in column name is not a valid date (CastValue)"
+        );
+        assert!(e.to_string().contains("Ana López"));
+        let arrow = Error::from(ArrowError::ComputeError("secret 42".into()));
+        assert_eq!(arrow.log_text(), "Arrow error: …");
     }
 }

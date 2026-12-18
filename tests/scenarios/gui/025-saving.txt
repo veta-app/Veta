@@ -1,0 +1,124 @@
+# Saving: Save writes the file in place and the tab stops showing ●; the
+# change is there when the file is opened again. Save As makes a copy and
+# the tab follows it, leaving the original as it was. Closing a tab with
+# unsaved changes asks first: Cancel keeps it open, Discard drops the
+# changes, Save writes them, then closes.
+
+$ open people.parquet
+
+$ select 1 name
+
+$ type Zoe
+
+$ key Enter
+
+$ status
+title: ● people.parquet — Veta
+rows: 12, columns: 7
+
+$ save
+
+$ status
+title: people.parquet — Veta
+rows: 12, columns: 7
+
+$ close
+
+$ tabs
+
+$ open people.parquet
+
+$ show 1-2
+row │ id    │ name   │ city   │ age   │ score   │ joined     │ active
+    │ int64 │ string │ string │ int32 │ float64 │ date       │ bool
+1   │ ▸1    │ Zoe    │ Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
+2   │ 2     │ Ben    │ Paris  │ 28    │ 6.0     │ 2022-07-01 │ false
+(12 rows)
+
+# Save As: the tab now shows the copy.
+$ select 2 name
+
+$ type Max
+
+$ key Enter
+
+$ save people-copy.parquet
+
+$ tabs
+> people-copy.parquet
+
+$ steps
+1. Edited 1 cell
+
+$ open people.parquet
+
+$ tabs
+  people-copy.parquet
+> people.parquet
+
+$ show 1-2
+row │ id    │ name   │ city   │ age   │ score   │ joined     │ active
+    │ int64 │ string │ string │ int32 │ float64 │ date       │ bool
+1   │ ▸1    │ Zoe    │ Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
+2   │ 2     │ Ben    │ Paris  │ 28    │ 6.0     │ 2022-07-01 │ false
+(12 rows)
+
+# people.parquet is closed; the copy is already open, so opening it
+# again goes to its tab. Unsaved changes there: Cancel, then Discard.
+$ close
+
+$ open people-copy.parquet
+
+$ tabs
+> people-copy.parquet
+
+$ select 3 name
+
+$ type Lou
+
+$ key Enter
+
+$ close
+asks: save the changes to people-copy.parquet?
+
+$ answer cancel
+
+$ tabs
+> ● people-copy.parquet
+
+$ close
+asks: save the changes to people-copy.parquet?
+
+$ answer discard
+
+$ tabs
+
+$ open people-copy.parquet
+
+$ show 3
+row │ id    │ name   │ city   │ age   │ score   │ joined     │ active
+    │ int64 │ string │ string │ int32 │ float64 │ date       │ bool
+3   │ 3     │ Carla  │ Madrid │ 45    │ 9.25    │ 2020-01-31 │ true
+(12 rows)
+
+# Then Save.
+$ select 3 name
+
+$ type Lou
+
+$ key Enter
+
+$ close
+asks: save the changes to people-copy.parquet?
+
+$ answer save
+
+$ tabs
+
+$ open people-copy.parquet
+
+$ show 3
+row │ id    │ name   │ city   │ age   │ score   │ joined     │ active
+    │ int64 │ string │ string │ int32 │ float64 │ date       │ bool
+3   │ 3     │ Lou    │ Madrid │ 45    │ 9.25    │ 2020-01-31 │ true
+(12 rows)

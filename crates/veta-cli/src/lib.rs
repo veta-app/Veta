@@ -222,7 +222,8 @@ pub fn run(command: Command) -> ExitCode {
         Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::BrokenPipe => ExitCode::SUCCESS,
         Err(e) => {
             let _ = out.flush();
-            log::warn!("{name} failed after {elapsed:.2} s: {e}");
+            // Without the values the message may quote: never data in the log.
+            log::warn!("{name} failed after {elapsed:.2} s: {}", e.log_text());
             eprintln!("veta-cli: {e}");
             ExitCode::FAILURE
         }
@@ -242,6 +243,17 @@ impl std::fmt::Display for Error {
             Error::Core(e) => e.fmt(f),
             Error::Io(e) => e.fmt(f),
             Error::Usage(msg) => f.write_str(msg),
+        }
+    }
+}
+
+impl Error {
+    /// For the log: never the values a message may quote (decision 123).
+    fn log_text(&self) -> String {
+        match self {
+            Error::Core(e) => e.log_text(),
+            Error::Io(e) => e.to_string(),
+            Error::Usage(_) => "usage error".into(),
         }
     }
 }

@@ -5,7 +5,7 @@ exact values, and a newer library could write them differently. This
 script is the record of what each holds. To add a file, add a function
 here, run only it, and list the file in README.md.
 
-Made with pyarrow 26.0.1 and duckdb 2.0.1:
+Made with pyarrow 26.0.1, duckdb 2.0.1 and polars 2.2.0:
     python make.py people sales ...
 """
 
@@ -165,5 +165,67 @@ def empty():
     pq.write_table(table, "empty.parquet")
 
 
-for name in sys.argv[1:] or ["people", "sales", "nested", "messy", "types", "empty"]:
+def from_polars():
+    """Written by Polars: its defaults (zstd, string views or large types),
+    a categorical, a list, a struct, a time zone and a duration."""
+    import polars as pl
+
+    df = pl.DataFrame(
+        {
+            "id": [1, 2, 3, 4, 5, 6],
+            "city": pl.Series(["Madrid", "Paris", "Madrid", None, "Lisbon", "Paris"],
+                              dtype=pl.Categorical),
+            "tags": [["a", "b"], [], None, ["c"], ["a"], ["b", "c", "d"]],
+            "point": [{"x": 1.0, "y": 2.0}, {"x": 0.5, "y": None}, None,
+                      {"x": -1.0, "y": 3.5}, {"x": 2.0, "y": 0.0}, {"x": 9.0, "y": 9.0}],
+            "at": pl.Series([dt.datetime(2026, 1, d, 9, 30) for d in range(1, 7)])
+                    .dt.replace_time_zone("Europe/Madrid"),
+            "took": pl.Series([dt.timedelta(minutes=m) for m in (5, 90, 0, 61, 1440, 2)]),
+            "price": pl.Series(["10.50", "3.99", "0.01", "100.00", None, "7.25"])
+                       .str.to_decimal(scale=2),
+        }
+    )
+    df.write_parquet("from-polars.parquet", row_group_size=4)
+
+
+def from_duckdb():
+    """Written by DuckDB: its decimal, UUID, enum, map, list, time zone and
+    hugeint types, in row groups of 3."""
+    import duckdb
+
+    duckdb.sql("""
+        CREATE TYPE mood AS ENUM ('sad', 'ok', 'happy');
+        COPY (
+          SELECT * FROM (VALUES
+            (1, 12.345::DECIMAL(18,3), 'f47ac10b-58cc-4372-a567-0e02b2c3d479'::UUID,
+             'ok'::mood, MAP {'a': 1, 'b': 2}, [1, 2, 3],
+             TIMESTAMPTZ '2026-03-01 10:00:00+00', 170141183460469231731687303715884105727::HUGEINT),
+            (2, -0.5::DECIMAL(18,3), '00000000-0000-0000-0000-000000000000'::UUID,
+             'happy'::mood, MAP {'c': 3}, [], TIMESTAMPTZ '2026-03-02 23:59:59+00', 0::HUGEINT),
+            (3, NULL, NULL, NULL, NULL, NULL, NULL, NULL),
+            (4, 1000000.001::DECIMAL(18,3), 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'::UUID,
+             'sad'::mood, MAP {}, [4], TIMESTAMPTZ '2000-01-01 00:00:00+00', -1::HUGEINT)
+          ) t(id, amount, uid, mood, counts, nums, seen, big)
+        ) TO 'from-duckdb.parquet' (FORMAT parquet, ROW_GROUP_SIZE 3);
+    """)
+
+
+def legacy():
+    """The layout of older writers such as Spark and Hive: INT96 timestamps,
+    lists in the old two-level form, format 1.0, no statistics."""
+    table = pa.table(
+        {
+            "id": pa.array([1, 2, 3], pa.int32()),
+            "name": ["x", "y", None],
+            "seen": pa.array([dt.datetime(2026, 5, 1, 12, 0), None,
+                              dt.datetime(1999, 12, 31, 23, 59, 59)], pa.timestamp("ns")),
+            "scores": pa.array([[1, 2], None, []], pa.list_(pa.int64())),
+        }
+    )
+    pq.write_table(table, "legacy.parquet", version="1.0", use_deprecated_int96_timestamps=True,
+                   use_compliant_nested_type=False, write_statistics=False, compression="snappy")
+
+
+for name in sys.argv[1:] or ["people", "sales", "nested", "messy", "types", "empty",
+                             "from_polars", "from_duckdb", "legacy"]:
     globals()[name]()

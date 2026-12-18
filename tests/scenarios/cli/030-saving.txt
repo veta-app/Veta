@@ -1,0 +1,88 @@
+# Saving: in place, into a copy, over another file, and over the file
+# being read. Writer settings are kept when a file is saved over itself,
+# and no temp file is left behind.
+
+$ writer-settings sales.parquet
+Writer: format 1.0, 40 rows per row group
+column     │ compression │ encoding │ dictionary │ statistics │ bloom
+───────────┼─────────────┼──────────┼────────────┼────────────┼──────
+order_id   │ zstd        │ plain    │ no         │ chunk      │ no
+day        │ zstd        │ plain    │ no         │ chunk      │ no
+region     │ zstd        │ plain    │ yes        │ chunk      │ yes
+product    │ zstd        │ plain    │ yes        │ chunk      │ yes
+qty        │ zstd        │ plain    │ no         │ chunk      │ no
+unit_price │ zstd        │ plain    │ yes        │ chunk      │ yes
+discount   │ zstd        │ plain    │ no         │ chunk      │ no
+customer   │ zstd        │ plain    │ yes        │ chunk      │ yes
+placed_at  │ zstd        │ plain    │ no         │ chunk      │ no
+
+$ set-cell sales.parquet --row 1 --column region --value Far
+Saved sales.parquet
+
+$ head sales.parquet -n 1
+order_id │ day        │ region │ product │   qty │    unit_price │       discount │ customer │ placed_at
+   int64 │ date       │ string │ string  │ int32 │ decimal(8, 2) │ decimal(22, 2) │ string   │ timestamp[us, UTC]
+─────────┼────────────┼────────┼─────────┼───────┼───────────────┼────────────────┼──────────┼─────────────────────
+    1001 │ 2026-01-08 │ Far    │ Stapler │     5 │          7.25 │           0.05 │ Stark    │ 2026-01-01T21:11:00Z
+(1 of 40 rows)
+
+$ writer-settings sales.parquet
+Writer: format 1.0, 40 rows per row group
+column     │ compression │ encoding │ dictionary │ statistics │ bloom
+───────────┼─────────────┼──────────┼────────────┼────────────┼──────
+order_id   │ zstd        │ plain    │ no         │ chunk      │ no
+day        │ zstd        │ plain    │ no         │ chunk      │ no
+region     │ zstd        │ plain    │ yes        │ chunk      │ yes
+product    │ zstd        │ plain    │ yes        │ chunk      │ yes
+qty        │ zstd        │ plain    │ no         │ chunk      │ no
+unit_price │ zstd        │ plain    │ yes        │ chunk      │ yes
+discount   │ zstd        │ plain    │ no         │ chunk      │ no
+customer   │ zstd        │ plain    │ yes        │ chunk      │ yes
+placed_at  │ zstd        │ plain    │ no         │ chunk      │ no
+
+# Into a copy, then the copy edited again into itself (-o naming the input).
+$ set-cell sales.parquet --row 2 --column region --value Near -o copy.parquet
+Saved copy.parquet
+
+$ set-cell copy.parquet --row 3 --column region --value Mid -o copy.parquet
+Saved copy.parquet
+
+$ head copy.parquet -n 3
+order_id │ day        │ region │ product │   qty │    unit_price │       discount │ customer │ placed_at
+   int64 │ date       │ string │ string  │ int32 │ decimal(8, 2) │ decimal(22, 2) │ string   │ timestamp[us, UTC]
+─────────┼────────────┼────────┼─────────┼───────┼───────────────┼────────────────┼──────────┼─────────────────────
+    1001 │ 2026-01-08 │ Far    │ Stapler │     5 │          7.25 │           0.05 │ Stark    │ 2026-01-01T21:11:00Z
+    1002 │ 2026-01-15 │ Near   │ Paper   │     9 │          4.99 │           0.10 │ Hooli    │ 2026-01-02T09:22:00Z
+    1003 │ 2026-01-22 │ Mid    │ Folder  │     4 │          0.85 │           0.15 │ Umbrella │ 2026-01-02T21:33:00Z
+(3 of 40 rows)
+
+# The original only has the first edit.
+$ head sales.parquet -n 3
+order_id │ day        │ region │ product │   qty │    unit_price │       discount │ customer │ placed_at
+   int64 │ date       │ string │ string  │ int32 │ decimal(8, 2) │ decimal(22, 2) │ string   │ timestamp[us, UTC]
+─────────┼────────────┼────────┼─────────┼───────┼───────────────┼────────────────┼──────────┼─────────────────────
+    1001 │ 2026-01-08 │ Far    │ Stapler │     5 │          7.25 │           0.05 │ Stark    │ 2026-01-01T21:11:00Z
+    1002 │ 2026-01-15 │ East   │ Paper   │     9 │          4.99 │           0.10 │ Hooli    │ 2026-01-02T09:22:00Z
+    1003 │ 2026-01-22 │ West   │ Folder  │     4 │          0.85 │           0.15 │ Umbrella │ 2026-01-02T21:33:00Z
+(3 of 40 rows)
+
+# Over another file that already exists: it is replaced.
+$ convert people.parquet copy.parquet
+Saved copy.parquet
+
+$ schema copy.parquet
+id: int64
+name: string
+city: string
+age: int32
+score: float64
+joined: date
+active: bool
+
+# A recipe that ends in an error saves nothing.
+$! apply broken-recipe.json sales.parquet -o never.parquet
+veta-cli: Recipe step 2: at character 1: no column named "country"
+
+# Only the files written above: no temp files left.
+$ ls
+copy.parquet

@@ -1,0 +1,56 @@
+{
+  "format": "veta-recipe",
+  "version": 2,
+  "name": "app-sales-recipe",
+  "created_with": "veta 1.0.0-beta.1",
+  "steps": [
+    {
+      "filter": {
+        "condition": "lower([region]) = \"east\""
+      }
+    },
+    {
+      "apply_formula": {
+        "name": "total",
+        "formula": "[qty] * [unit_price]",
+        "invalid": "nan"
+      }
+    },
+    {
+      "move_columns": {
+        "columns": [
+          "total"
+        ],
+        "at": 3
+      }
+    },
+    {
+      "sort": {
+        "keys": [
+          [
+            "total",
+            "desc"
+          ]
+        ],
+        "nulls_first": false
+      }
+    },
+    {
+      "drop_columns": {
+        "columns": [
+          "customer"
+        ]
+      }
+    },
+    {
+      "rename": {
+        "names": [
+          [
+            "product",
+            "item"
+          ]
+        ]
+      }
+    }
+  ]
+}

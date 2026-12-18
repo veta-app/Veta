@@ -2,7 +2,7 @@
 
 Small files the scenarios start from. They are kept as they are, never
 regenerated: scenarios check exact values. `make.py` records how the
-Parquet files were made (pyarrow 26.0.1, DuckDB 2.0.1).
+Parquet files were made (pyarrow 26.0.1, DuckDB 2.0.1, Polars 2.2.0).
 
 | File | Made by | Holds |
 |---|---|---|
@@ -26,3 +26,9 @@ Parquet files were made (pyarrow 26.0.1, DuckDB 2.0.1).
 | `nested-fields.json` | by hand | a recipe for `nested.parquet`: add and remove struct fields (in a struct and inside a list), explode a list of text, drop columns |
 | `report-columns.json` | by hand | a recipe for `sales.parquet`: a two-key sort, then formulas with dates (`start_of`, `format`, `weekday`, `+ days`), rounding, a running total, `ifs`, text (`concat_with`, `upper`, `left`, `pad_start`, `cast`), keep columns |
 | `people-rows.json` | by hand | a recipe for `people.parquet`: reverse, drop and keep rows by position, insert rows, merge and combine columns, move a column, shift all columns, fill nulls up |
+| `from-polars.parquet` | Polars | 6 rows with Polars' defaults (zstd): a categorical, a list, a struct, a time zone, a duration, a decimal; row groups of 4 |
+| `from-duckdb.parquet` | DuckDB | 4 rows of DuckDB types: decimal, UUID, enum, map, list, timestamp with time zone, hugeint; one row null everywhere; row groups of 3 |
+| `legacy.parquet` | pyarrow | 3 rows laid out as Spark and Hive write: INT96 timestamps, two-level lists, format 1.0, no statistics |
+| `app-sales-recipe.json` | the app (gui scenario 026) | a recipe for `sales.parquet` saved from the app, applied with veta-cli in cli scenario 031 |
+| `big-east.json` | by hand | a recipe for the large-file scenarios' sales file: filter on region and amount, a rounded formula, a sort |
+| `big-biggest-first.json` | by hand | a recipe for the same file: sort every row by amount, then id |

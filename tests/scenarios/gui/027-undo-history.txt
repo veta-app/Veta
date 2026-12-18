@@ -1,0 +1,159 @@
+# Undo and redo over a chain of different steps: cell edits, a sort, a
+# removed column and a formula column. Undo goes back one step at a time
+# (cell edits one at a time), redo forward again, and a new change drops
+# what could be redone. Undo still works after a save: the file shows ●
+# again until saved.
+
+$ open people.parquet
+
+$ select 1 name
+
+$ type Ann
+
+$ key Enter
+
+$ select 2 name
+
+$ type Bob
+
+$ key Enter
+
+$ select 1 age
+
+$ click SortAscending
+
+$ menu RemoveColumns city
+
+$ click CustomColumn
+
+$ fill name double_age
+
+$ fill formula [age] * 2
+
+$ ok
+
+$ steps
+1. Edited 2 cells
+2. Sorted by age ascending
+3. Removed column city
+4. Added column double_age = [age] * 2
+5. Moved column double_age
+
+$ show 1-3
+row │ id    │ name   │ age   │ double_age │ score   │ joined     │ active
+    │ int64 │ string │ int32 │ int64      │ float64 │ date       │ bool
+1   │ 4     │ Dan    │ ▸19   │ 38         │ null    │ 2025-11-02 │ true
+2   │ 9     │ Inés   │ 23    │ 46         │ 9.5     │ 2025-06-15 │ false
+3   │ 7     │ Gina   │ 27    │ 54         │ 7.0     │ 2024-02-29 │ null
+(12 rows)
+
+$ key Ctrl+Z
+
+$ steps
+1. Edited 2 cells
+2. Sorted by age ascending
+3. Removed column city
+
+$ key Ctrl+Z
+
+$ key Ctrl+Z
+
+$ steps
+1. Edited 2 cells
+
+$ show 1-3
+row │ id    │ name   │ city    │ age   │ score   │ joined     │ active
+    │ int64 │ string │ string  │ int32 │ float64 │ date       │ bool
+1   │ 1     │ Ann    │ ▸Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
+2   │ 2     │ Bob    │ Paris   │ 28    │ 6.0     │ 2022-07-01 │ false
+3   │ 3     │ Carla  │ Madrid  │ 45    │ 9.25    │ 2020-01-31 │ true
+(12 rows)
+
+# The first cell edit is still there; then that one too.
+$ key Ctrl+Z
+
+$ steps
+1. Edited 1 cell
+
+$ key Ctrl+Z
+
+$ steps
+
+$ status
+title: people.parquet — Veta
+rows: 12, columns: 7
+
+# Nothing left to undo.
+$! click Undo
+Undo is greyed out
+
+# Redo all the way.
+$ key Ctrl+Y
+
+$ key Ctrl+Y
+
+$ key Ctrl+Y
+
+$ key Ctrl+Y
+
+$ key Ctrl+Y
+
+$ steps
+1. Edited 2 cells
+2. Sorted by age ascending
+3. Removed column city
+4. Added column double_age = [age] * 2
+5. Moved column double_age
+
+$! click Redo
+Redo is greyed out
+
+# Undo two, then a new change: redo has nothing left.
+$ key Ctrl+Z
+
+$ key Ctrl+Z
+
+$ select 1 score
+
+$ click SortDescending
+
+$ steps
+1. Edited 2 cells
+2. Sorted by age ascending
+3. Sorted by score descending
+
+$! click Redo
+Redo is greyed out
+
+# Save, then undo past the save.
+$ save
+
+$ status
+title: people.parquet — Veta
+rows: 12, columns: 7
+
+$ key Ctrl+Z
+
+$ status
+title: ● people.parquet — Veta
+rows: 12, columns: 7
+
+$ steps
+1. Edited 2 cells
+2. Sorted by age ascending
+
+$ save
+
+$ close
+
+$ open people.parquet
+
+$ steps
+
+$ show 1-3
+row │ id    │ name   │ city   │ age   │ score   │ joined     │ active
+    │ int64 │ string │ string │ int32 │ float64 │ date       │ bool
+1   │ ▸4    │ Dan    │ null   │ 19    │ null    │ 2025-11-02 │ true
+2   │ 9     │ Inés   │ Lisbon │ 23    │ 9.5     │ 2025-06-15 │ false
+3   │ 7     │ Gina   │ Madrid │ 27    │ 7.0     │ 2024-02-29 │ null
+(12 rows)
