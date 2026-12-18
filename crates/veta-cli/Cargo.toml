@@ -14,6 +14,10 @@ clap.workspace = true
 mimalloc.workspace = true
 log.workspace = true
 
+[features]
+# The system allocator instead of mimalloc, to look into crashes (#352).
+system-alloc = []
+
 [lints]
 workspace = true
 

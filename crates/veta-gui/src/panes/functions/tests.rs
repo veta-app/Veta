@@ -94,7 +94,7 @@ fn every_example_gives_its_result() {
                 None => (example, None),
             };
             match (result(formula), expected) {
-                (Ok(got), Some(expected)) if got != expected => {
+                (Ok(got), Some(expected)) if !same(&got, expected) => {
                     wrong.push(format!("{language} {tag}: {got}"))
                 }
                 (Err(e), _) => wrong.push(format!("{language} {tag}: {e}")),
@@ -103,6 +103,15 @@ fn every_example_gives_its_result() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// The same text, or numbers a few units apart in the last digit: libm's
+/// results differ that much between systems (acoth on macOS and Windows).
+fn same(got: &str, expected: &str) -> bool {
+    match (got.parse::<f64>(), expected.parse::<f64>()) {
+        (Ok(a), Ok(b)) if got != expected => (a - b).abs() <= 4.0 * f64::EPSILON * b.abs(),
+        _ => got == expected,
+    }
 }
 
 #[test]

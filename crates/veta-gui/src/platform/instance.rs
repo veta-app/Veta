@@ -213,10 +213,11 @@ mod tests {
             let (stream, _) = listener.accept().unwrap();
             receive(stream).unwrap()
         });
-        let files = vec![PathBuf::from("/data/a b.parquet"), PathBuf::from("c.csv")];
+        let absolute = dir.join("a b.parquet");
+        let files = vec![absolute.clone(), PathBuf::from("c.csv")];
         assert!(matches!(claim(dir.path(), &files), Claim::Forwarded));
         let received = server.join().unwrap();
-        assert_eq!(received[0], PathBuf::from("/data/a b.parquet"));
+        assert_eq!(received[0], absolute);
         assert!(
             received[1].is_absolute(),
             "relative paths are made absolute"

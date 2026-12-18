@@ -8,6 +8,9 @@ use std::process::ExitCode;
 /// buffers, which made a 10 GB sort 3-4x slower. mimalloc (also used by
 /// polars) keeps per-thread pools and reuses freed memory. Measure large
 /// sorts and saves on Windows before changing it: Linux doesn't show this.
+/// The `system-alloc` feature leaves it out, to tell whether a crash is
+/// mimalloc's (scripts/qa/crash.sh, #352).
+#[cfg(not(feature = "system-alloc"))]
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 
