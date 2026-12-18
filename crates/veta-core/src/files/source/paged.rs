@@ -70,19 +70,6 @@ struct Cursor {
     /// The columns of a chunk, in the schema's order, and its schema.
     order: Vec<usize>,
     schema: SchemaRef,
-    /// The reader thread when it reads the source's own handle, joined
-    /// when the cursor is dropped.
-    threads: Vec<std::thread::JoinHandle<()>>,
-}
-
-impl Drop for Cursor {
-    fn drop(&mut self) {
-        // Stops the readers: their next send fails.
-        self.readers.clear();
-        for thread in self.threads.drain(..) {
-            let _ = thread.join();
-        }
-    }
 }
 
 impl Cursor {
@@ -334,12 +321,6 @@ impl PagedSource {
         span: ChunkSpan,
         columns: Option<&[usize]>,
     ) -> Result<RecordBatch> {
-        // Without extra handles every reader shares the source's handle:
-        // one at a time.
-        let _shared = self
-            .path
-            .is_none()
-            .then(|| self.shared.lock().unwrap_or_else(|e| e.into_inner()));
         let found = {
             let mut cursors = self.lock_cursors();
             cursors
@@ -376,20 +357,44 @@ impl PagedSource {
             None => (0..self.schema.fields().len()).collect(),
         };
         let descr = self.metadata.metadata().file_metadata().schema_descr();
+        let schema = match columns {
+            Some(columns) => Arc::new(self.schema.project(columns)?),
+            None => self.schema.clone(),
+        };
         // One handle each: handles share nothing, so readers (also those of
         // other cursors, still finishing a chunk) can't disturb each other's
-        // position. Without extra handles, one reader on the source's own
-        // handle, after the readers on it have stopped.
-        let mut groups = self.column_groups(span.row_group, &order);
-        let mut handles: Vec<File> = (0..groups.len()).map_while(|_| self.reopen()).collect();
-        let shared = handles.len() < groups.len();
-        if shared {
-            self.lock_cursors().clear();
-            groups = vec![order.clone()];
-            handles = vec![self.file.try_clone()?];
+        // position.
+        let groups = self.column_groups(span.row_group, &order);
+        let handles: Vec<File> = (0..groups.len()).map_while(|_| self.reopen()).collect();
+        if handles.len() < groups.len() {
+            // No other handle (no path, the file replaced since, or out of
+            // handles): copies of the source's own handle share its
+            // position, so one reader at a time, decoding just this chunk.
+            let _shared = self.shared.lock().unwrap_or_else(|e| e.into_inner());
+            let mask = parquet::arrow::ProjectionMask::roots(descr, order.iter().copied());
+            let handle = self.file.try_clone()?;
+            let mut reader =
+                ParquetRecordBatchReaderBuilder::new_with_metadata(handle, self.metadata.clone())
+                    .with_row_groups(vec![span.row_group])
+                    .with_row_selection(RowSelection::from(selectors))
+                    .with_batch_size(CHUNK_ROWS)
+                    .with_projection(mask)
+                    .build()?;
+            return match reader.next() {
+                Some(batch) => {
+                    let batch = batch?;
+                    let options = arrow::record_batch::RecordBatchOptions::new()
+                        .with_row_count(Some(batch.num_rows()));
+                    Ok(RecordBatch::try_new_with_options(
+                        schema,
+                        batch.columns().to_vec(),
+                        &options,
+                    )?)
+                }
+                None => Ok(RecordBatch::new_empty(schema)),
+            };
         }
         let mut readers = Vec::new();
-        let mut threads = Vec::new();
         for (group, handle) in groups.into_iter().zip(handles) {
             let mask = parquet::arrow::ProjectionMask::roots(descr, group.iter().copied());
             let reader =
@@ -401,7 +406,7 @@ impl PagedSource {
                     .build()?;
             // Decodes one chunk ahead; stops when the cursor is dropped.
             let (send, receive) = std::sync::mpsc::sync_channel(0);
-            let thread = std::thread::spawn(move || {
+            std::thread::spawn(move || {
                 for batch in reader {
                     if send.send(batch).is_err() {
                         break;
@@ -409,21 +414,13 @@ impl PagedSource {
                 }
             });
             readers.push((group, receive));
-            if shared {
-                threads.push(thread);
-            }
         }
-        let schema = match columns {
-            Some(columns) => Arc::new(self.schema.project(columns)?),
-            None => self.schema.clone(),
-        };
         let mut next = Cursor {
             next: index + 1,
             columns: columns.map(<[usize]>::to_vec),
             readers,
             order,
             schema: schema.clone(),
-            threads,
         };
         let batch = match next.next_batch() {
             Some(batch) => batch?,
@@ -463,7 +460,7 @@ impl PagedSource {
                 cursors.drain(..extra).collect::<Vec<_>>()
             }
         };
-        // Outside the lock: dropping may wait for a reader thread.
+        // Outside the lock: dropping stops their reader threads.
         drop(dropped);
     }
 
@@ -593,7 +590,7 @@ impl DataSource for PagedSource {
             cache.order.clear();
             cache.bytes = 0;
             drop(cache);
-            // Outside the lock: dropping may wait for a reader thread.
+            // Outside the lock: dropping stops their reader threads.
             let cursors = std::mem::take(&mut *self.lock_cursors());
             drop(cursors);
         }

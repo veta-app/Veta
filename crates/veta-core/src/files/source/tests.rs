@@ -95,6 +95,32 @@ fn paged_few_rows_hold_no_whole_chunk() {
 }
 
 #[test]
+fn paged_reads_in_parallel_after_the_file_is_replaced() {
+    // Saving in place renames a new file over the one being read: no
+    // other handle on the old one can be opened, so every read goes
+    // through the source's own handle, from several threads at once.
+    let dir = TempDir::new();
+    let path = dir.join("large.parquet");
+    fixtures::large(&path, 600_000, 200_000);
+    let source = paged(&path, 0);
+    let other = dir.join("other.parquet");
+    fixtures::large(&other, 10, 10);
+    std::fs::rename(&other, &path).unwrap();
+    std::thread::scope(|scope| {
+        for t in 0..4 {
+            let source = &source;
+            scope.spawn(move || {
+                for k in 0..12 {
+                    let start = (t * 37 + k * 53) % 9 * CHUNK_ROWS;
+                    let expected: Vec<i64> = (start as i64..start as i64 + 100).collect();
+                    assert_eq!(ids(&source.read(start..start + 100).unwrap()), expected);
+                }
+            });
+        }
+    });
+}
+
+#[test]
 fn paged_reads_the_same_in_any_order() {
     let dir = TempDir::new();
     let path = dir.join("large.parquet");
