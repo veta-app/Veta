@@ -409,7 +409,18 @@ impl App {
     fn update(&mut self, message: Message) -> Task<Message> {
         let had_dialog = self.dialog.is_some();
         let banners = self.errors.len();
+        // What the user did and which dialog opens or closes, for the log.
+        if let Some((level, action)) = message.user_action() {
+            log::log!(level, "{action}");
+        }
+        let dialog = self.dialog.as_ref().map(std::mem::discriminant);
         let mut task = self.handle(message);
+        if self.dialog.as_ref().map(std::mem::discriminant) != dialog {
+            match &self.dialog {
+                Some(open) => log::info!("dialog {} open", open.name()),
+                None => log::info!("dialog closed"),
+            }
+        }
         // What the user was told went wrong, as shown (in their language).
         for error in self.errors.iter().skip(banners) {
             log::warn!("banner: {error}");

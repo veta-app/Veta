@@ -1079,7 +1079,7 @@ fn status(app: &App) -> String {
         );
     }
     if let Some(dialog) = &app.dialog {
-        let _ = writeln!(out, "dialog: {}", dialog_name(dialog));
+        let _ = writeln!(out, "dialog: {}", dialog.name());
         // Step dialogs show their errors in a line of their own.
         let text = format!("{dialog:?}");
         if let Some(start) = text.find("error: Some(\"") {
@@ -1102,13 +1102,4 @@ fn status(app: &App) -> String {
         let _ = writeln!(out, "notice: {notice}");
     }
     out
-}
-
-fn dialog_name(dialog: &Dialog) -> String {
-    let text = match dialog {
-        // The kind of step dialog (`FilterDialog`), not just `Step`.
-        Dialog::Step { dialog, .. } => format!("{dialog:?}"),
-        _ => format!("{dialog:?}"),
-    };
-    text.split(['(', ' ', '{']).next().unwrap_or("").to_string()
 }

@@ -303,3 +303,15 @@ pub(crate) enum Dialog {
         document: DocumentId,
     },
 }
+
+impl Dialog {
+    /// The dialog's kind, for the log and the GUI scenarios: the step
+    /// dialog's own (`FilterDialog`), otherwise the variant (`Settings`).
+    pub(crate) fn name(&self) -> String {
+        let text = match self {
+            Dialog::Step { dialog, .. } => format!("{dialog:?}"),
+            _ => format!("{self:?}"),
+        };
+        text.split(['(', ' ', '{']).next().unwrap_or("").to_string()
+    }
+}

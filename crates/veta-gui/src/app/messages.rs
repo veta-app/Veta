@@ -156,6 +156,87 @@ impl<T> Slot<T> {
 pub(crate) type Loaded = Slot<Document>;
 
 impl Message {
+    /// What the user did, for the log (#353): the control's name and
+    /// positions, never typed text or values. At debug level also
+    /// selecting and moving around the table. `None` for what the user
+    /// didn't do (results of background work, frames, progress) and for
+    /// what carries typed text.
+    pub(crate) fn user_action(&self) -> Option<(log::Level, String)> {
+        use Message as M;
+        use log::Level::{Debug, Info};
+        let chosen = |path: &Option<PathBuf>| {
+            if path.is_some() {
+                "chosen"
+            } else {
+                "cancelled"
+            }
+        };
+        Some(match self {
+            M::Action(action) => (Info, format!("ribbon {action:?}")),
+            M::Key(action) => (Info, format!("shortcut {action:?}")),
+            M::Ribbon(message) => (Info, format!("ribbon {message:?}")),
+            M::Menu(item) => (Info, format!("menu {item:?}")),
+            M::CloseMenu => (Debug, "menu closed".into()),
+            M::FilesPicked(files) => (Info, format!("{} files chosen to open", files.len())),
+            M::Remote(files) => (Info, format!("{} files from another launch", files.len())),
+            M::SaveTo(_, path) => (Info, format!("save as: {}", chosen(path))),
+            M::ExportTo(_, path) => (Info, format!("export to: {}", chosen(path))),
+            M::ImportPicked(path) => (Info, format!("import file: {}", chosen(path))),
+            M::SaveRecipeTo(_, path) => (Info, format!("save recipe to: {}", chosen(path))),
+            M::LoadRecipeFrom(_, path) => (Info, format!("load recipe from: {}", chosen(path))),
+            M::SelectTab(_) => (Info, "file tab selected".into()),
+            M::CloseTab(_) => (Info, "file tab closed".into()),
+            M::CloseRequested => (Info, "window close".into()),
+            M::CloseAnswer(answer) => (Info, format!("close answer {answer:?}")),
+            M::DismissError(n) => (Info, format!("banner {n} dismissed")),
+            M::CloseDialog => (Info, "dialog cancelled".into()),
+            M::Escape => (Info, "Escape".into()),
+            M::CommitEdit => (Info, "cell edit entered".into()),
+            M::SideTab(tab) => (Info, format!("side tab {tab:?}")),
+            M::PreviewStep(_, n) => (Info, format!("step {n} previewed")),
+            M::ToggleStep(_, n) => (Info, format!("step {n} edits shown or hidden")),
+            M::RemoveStep(n) => (Info, format!("step {n} removed")),
+            M::MoveStep(from, to) => (Info, format!("step {from} moved to {to}")),
+            M::EditStep(n) => (Info, format!("step {n} edited")),
+            M::ConfirmStep(yes) => (Info, format!("step change confirmed: {yes}")),
+            M::RecipeChoice(choice) => (Info, format!("recipe choice {choice:?}")),
+            M::OpenSummary => (Info, "summary opened".into()),
+            M::ClearFilter => (Info, "filter cleared".into()),
+            M::SaveRecipe => (Info, "save recipe".into()),
+            M::LoadRecipe => (Info, "load recipe".into()),
+            M::CancelCompute => (Info, "work cancelled".into()),
+            M::CancelTransfer(_) => (Info, "import or export cancelled".into()),
+            M::OpenDialog => (Info, "open button in the empty window".into()),
+            M::Settings(message) => match message {
+                crate::settings::SettingsMessage::Save => (Info, "settings saved".into()),
+                crate::settings::SettingsMessage::Cancel => (Info, "settings cancelled".into()),
+                crate::settings::SettingsMessage::OpenLogs => (Info, "log folder opened".into()),
+                _ => return None,
+            },
+            M::Grid(_, event) => match event {
+                GridEvent::Scroll { .. } | GridEvent::Resized { .. } => return None,
+                // Positions only.
+                GridEvent::Select { .. }
+                | GridEvent::SelectRows { .. }
+                | GridEvent::SelectColumns { .. }
+                | GridEvent::SelectItem { .. }
+                | GridEvent::Navigate(_)
+                | GridEvent::EditMove(_)
+                | GridEvent::MoveColumn { .. }
+                | GridEvent::ColumnResized { .. }
+                | GridEvent::ContextMenu { .. }
+                | GridEvent::Zoom(_) => (Debug, format!("table {event:?}")),
+                // The name only: starting an edit carries the typed text.
+                other => {
+                    let text = format!("{other:?}");
+                    let name = text.split(['(', ' ', '{']).next().unwrap_or("");
+                    (Info, format!("table {name}"))
+                }
+            },
+            _ => return None,
+        })
+    }
+
     /// Who handles this message (see [`App::handle`]).
     pub(crate) fn area(&self) -> Area {
         use Message as M;
