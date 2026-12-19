@@ -1,20 +1,21 @@
 # Mistakes with file names and paths: a file that isn't there, a folder,
 # an output in a folder that doesn't exist, an extension Veta can't tell,
 # the same file as input and output (allowed: it is rewritten in place), a
-# CSV given where Parquet is wanted. Errors don't name the file (#305) and
-# a CSV is called a corrupt Parquet file (#320).
+# CSV given where Parquet is wanted. File errors name the file in the same
+# words on every system (#354); a CSV is called a corrupt Parquet file
+# (#320).
 $! head nope.parquet
-veta-cli: I/O error: nope.parquet: No such file or directory (os error 2)
+veta-cli: nope.parquet: no such file or folder
 $! head .
-veta-cli: Parquet error: External: Is a directory (os error 21)
+veta-cli: .: a folder, not a file
 $! info files
-veta-cli: I/O error: files: No such file or directory (os error 2)
+veta-cli: files: no such file or folder
 $! convert people.parquet missing/people.csv
-veta-cli: I/O error: No such file or directory (os error 2)
+veta-cli: missing/people.csv: no such file or folder
 $! convert people.parquet people.xlsx
 veta-cli: can't tell the format of people.xlsx; use --from/--format
 $! convert people.txt people.parquet
-veta-cli: I/O error: No such file or directory (os error 2)
+veta-cli: people.txt: no such file or folder
 $ convert people.parquet people.parquet
 Saved people.parquet
 $ head people.parquet -n 2
@@ -25,11 +26,11 @@ int64 │ string │ string │ int32 │ float64 │ date       │ bool
     2 │ Ben    │ Paris  │    28 │     6.0 │ 2022-07-01 │ false
 (2 of 12 rows)
 $! set-cell people.parquet --row 1 --column name --value Ann -o missing/out.parquet
-veta-cli: I/O error: No such file or directory (os error 2)
+veta-cli: missing/out.parquet: no such file or folder
 $! apply nope.json people.parquet
-veta-cli: I/O error: No such file or directory (os error 2)
+veta-cli: nope.json: no such file or folder
 $! apply people.parquet people.parquet
-veta-cli: I/O error: stream did not contain valid UTF-8
+veta-cli: people.parquet: I/O error: stream did not contain valid UTF-8
 $! schema products.csv
 veta-cli: Parquet error: Parquet error: Invalid Parquet file. Corrupt footer
 $! meta list products.csv

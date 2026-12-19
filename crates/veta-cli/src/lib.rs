@@ -234,16 +234,45 @@ pub fn run(command: Command) -> ExitCode {
 pub(crate) enum Error {
     Core(veta_core::Error),
     Io(std::io::Error),
+    /// A file that couldn't be read, named.
+    File(std::path::PathBuf, std::io::Error),
     Usage(String),
 }
 
 impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
+            Error::Core(veta_core::Error::Io(e)) => f.write_str(&io_text(e)),
             Error::Core(e) => e.fmt(f),
-            Error::Io(e) => e.fmt(f),
+            Error::Io(e) => f.write_str(&io_text(e)),
+            Error::File(path, e) => write!(f, "{}: {}", path.display(), io_text(e)),
             Error::Usage(msg) => f.write_str(msg),
         }
+    }
+}
+
+/// An I/O error in words of our own for the common kinds, the same on
+/// every system (each words them its own way, Windows in its language,
+/// #354); the system's text for the rest.
+fn io_text(e: &std::io::Error) -> String {
+    use std::io::ErrorKind;
+    match e.kind() {
+        ErrorKind::NotFound => "no such file or folder".into(),
+        ErrorKind::PermissionDenied => "access denied".into(),
+        ErrorKind::IsADirectory => "a folder, not a file".into(),
+        ErrorKind::AlreadyExists => "already exists".into(),
+        _ => format!("I/O error: {e}"),
+    }
+}
+
+/// `e`, naming `path` when it is an I/O error.
+pub(crate) fn file_error(path: &std::path::Path, e: veta_core::Error) -> Error {
+    match e {
+        veta_core::Error::Io(io) => Error::File(
+            path.to_path_buf(),
+            std::io::Error::new(io.kind(), io.to_string()),
+        ),
+        other => Error::Core(other),
     }
 }
 
@@ -253,6 +282,7 @@ impl Error {
         match self {
             Error::Core(e) => e.log_text(),
             Error::Io(e) => e.to_string(),
+            Error::File(path, e) => format!("{}: {e}", path.display()),
             Error::Usage(_) => "usage error".into(),
         }
     }
@@ -307,13 +337,10 @@ fn execute(command: Command, out: &mut impl Write) -> Result<(), Error> {
 /// Files are read lazily: commands read only what they print or write, so
 /// memory stays bounded even for large files.
 pub(crate) fn open(path: &std::path::Path) -> Result<DataFrame, Error> {
-    veta_core::read_parquet(path, true).map_err(|e| {
-        Error::Core(match e {
-            veta_core::Error::Io(io) => veta_core::Error::from(std::io::Error::new(
-                io.kind(),
-                format!("{}: {io}", path.display()),
-            )),
-            other => other,
-        })
-    })
+    // Reading a folder fails differently on each system.
+    if path.is_dir() {
+        let e = std::io::Error::from(std::io::ErrorKind::IsADirectory);
+        return Err(Error::File(path.to_path_buf(), e));
+    }
+    veta_core::read_parquet(path, true).map_err(|e| file_error(path, e))
 }

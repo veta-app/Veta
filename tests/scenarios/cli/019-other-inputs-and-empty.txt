@@ -96,10 +96,10 @@ $ cat empty.json
 
 # A folder, a missing file and a CSV file named .parquet (#296, #305).
 $! head .
-veta-cli: Parquet error: External: Is a directory (os error 21)
+veta-cli: .: a folder, not a file
 
 $! head missing.parquet
-veta-cli: I/O error: missing.parquet: No such file or directory (os error 2)
+veta-cli: missing.parquet: no such file or folder
 
 $ convert products.csv fake.parquet --format csv
 Wrote 5 rows to fake.parquet

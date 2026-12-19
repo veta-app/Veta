@@ -16,7 +16,7 @@ pub fn apply(
     output: &Output,
     out: &mut impl Write,
 ) -> Result<(), Error> {
-    let recipe = Recipe::load(recipe)?;
+    let recipe = Recipe::load(recipe).map_err(|e| crate::file_error(recipe, e))?;
     let count = recipe.steps.len();
     edit(file, output, &mut std::io::sink(), |df| {
         Ok(recipe.apply(&df)?)

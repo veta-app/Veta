@@ -89,4 +89,4 @@ veta-cli: Recipe: expected value at line 1 column 1
 
 # A missing recipe file.
 $! apply nothing.json people.parquet
-veta-cli: I/O error: No such file or directory (os error 2)
+veta-cli: nothing.json: no such file or folder

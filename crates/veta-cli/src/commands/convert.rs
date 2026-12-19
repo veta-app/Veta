@@ -141,6 +141,14 @@ pub fn convert(args: ConvertArgs, out: &mut impl Write) -> Result<(), Error> {
             )));
         }
     };
+    // Named here: below, reading and writing errors can't tell the two
+    // files apart.
+    if args.input.is_dir() {
+        let e = std::io::Error::from(std::io::ErrorKind::IsADirectory);
+        return Err(Error::File(args.input.clone(), e));
+    }
+    std::fs::metadata(&args.input).map_err(|e| Error::File(args.input.clone(), e))?;
+    let written = |e| crate::file_error(&args.output, e);
     let doc = match from {
         FileFormat::Parquet => crate::open(&args.input)?,
         FileFormat::Csv => {
@@ -167,7 +175,8 @@ pub fn convert(args: ConvertArgs, out: &mut impl Write) -> Result<(), Error> {
             // Straight into a Parquet file unless values need error columns.
             if to == FileFormat::Parquet
                 && let Some(report) =
-                    convert_csv(&args.input, &options, &args.output, &mut |_| true)?
+                    convert_csv(&args.input, &options, &args.output, &mut |_| true)
+                        .map_err(written)?
             {
                 if let Some(summary) = import_summary(&report) {
                     writeln!(out, "{summary}")?;
@@ -175,31 +184,37 @@ pub fn convert(args: ConvertArgs, out: &mut impl Write) -> Result<(), Error> {
                 writeln!(out, "Saved {}", args.output.display())?;
                 return Ok(());
             }
-            let doc = veta_core::read_csv(&args.input, options)?;
+            let doc = veta_core::read_csv(&args.input, options)
+                .map_err(|e| crate::file_error(&args.input, e))?;
             if let Some(summary) = doc.import_report().as_ref().and_then(import_summary) {
                 writeln!(out, "{summary}")?;
             }
             doc
         }
-        FileFormat::Json | FileFormat::Ndjson => veta_core::read_json(&args.input)?,
+        FileFormat::Json | FileFormat::Ndjson => {
+            veta_core::read_json(&args.input).map_err(|e| crate::file_error(&args.input, e))?
+        }
     };
     match to {
         FileFormat::Parquet => {
-            doc.write_parquet(&args.output, &doc.writer_settings())?;
+            doc.write_parquet(&args.output, &doc.writer_settings())
+                .map_err(written)?;
             writeln!(out, "Saved {}", args.output.display())?;
             return Ok(());
         }
-        FileFormat::Csv => doc.write_csv(
-            &args.output,
-            CsvExportOptions {
-                delimiter: delimiter(&args.output)?,
-                quote,
-                header: !args.no_header,
-                decimal: args.decimal,
-            },
-        )?,
-        FileFormat::Json => doc.write_json(&args.output)?,
-        FileFormat::Ndjson => doc.write_ndjson(&args.output)?,
+        FileFormat::Csv => doc
+            .write_csv(
+                &args.output,
+                CsvExportOptions {
+                    delimiter: delimiter(&args.output)?,
+                    quote,
+                    header: !args.no_header,
+                    decimal: args.decimal,
+                },
+            )
+            .map_err(written)?,
+        FileFormat::Json => doc.write_json(&args.output).map_err(written)?,
+        FileFormat::Ndjson => doc.write_ndjson(&args.output).map_err(written)?,
     }
     writeln!(
         out,

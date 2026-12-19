@@ -35,7 +35,8 @@ pub fn edit(
 ) -> Result<(), Error> {
     let df = build(crate::open(file)?)?;
     let target = output.output.as_deref().unwrap_or(file);
-    df.write_parquet(target, &df.writer_settings())?;
+    df.write_parquet(target, &df.writer_settings())
+        .map_err(|e| crate::file_error(target, e))?;
     writeln!(out, "Saved {}", target.display())?;
     Ok(())
 }
