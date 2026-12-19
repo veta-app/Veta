@@ -88,7 +88,7 @@ pub(crate) fn sort_buckets(
         Some(plan) => plan,
         None => {
             let sample = read(0..batch_rows.min(num_rows))?;
-            let per_row = sample.get_array_memory_size() / sample.num_rows().max(1);
+            let per_row = crate::memory::data_bytes(&sample) / sample.num_rows().max(1);
             Plan::for_input(per_row.saturating_mul(num_rows))
         }
     };
@@ -218,7 +218,7 @@ fn fill_buckets(
                     let Ok((i, batch)) = job else {
                         return;
                     };
-                    let bytes = batch.get_array_memory_size();
+                    let bytes = crate::memory::data_bytes(&batch);
                     let split = crate::profile::time("sort: split into buckets (threads)", || {
                         split(sorter, cuts, count, &batch)
                     });

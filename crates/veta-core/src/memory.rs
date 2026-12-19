@@ -186,9 +186,39 @@ pub(crate) fn chunk_bytes() -> usize {
     (budget() / 16).clamp(MIB, 64 * MIB)
 }
 
+/// The bytes of `batch`'s own rows. Arrow's `get_array_memory_size` counts
+/// whole buffers, so for a slice of a larger batch (as reads often give)
+/// it is the larger batch's size: a sort sized by it made far too many
+/// buckets and wrote them out far too often (#361).
+pub(crate) fn data_bytes(batch: &arrow::record_batch::RecordBatch) -> usize {
+    batch
+        .columns()
+        .iter()
+        .map(|c| {
+            let data = c.to_data();
+            data.get_slice_memory_size()
+                .unwrap_or_else(|_| c.get_array_memory_size())
+        })
+        .sum()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn data_bytes_counts_a_slice_not_its_batch() {
+        use arrow::array::Float64Array;
+        use arrow::datatypes::{DataType, Field, Schema};
+        use arrow::record_batch::RecordBatch;
+        let schema = Schema::new(vec![Field::new("x", DataType::Float64, false)]);
+        let values = Float64Array::from_iter_values((0..100_000).map(f64::from));
+        let batch = RecordBatch::try_new(schema.into(), vec![std::sync::Arc::new(values)]).unwrap();
+        assert_eq!(data_bytes(&batch), 800_000);
+        let slice = batch.slice(10, 1000);
+        assert_eq!(data_bytes(&slice), 8000);
+        assert!(slice.get_array_memory_size() >= 800_000);
+    }
 
     #[test]
     fn sizes_and_shares() {
