@@ -339,6 +339,7 @@ pub fn run_all<S>(
 ) {
     let bless = std::env::var_os("VETA_BLESS").is_some();
     let only = std::env::var("VETA_SCENARIO").ok();
+    let progress = std::env::var_os("VETA_SCENARIO_PROGRESS").is_some();
     let (mut failures, mut known, mut passed) = (String::new(), String::new(), 0);
     for path in files_in(dir) {
         let scenario = Scenario::load(&path);
@@ -352,6 +353,18 @@ pub fn run_all<S>(
         let mut report = String::new();
         let mut outcomes = Vec::new();
         for step in &scenario.steps {
+            if progress {
+                // Shows where a long scenario is, or stopped (run with
+                // --nocapture).
+                eprintln!(
+                    "[{:>5.0} s] {}:{} {} {}",
+                    started.elapsed().as_secs_f64(),
+                    scenario.name,
+                    step.line,
+                    if step.fails { "$!" } else { "$" },
+                    step.command
+                );
+            }
             let outcome = run(&mut state, work.path(), step);
             if let Some(diff) = step.check(&outcome) {
                 let _ = write!(

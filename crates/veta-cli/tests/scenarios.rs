@@ -19,7 +19,8 @@
 
 #![allow(clippy::unwrap_used)] // Tests.
 
-use std::process::Command;
+use std::io::Read;
+use std::process::{Command, Stdio};
 
 use veta_testkit::scenario::{self, Outcome, Step, split_words};
 
@@ -97,27 +98,66 @@ fn run(_: &mut (), dir: &std::path::Path, step: &Step) -> Outcome {
 fn veta(dir: &std::path::Path, args: &[String], log: &str) -> Outcome {
     let bin =
         std::env::var_os("VETA_CLI_BIN").unwrap_or_else(|| env!("CARGO_BIN_EXE_veta-cli").into());
-    let output = Command::new(bin)
+    let mut child = Command::new(bin)
         .args(args)
         .current_dir(dir)
         .env("VETA_CONFIG_DIR", dir)
         .env("VETA_LOG", log)
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .unwrap();
-    let failed = !output.status.success();
-    let stream = if failed {
-        &output.stderr
-    } else {
-        &output.stdout
-    };
+    // Read while it runs: a full pipe would stop it.
+    let mut stdout = child.stdout.take().unwrap();
+    let mut stderr = child.stderr.take().unwrap();
+    let out = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = stdout.read_to_end(&mut bytes);
+        bytes
+    });
+    let err = std::thread::spawn(move || {
+        let mut bytes = Vec::new();
+        let _ = stderr.read_to_end(&mut bytes);
+        bytes
+    });
+    let (status, timed_out) = wait(&mut child);
+    let (out, err) = (out.join().unwrap(), err.join().unwrap());
+    let failed = timed_out || !status.success();
+    let stream = if failed { &err } else { &out };
     // On Windows usage lines name the program as started: `veta-cli.exe`.
     let mut text = String::from_utf8_lossy(stream).replace("veta-cli.exe", "veta-cli");
-    if let Some(crash) = veta_testkit::crash(&output.status) {
+    if timed_out {
+        text.push_str("\n(veta-cli stopped: took longer than VETA_SCENARIO_TIMEOUT)\n");
+    } else if let Some(crash) = veta_testkit::crash(&status) {
         text.push_str(&format!("\n(veta-cli {crash})\n"));
     }
     Outcome {
         failed,
         output: text,
+    }
+}
+
+/// Waits for `child`, killing it after `VETA_SCENARIO_TIMEOUT` seconds if
+/// set (the QA workflow sets it for the large-file scenarios, so a hang
+/// fails one command instead of the whole job); `true` if it was killed.
+fn wait(child: &mut std::process::Child) -> (std::process::ExitStatus, bool) {
+    let limit = std::env::var("VETA_SCENARIO_TIMEOUT")
+        .ok()
+        .and_then(|s| s.parse::<u64>().ok())
+        .map(std::time::Duration::from_secs);
+    let Some(limit) = limit else {
+        return (child.wait().unwrap(), false);
+    };
+    let started = std::time::Instant::now();
+    loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            return (status, false);
+        }
+        if started.elapsed() > limit {
+            let _ = child.kill();
+            return (child.wait().unwrap(), true);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
     }
 }
 

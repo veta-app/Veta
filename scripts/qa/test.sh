@@ -31,9 +31,12 @@ if [[ "${VETA_QA_LARGE:-1}" != 0 ]]; then
   echo "== large-file scenarios" | tee -a qa-report.txt
   df -h . | tee -a qa-report.txt
   export CARGO_PROFILE_RELEASE_LTO=false CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
-  cargo test --release --locked -p veta-cli --test scenarios -- --ignored 2>&1 | tee -a qa-report.txt
+  # Each command printed as it starts, and a veta-cli command stopped after
+  # 30 minutes: a hang then shows where, and fails without using up the job.
+  export VETA_SCENARIO_PROGRESS=1 VETA_SCENARIO_TIMEOUT=1800
+  cargo test --release --locked -p veta-cli --test scenarios -- --ignored --nocapture 2>&1 | tee -a qa-report.txt
   [[ ${PIPESTATUS[0]} -ne 0 ]] && status=1
-  cargo test --release --locked -p veta-gui --lib gui_large_scenarios -- --ignored 2>&1 | tee -a qa-report.txt
+  cargo test --release --locked -p veta-gui --lib gui_large_scenarios -- --ignored --nocapture 2>&1 | tee -a qa-report.txt
   [[ ${PIPESTATUS[0]} -ne 0 ]] && status=1
 fi
 
