@@ -59,7 +59,7 @@ name   │ string │     0 │     0 │        0 │ null │ null │ null �
 when   │ date   │     0 │     0 │        0 │ null │ null │ null │    null │ null │   null │ null │ null   │ null
 
 $! set-cell empty.parquet --row 1 --column name --value x
-veta-cli: Row 0 is past the last row (0)
+veta-cli: row 1 is past the end (0 rows)
 
 $ insert-rows empty.parquet --top --count 2 -o two.parquet
 Saved two.parquet

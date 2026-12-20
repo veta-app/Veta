@@ -1,6 +1,5 @@
 # Mistakes when editing: each stops with a message and leaves the file as
 # it was. Numbers in messages are the ones the user typed (#295).
-# known: #295
 $! set-cell people.parquet --row 13 --column name --value x
 veta-cli: row 13 is past the end (12 rows)
 

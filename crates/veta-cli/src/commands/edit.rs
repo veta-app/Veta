@@ -70,6 +70,18 @@ fn count(n: usize, num_rows: usize) -> Result<usize, Error> {
     }
 }
 
+/// Column position `at` (from 1, at most `last`), 0-based; `columns` is
+/// the column count, for the message.
+fn column_position(at: usize, last: usize, columns: usize) -> Result<usize, Error> {
+    match at {
+        0 => Err(Error::Usage("column positions start at 1".into())),
+        at if at > last => Err(Error::Usage(format!(
+            "column position {at} is past the end ({columns} columns)"
+        ))),
+        at => Ok(at - 1),
+    }
+}
+
 /// Runs an editing subcommand.
 pub(crate) fn run(command: crate::Command, out: &mut impl Write) -> Result<(), Error> {
     use crate::Command as C;
@@ -82,9 +94,16 @@ pub(crate) fn run(command: crate::Command, out: &mut impl Write) -> Result<(), E
             null,
             output,
         } => {
+            let typed = row;
             let row = row_index(row)?;
             let value = if null { None } else { value };
             edit(&file, &output, out, |df| {
+                let rows = df.num_rows()?;
+                if row >= rows {
+                    return Err(Error::Usage(format!(
+                        "row {typed} is past the end ({rows} rows)"
+                    )));
+                }
                 let schema = df.schema();
                 let field = schema
                     .field_with_name(&column)
@@ -131,9 +150,12 @@ pub(crate) fn run(command: crate::Command, out: &mut impl Write) -> Result<(), E
             output,
         } => {
             let data_type = parse_type(&data_type)?;
-            let at = at.map(row_index).transpose()?;
             edit(&file, &output, out, |df| {
-                let at = at.unwrap_or(df.num_columns());
+                let columns = df.num_columns();
+                let at = match at {
+                    Some(at) => column_position(at, columns + 1, columns)?,
+                    None => columns,
+                };
                 Ok(df.insert_column(&name, data_type, at)?)
             })
         }
@@ -154,8 +176,11 @@ pub(crate) fn run(command: crate::Command, out: &mut impl Write) -> Result<(), E
             to,
             output,
         } => {
-            let to = row_index(to)?;
-            edit(&file, &output, out, |df| Ok(df.move_column(&name, to)?))
+            edit(&file, &output, out, |df| {
+                let columns = df.num_columns();
+                let to = column_position(to, columns, columns)?;
+                Ok(df.move_column(&name, to)?)
+            })
         }
         _ => Err(Error::Usage("not an editing command".into())),
     }
