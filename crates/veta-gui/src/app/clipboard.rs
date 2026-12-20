@@ -70,7 +70,7 @@ impl App {
             Selection::Rows(rows) => rows.len() * doc.num_columns(),
             Selection::Columns(cols) => doc.num_rows() * cols.len(),
         };
-        if self.too_many_to_copy(cells) {
+        if self.too_many_cells("ST_MSG_COPY_TOO_MANY", cells) {
             return Task::none();
         }
         let doc = self.workbook.get(id).expect("checked above");
@@ -151,13 +151,14 @@ impl App {
         iced::clipboard::write(text)
     }
 
-    /// Refuses (with a message) to copy more than [`MAX_COPY_CELLS`] cells.
-    fn too_many_to_copy(&mut self, cells: usize) -> bool {
+    /// Refuses, with message `tag`, to copy or clear more than
+    /// [`MAX_COPY_CELLS`] cells at once.
+    pub(crate) fn too_many_cells(&mut self, tag: &str, cells: usize) -> bool {
         if cells <= MAX_COPY_CELLS {
             return false;
         }
         self.errors.push(Banner::with(
-            "ST_MSG_COPY_TOO_MANY",
+            tag,
             &[("n", &cells), ("max", &MAX_COPY_CELLS)],
         ));
         true
@@ -179,7 +180,7 @@ impl App {
             Selection::Cell(r, _) => (*r..r + 1, false),
             _ => (0..doc.num_rows(), true),
         };
-        if self.too_many_to_copy(rows.len() * targets.len()) {
+        if self.too_many_cells("ST_MSG_COPY_TOO_MANY", rows.len() * targets.len()) {
             return Task::none();
         }
         let doc = self.workbook.get(id).expect("checked above");

@@ -1,5 +1,4 @@
 # Delete clears every selected cell, as in a spreadsheet, as one step.
-# known: #300
 $ open people.parquet
 
 # Two whole rows.
@@ -12,9 +11,34 @@ row │ id    │ name   │ city   │ age   │ score   │ joined     │ act
     │ int64 │ string │ string │ int32 │ float64 │ date       │ bool
 1   │ 1     │ Ana    │ Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
 2   │ null  │ null   │ null   │ null  │ null    │ null       │ null
-3   │ null  │ null   │ null   │ null  │ null    │ null       │ null
-4   │ 4     │ Diego  │ null   │ 29    │ 6.0     │ 2022-11-02 │ false
+3   │ ▸null │ null   │ null   │ null  │ null    │ null       │ null
+4   │ 4     │ Dan    │ null   │ 19    │ null    │ 2025-11-02 │ true
 (12 rows)
 
 $ steps
 1. Edited 14 cells
+
+# A whole column; one undo takes back the whole Delete.
+$ columns score
+
+$ key Delete
+
+$ show 1-2
+row │ id    │ name   │ city   │ age   │ score   │ joined     │ active
+    │ int64 │ string │ string │ int32 │ float64 │ date       │ bool
+1   │ 1     │ Ana    │ Madrid │ 34    │ null    │ 2021-03-14 │ true
+2   │ null  │ null   │ null   │ null  │ null    │ null       │ null
+(12 rows)
+
+$ steps
+1. Edited 26 cells
+
+$ click Undo
+
+$ show 1-3
+row │ id    │ name   │ city   │ age   │ score   │ joined     │ active
+    │ int64 │ string │ string │ int32 │ float64 │ date       │ bool
+1   │ 1     │ Ana    │ Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
+2   │ null  │ null   │ null   │ null  │ null    │ null       │ null
+3   │ null  │ null   │ null   │ null  │ ▸null   │ null       │ null
+(12 rows)

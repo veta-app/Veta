@@ -55,17 +55,7 @@ impl App {
                         position,
                     });
                 }
-                GridEvent::ClearCell => {
-                    let on_slot = self
-                        .selected_cell_item(id)
-                        .is_some_and(|item| item.item.is_slot());
-                    if let Some(value) = self.selected_value(id).filter(|_| !on_slot) {
-                        match self.set_value(id, &value, None) {
-                            Ok(()) => self.refresh(id),
-                            Err(e) => self.errors.push(e),
-                        }
-                    }
-                }
+                GridEvent::ClearCell => self.clear_selection(id),
                 event => {
                     if matches!(
                         event,

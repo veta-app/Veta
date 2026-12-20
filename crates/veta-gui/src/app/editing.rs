@@ -316,6 +316,56 @@ impl App {
         self.nested_command(id, command)
     }
 
+    /// Delete: clears the selected cell or value, or every cell of the
+    /// selected rows or columns as one change.
+    pub(crate) fn clear_selection(&mut self, id: DocumentId) {
+        let (Some(tab), Some(doc)) = (self.tab(id), self.workbook.get(id)) else {
+            return;
+        };
+        let (rows, columns) = (doc.num_rows(), doc.num_columns());
+        let command = match tab.grid.selection() {
+            Selection::None => return,
+            Selection::Cell(..) => {
+                let on_slot = self
+                    .selected_cell_item(id)
+                    .is_some_and(|item| item.item.is_slot());
+                if let Some(value) = self.selected_value(id).filter(|_| !on_slot) {
+                    match self.set_value(id, &value, None) {
+                        Ok(()) => self.refresh(id),
+                        Err(e) => self.errors.push(e),
+                    }
+                }
+                return;
+            }
+            Selection::Rows(selected) => {
+                if self.too_many_cells("ST_MSG_CLEAR_TOO_MANY", selected.len() * columns) {
+                    return;
+                }
+                Command::PasteCells {
+                    row: selected.start,
+                    column: 0,
+                    values: vec![vec![None; columns]; selected.len()],
+                }
+            }
+            Selection::Columns(_) => {
+                let Some((targets, _)) = tab.grid.selected_targets() else {
+                    return;
+                };
+                if self.too_many_cells("ST_MSG_CLEAR_TOO_MANY", rows * targets.len()) {
+                    return;
+                }
+                Command::PasteFields {
+                    row: 0,
+                    values: vec![vec![None; targets.len()]; rows],
+                    targets,
+                }
+            }
+        };
+        if columns > 0 && rows > 0 {
+            self.execute(id, command);
+        }
+    }
+
     /// Renames the key of map entry `item`, or adds an entry with that key
     /// when `item` is the slot for a new one.
     fn change_map_key(&mut self, id: DocumentId, item: &CellItem, key: &str) -> Result<(), Banner> {
