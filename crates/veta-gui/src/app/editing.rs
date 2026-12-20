@@ -119,16 +119,18 @@ impl App {
 
     /// Runs a nested value command (a struct field or list item) on a
     /// document, without refreshing its grid.
-    fn nested_command(&mut self, id: DocumentId, command: Command) -> Result<(), String> {
-        let doc = self.workbook.get_mut(id).ok_or("closed")?;
-        doc.execute(command).map_err(|e| error_text(&e))
+    fn nested_command(&mut self, id: DocumentId, command: Command) -> Result<(), Banner> {
+        let Some(doc) = self.workbook.get_mut(id) else {
+            return Ok(());
+        };
+        doc.execute(command).map_err(|e| Banner::error(&e))
     }
 
     /// Expands the selected struct column, or explodes the selected list
     /// column into rows.
     pub(crate) fn nested_step(&mut self, id: DocumentId, explode: bool, all_levels: bool) {
         let Some(column) = self.selected_column_names(id).into_iter().next() else {
-            self.errors.push(tr("ST_MSG_SELECT_COLUMN"));
+            self.errors.push(Banner::new("ST_MSG_SELECT_COLUMN"));
             return;
         };
         let step = match (explode, all_levels) {
@@ -173,7 +175,7 @@ impl App {
                 self.open_column_dialog(id, ColumnDialog::add_field(column, path), None)
             }
             _ => {
-                self.errors.push(tr("ST_MSG_SELECT_STRUCT"));
+                self.errors.push(Banner::new("ST_MSG_SELECT_STRUCT"));
                 Task::none()
             }
         }
@@ -295,7 +297,7 @@ impl App {
         id: DocumentId,
         value: &ValueRef,
         text: Option<&str>,
-    ) -> Result<(), String> {
+    ) -> Result<(), Banner> {
         let (row, column, value_text) = (value.row, value.column.clone(), text.map(str::to_owned));
         let command = if value.path.is_empty() {
             Command::SetCell {
@@ -316,7 +318,7 @@ impl App {
 
     /// Renames the key of map entry `item`, or adds an entry with that key
     /// when `item` is the slot for a new one.
-    fn change_map_key(&mut self, id: DocumentId, item: &CellItem, key: &str) -> Result<(), String> {
+    fn change_map_key(&mut self, id: DocumentId, item: &CellItem, key: &str) -> Result<(), Banner> {
         let (row, column, path, index) = (
             item.row,
             item.column.clone(),
@@ -380,7 +382,7 @@ impl App {
             return Task::none();
         }
         if it.fixed {
-            self.errors.push(tr("ST_MSG_FIXED_LIST"));
+            self.errors.push(Banner::new("ST_MSG_FIXED_LIST"));
             return Task::none();
         }
         // A map entry needs its key first: the slot for it opens there.

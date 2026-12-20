@@ -378,7 +378,7 @@ pub fn summary(node: &Node) -> Option<String> {
 }
 
 /// What an import couldn't fit, if anything.
-pub fn import_report(report: &ImportReport) -> Option<String> {
+pub(crate) fn import_report(report: &ImportReport) -> Option<crate::app::Banner> {
     if report.failures.is_empty() {
         return None;
     }
@@ -392,7 +392,7 @@ pub fn import_report(report: &ImportReport) -> Option<String> {
         Some(OnError::ErrorColumn) => "ST_IMPORT_REPORT_ERROR_COLUMNS",
         _ => "ST_IMPORT_REPORT_NULL",
     };
-    Some(tr_with(
+    Some(crate::app::Banner::with(
         tag,
         &[("n", &total), ("columns", &columns.join(", "))],
     ))

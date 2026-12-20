@@ -1,6 +1,7 @@
 //! A formula: a column computed from it, or the condition of a filter
 //! step the filter dialog can't show.
 
+use crate::app::Banner;
 use std::sync::Arc;
 
 use super::*;
@@ -297,8 +298,8 @@ impl StepDialog for CustomDialog {
         CustomDialog::view(self, tokens).map(StepMessage::Custom)
     }
 
-    fn set_error(&mut self, error: String) -> Option<String> {
-        CustomDialog::set_error(self, error);
+    fn set_error(&mut self, error: Banner) -> Option<Banner> {
+        CustomDialog::set_error(self, error.text);
         None
     }
 

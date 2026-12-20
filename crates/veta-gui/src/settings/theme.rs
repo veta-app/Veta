@@ -221,7 +221,7 @@ pub fn parse(source: &str) -> Result<VetaTheme, String> {
 /// Built-in themes followed by the valid themes in `dir` (if any). Returns
 /// the themes and one message per file that failed to load. User themes
 /// replace built-in themes with the same name.
-pub fn load_all(dir: Option<&Path>) -> (Vec<VetaTheme>, Vec<String>) {
+pub fn load_all(dir: Option<&Path>) -> (Vec<VetaTheme>, Vec<crate::app::Banner>) {
     let mut themes: Vec<VetaTheme> = BUILT_IN
         .iter()
         .map(|source| parse(source).expect("built-in themes are valid"))
@@ -249,7 +249,7 @@ pub fn load_all(dir: Option<&Path>) -> (Vec<VetaTheme>, Vec<String>) {
                 themes.retain(|t| t.name != theme.name);
                 themes.push(theme);
             }
-            Err(e) => errors.push(crate::i18n::tr_with(
+            Err(e) => errors.push(crate::app::Banner::with(
                 "ST_MSG_THEME_ERROR",
                 &[("path", &path.display()), ("error", &e)],
             )),
@@ -334,7 +334,7 @@ mod tests {
         let names: Vec<_> = themes.iter().map(|t| t.name.as_str()).collect();
         assert_eq!(names, [DEFAULT_LIGHT, "Mine", DEFAULT_DARK]);
         assert_eq!(errors.len(), 1);
-        assert!(errors[0].contains("broken.toml"));
+        assert!(errors[0].text.contains("broken.toml"));
         let dark = themes.iter().find(|t| t.name == DEFAULT_DARK).unwrap();
         assert_eq!(dark.tokens.primary, Color::from_rgb8(0xff, 0x00, 0xff));
     }

@@ -1,6 +1,7 @@
 //! Replace values in a column.
 
 use super::*;
+use crate::app::Banner;
 use iced::widget::column;
 
 /// Replace values in a column.
@@ -147,8 +148,8 @@ impl StepDialog for ReplaceDialog {
         ReplaceDialog::view(self, tokens).map(StepMessage::Replace)
     }
 
-    fn set_error(&mut self, error: String) -> Option<String> {
-        ReplaceDialog::set_error(self, error);
+    fn set_error(&mut self, error: Banner) -> Option<Banner> {
+        ReplaceDialog::set_error(self, error.text);
         None
     }
 

@@ -82,7 +82,7 @@ pub fn formula_bar<'a>(
     let (hint, hint_color) = match edit {
         Some(Edit {
             error: Some(error), ..
-        }) => (error.clone(), t.danger),
+        }) => (error.text.clone(), t.danger),
         Some(_) => (tr("ST_FORMULA_EDIT_HINT"), t.muted_text),
         None => (String::new(), t.muted_text),
     };

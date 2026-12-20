@@ -43,7 +43,7 @@ fn a_recent_file_that_is_gone_leaves_the_list() {
     assert!(app.opening.is_empty());
     assert!(app.config.recent_files.is_empty());
     assert_eq!(app.errors.len(), 1);
-    assert!(app.errors[0].contains("a.parquet"));
+    assert!(app.errors[0].text.contains("a.parquet"));
 }
 
 #[test]
@@ -307,7 +307,7 @@ fn import_reports_values_that_did_not_fit() {
     let result = import_csv(&csv, options).map(Slot::new);
     let _ = app.update(Message::Imported(csv, result));
     assert_eq!(app.tabs.len(), 1);
-    assert!(app.errors[0].contains("n (1)"), "{:?}", app.errors);
+    assert!(app.errors[0].text.contains("n (1)"), "{:?}", app.errors);
     assert_eq!(app.tabs[0].grid.value(1, 1), Some(Some("x")));
 }
 

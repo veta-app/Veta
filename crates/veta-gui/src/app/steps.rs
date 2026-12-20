@@ -202,9 +202,8 @@ impl App {
                         match failure {
                             Some(e) => {
                                 self.clear_filter(id);
-                                let error = crate::i18n::errors::error_text(&e);
                                 self.errors
-                                    .push(tr_with("ST_MSG_FILTER_FAILED", &[("error", &error)]));
+                                    .push(Banner::failed("ST_MSG_FILTER_FAILED", &[], &e));
                             }
                             None => self.grid_do(id, |grid, doc| grid.filter_computed(doc)),
                         }
@@ -380,7 +379,7 @@ impl App {
         id: DocumentId,
         replace: Option<usize>,
         mut steps: Vec<Op>,
-    ) -> Result<(), String> {
+    ) -> Result<(), Banner> {
         if let Some(index) = replace {
             self.dialog = None;
             if steps.len() == 1 {
@@ -407,7 +406,7 @@ impl App {
             _ => Command::AppendSteps(steps),
         };
         let added = matches!(command, Command::AddStep(_));
-        doc.execute(command).map_err(|e| error_text(&e))?;
+        doc.execute(command).map_err(|e| Banner::error(&e))?;
         if added {
             doc.check_errors();
         }
@@ -430,13 +429,10 @@ impl App {
                 .get(step)
                 .map(crate::i18n::model::step_name)
                 .unwrap_or_default();
-            self.errors.push(tr_with(
+            self.errors.push(Banner::failed(
                 "ST_MSG_STOPPED_AT_STEP",
-                &[
-                    ("n", &(step + 1)),
-                    ("step", &label),
-                    ("error", &crate::i18n::errors::error_text(&error)),
-                ],
+                &[("n", &(step + 1)), ("step", &label)],
+                &error,
             ));
         }
     }
@@ -453,7 +449,7 @@ impl App {
             return;
         };
         if let Some((column, values)) = doc.settle_check(values) {
-            self.errors.push(tr_with(
+            self.errors.push(Banner::with(
                 "ST_MSG_VALUES_KEPT",
                 &[("n", &values), ("column", &column)],
             ));

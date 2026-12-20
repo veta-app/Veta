@@ -37,9 +37,10 @@ impl App {
                     Err(veta_core::Error::Cancelled) => {
                         log::info!("opening {} cancelled", path.display())
                     }
-                    Err(e) => self.errors.push(tr_with(
+                    Err(e) => self.errors.push(Banner::failed(
                         "ST_MSG_OPEN_FAILED",
-                        &[("path", &path.display()), ("error", &error_text(&e))],
+                        &[("path", &path.display())],
+                        &e,
                     )),
                 }
             }
@@ -79,7 +80,7 @@ impl App {
                     Err(e) => {
                         log::warn!("saving failed: {e}");
                         self.errors
-                            .push(tr_with("ST_MSG_SAVE_FAILED", &[("error", &error_text(&e))]));
+                            .push(Banner::failed("ST_MSG_SAVE_FAILED", &[], &e));
                         self.closing = None;
                     }
                 }
@@ -249,7 +250,7 @@ impl App {
             }
             Err(e) => {
                 self.errors
-                    .push(tr_with("ST_MSG_SAVE_FAILED", &[("error", &error_text(&e))]));
+                    .push(Banner::failed("ST_MSG_SAVE_FAILED", &[], &e));
                 Task::none()
             }
         }
@@ -271,8 +272,10 @@ impl App {
                 // A recent file deleted or moved since.
                 self.config.remove_recent(&path);
                 self.save_config();
-                self.errors
-                    .push(tr_with("ST_MSG_RECENT_GONE", &[("path", &path.display())]));
+                self.errors.push(Banner::with(
+                    "ST_MSG_RECENT_GONE",
+                    &[("path", &path.display())],
+                ));
                 continue;
             }
             let format = veta_core::convert::ImportFormat::from_path(&path);

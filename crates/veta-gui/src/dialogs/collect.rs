@@ -1,6 +1,7 @@
 //! Rows → Lists: collect columns into lists, one row per group.
 
 use super::*;
+use crate::app::Banner;
 use iced::widget::column;
 
 /// Collect columns into lists, grouped by key columns.
@@ -125,8 +126,8 @@ impl StepDialog for CollectDialog {
         CollectDialog::view(self, tokens).map(StepMessage::Collect)
     }
 
-    fn set_error(&mut self, error: String) -> Option<String> {
-        CollectDialog::set_error(self, error);
+    fn set_error(&mut self, error: Banner) -> Option<Banner> {
+        CollectDialog::set_error(self, error.text);
         None
     }
 

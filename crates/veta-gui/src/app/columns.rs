@@ -210,7 +210,8 @@ impl App {
             let (_, c) = self.tab(id)?.grid.selected()?;
             Some(c..c + 1)
         }) else {
-            self.errors.push(tr("ST_MSG_SELECT_COLUMN_DUPLICATE"));
+            self.errors
+                .push(Banner::new("ST_MSG_SELECT_COLUMN_DUPLICATE"));
             return;
         };
         let Some(column) = self.column_names(id, range.start..range.start + 1).pop() else {
@@ -260,7 +261,7 @@ impl App {
             None => self.selected_column_names(id).into_iter().next(),
         };
         let Some(column) = column else {
-            self.errors.push(tr("ST_MSG_SELECT_COLUMN_SPLIT"));
+            self.errors.push(Banner::new("ST_MSG_SELECT_COLUMN_SPLIT"));
             return Task::none();
         };
         let Some(sample) = self.sample(id, step.as_ref().map(|(i, _)| *i), &column) else {
@@ -286,7 +287,7 @@ impl App {
             None => self.selected_column_names(id),
         };
         if columns.len() < 2 {
-            self.errors.push(tr("ST_MSG_SELECT_COLUMNS_MERGE"));
+            self.errors.push(Banner::new("ST_MSG_SELECT_COLUMNS_MERGE"));
             return Task::none();
         }
         self.open_step_dialog(
@@ -315,7 +316,8 @@ impl App {
             }
         };
         if columns.is_empty() {
-            self.errors.push(tr("ST_MSG_SELECT_COLUMNS_COLLECT"));
+            self.errors
+                .push(Banner::new("ST_MSG_SELECT_COLUMNS_COLLECT"));
             return Task::none();
         }
         let others = schema
@@ -361,7 +363,8 @@ impl App {
             });
         let name = prefix.unwrap_or_else(|| self.unique_name(id, &tr("ST_COLUMN_NAME_STRUCT")));
         if columns.is_empty() {
-            self.errors.push(tr("ST_MSG_SELECT_COLUMNS_COMBINE"));
+            self.errors
+                .push(Banner::new("ST_MSG_SELECT_COLUMNS_COMBINE"));
             return Task::none();
         }
         let dialog = CombineDialog::new(columns, name);
@@ -399,7 +402,8 @@ impl App {
             None => self.selected_column_names(id).into_iter().next(),
         };
         let Some(column) = column else {
-            self.errors.push(tr("ST_MSG_SELECT_COLUMN_REPLACE"));
+            self.errors
+                .push(Banner::new("ST_MSG_SELECT_COLUMN_REPLACE"));
             return Task::none();
         };
         let level = step.as_ref().map(|(i, _)| *i);
@@ -435,7 +439,8 @@ impl App {
             None => (None, self.selected_column_names(id), TextOp::Trim),
         };
         if columns.is_empty() {
-            self.errors.push(tr("ST_MSG_SELECT_COLUMNS_FORMAT"));
+            self.errors
+                .push(Banner::new("ST_MSG_SELECT_COLUMNS_FORMAT"));
             return Task::none();
         }
         self.open_step_dialog(id, FormatDialog::new(columns, op), replace);
@@ -446,7 +451,7 @@ impl App {
     pub(crate) fn fill_selected(&mut self, id: DocumentId, up: bool) {
         let columns = self.selected_column_names(id);
         if columns.is_empty() {
-            self.errors.push(tr("ST_MSG_SELECT_COLUMNS_FILL"));
+            self.errors.push(Banner::new("ST_MSG_SELECT_COLUMNS_FILL"));
             return;
         }
         let with = if up { FillWith::Up } else { FillWith::Down };
@@ -482,7 +487,7 @@ impl App {
             }
         };
         let Some(column) = column else {
-            self.errors.push(tr("ST_MSG_SELECT_COLUMN_CAST"));
+            self.errors.push(Banner::new("ST_MSG_SELECT_COLUMN_CAST"));
             return Task::none();
         };
         let Some(sample) = self.sample(id, Some(level), &column) else {

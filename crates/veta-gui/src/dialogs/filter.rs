@@ -1,6 +1,7 @@
 //! Keep rows that match conditions.
 
 use super::*;
+use crate::app::Banner;
 use iced::widget::column;
 
 /// Id of the first condition's value field, focused when the dialog opens.
@@ -285,8 +286,8 @@ impl StepDialog for FilterDialog {
         FilterDialog::view(self, tokens).map(StepMessage::Filter)
     }
 
-    fn set_error(&mut self, error: String) -> Option<String> {
-        FilterDialog::set_error(self, error);
+    fn set_error(&mut self, error: Banner) -> Option<Banner> {
+        FilterDialog::set_error(self, error.text);
         None
     }
 

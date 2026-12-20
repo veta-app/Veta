@@ -3,6 +3,7 @@
 //! handlers, then its ribbon actions, then its helpers.
 
 mod actions;
+mod banners;
 mod clipboard;
 mod columns;
 mod documents;
@@ -23,6 +24,7 @@ mod tests;
 mod transfers;
 mod view;
 
+pub(crate) use banners::Banner;
 pub(crate) use menus::*;
 pub(crate) use messages::*;
 pub(crate) use state::*;
@@ -36,7 +38,7 @@ use crate::dialogs::{
 };
 use crate::document::{Command, ComputeJob, Document, DocumentId, Status, Workbook, is_positional};
 use crate::grid::{GRID_ID, GridEvent, GridView, MenuTarget, Nav, Selection};
-use crate::i18n::errors::{error_text, io_text};
+use crate::i18n::errors::error_text;
 use crate::i18n::{tr, tr_with};
 use crate::platform::files::FileKind;
 use crate::platform::{files, icon, instance, update};
@@ -162,7 +164,7 @@ pub(crate) struct Startup {
     pub(crate) config_path: Option<PathBuf>,
     pub(crate) themes: Vec<VetaTheme>,
     pub(crate) themes_dir: Option<PathBuf>,
-    pub(crate) errors: Vec<String>,
+    pub(crate) errors: Vec<Banner>,
 }
 
 impl Startup {
@@ -215,11 +217,11 @@ fn font_family<'a>(config: &'a Config, theme: &'a VetaTheme) -> Option<&'a str> 
 }
 
 /// A message when the font the settings or theme name isn't installed.
-pub(crate) fn missing_font(config: &Config, theme: &VetaTheme) -> Option<String> {
+pub(crate) fn missing_font(config: &Config, theme: &VetaTheme) -> Option<Banner> {
     let family = font_family(config, theme)?;
     crate::fonts::find(family)
         .is_none()
-        .then(|| tr_with("ST_MSG_FONT_MISSING", &[("font", &family)]))
+        .then(|| Banner::with("ST_MSG_FONT_MISSING", &[("font", &family)]))
 }
 
 /// A document's name as shown on its tab and in the window title, marked
@@ -421,9 +423,9 @@ impl App {
                 None => log::info!("dialog closed"),
             }
         }
-        // What the user was told went wrong, as shown (in their language).
+        // What the user was told went wrong, without data (decision 123).
         for error in self.errors.iter().skip(banners) {
-            log::warn!("banner: {error}");
+            log::warn!("banner: {}", error.log);
         }
         if had_dialog && self.dialog.is_none() {
             // The keyboard goes back to the table.
@@ -509,9 +511,10 @@ impl App {
                 if let Some(release) = &self.new_version
                     && let Err(error) = update::open(&release.url)
                 {
-                    self.errors.push(tr_with(
+                    self.errors.push(Banner::io(
                         "ST_MSG_OPEN_LINK_FAILED",
-                        &[("url", &release.url), ("error", &io_text(error))],
+                        &[("url", &release.url)],
+                        error,
                     ));
                 }
             }
@@ -612,7 +615,7 @@ impl App {
                 true
             }
             Err(e) => {
-                self.errors.push(error_text(&e));
+                self.errors.push(Banner::error(&e));
                 false
             }
         }
@@ -647,13 +650,15 @@ impl App {
     fn not_editable(&mut self, id: DocumentId) {
         let message = match self.workbook.get(id).map(Document::status) {
             Some(Status::Broken { step, .. }) => {
-                tr_with("ST_MSG_STEP_BROKEN", &[("n", &(step + 1))])
+                Banner::with("ST_MSG_STEP_BROKEN", &[("n", &(step + 1))])
             }
             Some(Status::Computing { step }) => {
-                tr_with("ST_MSG_STEP_COMPUTING", &[("n", &(step + 1))])
+                Banner::with("ST_MSG_STEP_COMPUTING", &[("n", &(step + 1))])
             }
-            _ if self.tab(id).is_some_and(|t| t.grid.filter().is_some()) => tr("ST_MSG_FILTER_ON"),
-            _ => tr("ST_MSG_EARLIER_STEP"),
+            _ if self.tab(id).is_some_and(|t| t.grid.filter().is_some()) => {
+                Banner::new("ST_MSG_FILTER_ON")
+            }
+            _ => Banner::new("ST_MSG_EARLIER_STEP"),
         };
         if !self.errors.contains(&message) {
             self.errors.push(message);
@@ -664,8 +669,10 @@ impl App {
         if let Some(path) = &self.config_path
             && let Err(e) = self.config.save(path)
         {
-            self.errors
-                .push(tr_with("ST_MSG_SETTINGS_SAVE_FAILED", &[("error", &e)]));
+            self.errors.push(Banner::with(
+                "ST_MSG_SETTINGS_SAVE_FAILED",
+                &[("error", &e)],
+            ));
         }
     }
 

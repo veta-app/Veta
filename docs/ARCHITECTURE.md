@@ -137,6 +137,7 @@ veta-gui/src/
     mod.rs               startup, update, the Message dispatcher
     state.rs             App and the types it holds (Tab, Dialog, Edit, …)
     messages.rs          Message
+    banners.rs           Banner: a message shown, and its data-free log line
     actions.rs           the ribbon Action dispatcher; panes, theme
     view.rs              the window: the document, ribbon context,
                          context menu, dialog cards, saving overlay

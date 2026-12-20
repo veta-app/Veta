@@ -5,6 +5,7 @@
 //! CSV import / export and confirmations. This file holds the widgets they
 //! share and the StepDialog trait.
 
+use crate::app::Banner;
 use crate::document::{Command, Condition, Filter, FilterOp};
 use crate::fonts::{checkbox, pick_list, text, text_input};
 use crate::i18n::errors::error_text;
@@ -87,7 +88,7 @@ pub trait StepDialog: std::fmt::Debug {
     fn view(&self, tokens: Tokens) -> Element<'_, StepMessage>;
     /// Shows an error from adding the step; the dialog stays open. Dialogs
     /// without an error line hand it back, for the error bar.
-    fn set_error(&mut self, error: String) -> Option<String> {
+    fn set_error(&mut self, error: Banner) -> Option<Banner> {
         Some(error)
     }
     /// A formula preview to compute, once asked for (#236).

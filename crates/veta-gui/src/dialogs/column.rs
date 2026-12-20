@@ -2,6 +2,7 @@
 //! lists, structs and maps of any of them, nested to any depth.
 
 use super::*;
+use crate::app::Banner;
 use iced::widget::column;
 
 /// Id of the name input, focused when a column dialog opens.
@@ -470,8 +471,8 @@ impl StepDialog for ColumnDialog {
         ColumnDialog::view(self, tokens).map(StepMessage::Column)
     }
 
-    fn set_error(&mut self, error: String) -> Option<String> {
-        self.error = Some(error);
+    fn set_error(&mut self, error: Banner) -> Option<Banner> {
+        self.error = Some(error.text);
         None
     }
 

@@ -41,10 +41,9 @@ impl App {
                         }
                     }
                     Ok(_) => {}
-                    Err(e) => self.errors.push(tr_with(
-                        "ST_MSG_STATS_FAILED",
-                        &[("error", &error_text(&e))],
-                    )),
+                    Err(e) => self
+                        .errors
+                        .push(Banner::failed("ST_MSG_STATS_FAILED", &[], &e)),
                 }
             }
             _ => unreachable!("not a stats message"),

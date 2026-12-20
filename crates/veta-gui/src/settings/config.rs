@@ -5,11 +5,12 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use veta_core::WriterSettings;
 
+use crate::app::Banner;
 use crate::settings::theme::{self, Mode};
 
 /// "Settings file <path>: <error>".
-fn file_error(path: &Path, error: &dyn std::fmt::Display) -> String {
-    crate::i18n::tr_with(
+fn file_error(path: &Path, error: &dyn std::fmt::Display) -> Banner {
+    Banner::with(
         "ST_MSG_SETTINGS_FILE_ERROR",
         &[("path", &path.display()), ("error", error)],
     )
@@ -242,7 +243,7 @@ impl Config {
 
     /// Reads the config file. A missing file gives the defaults; a broken one
     /// gives the defaults and an error message.
-    pub fn load(path: &Path) -> (Self, Option<String>) {
+    pub fn load(path: &Path) -> (Self, Option<Banner>) {
         match std::fs::read_to_string(path) {
             Ok(text) => match toml::from_str(&text) {
                 Ok(config) => (config, None),
@@ -309,7 +310,7 @@ mod tests {
         std::fs::write(&path, "[appearance]\nmode = \"purple\"\n").unwrap();
         let (config, error) = Config::load(&path);
         assert_eq!(config, Config::default());
-        assert!(error.unwrap().contains("config.toml"));
+        assert!(error.unwrap().text.contains("config.toml"));
     }
 
     #[test]

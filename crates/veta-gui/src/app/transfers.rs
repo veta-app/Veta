@@ -29,9 +29,10 @@ impl App {
                     }
                     Ok(None) => {}
                     Err(veta_core::Error::Cancelled) => {}
-                    Err(e) => self.errors.push(tr_with(
+                    Err(e) => self.errors.push(Banner::failed(
                         "ST_MSG_IMPORT_FAILED",
-                        &[("path", &path.display()), ("error", &error_text(&e))],
+                        &[("path", &path.display())],
+                        &e,
                     )),
                 }
             }
@@ -95,10 +96,8 @@ impl App {
                 let output = match self.workbook.get(id).map(Document::output) {
                     Some(Ok(output)) => output,
                     Some(Err(e)) => {
-                        self.errors.push(tr_with(
-                            "ST_MSG_EXPORT_FAILED",
-                            &[("error", &error_text(&e))],
-                        ));
+                        self.errors
+                            .push(Banner::failed("ST_MSG_EXPORT_FAILED", &[], &e));
                         return Task::none();
                     }
                     None => return Task::none(),
@@ -132,10 +131,9 @@ impl App {
                 Err(veta_core::Error::Cancelled) => {
                     self.notice = Some(tr("ST_MSG_EXPORT_CANCELLED"))
                 }
-                Err(e) => self.errors.push(tr_with(
-                    "ST_MSG_EXPORT_FAILED",
-                    &[("error", &error_text(&e))],
-                )),
+                Err(e) => self
+                    .errors
+                    .push(Banner::failed("ST_MSG_EXPORT_FAILED", &[], &e)),
             },
             Message::TransferProgress(id, progress) => {
                 if let Some(t) = self.transfers.iter_mut().find(|t| t.id == id) {
@@ -174,10 +172,8 @@ impl App {
                             });
                         }
                         Some(Err(e)) => {
-                            self.errors.push(tr_with(
-                                "ST_MSG_EXPORT_FAILED",
-                                &[("error", &error_text(&e))],
-                            ));
+                            self.errors
+                                .push(Banner::failed("ST_MSG_EXPORT_FAILED", &[], &e));
                         }
                         None => {}
                     }

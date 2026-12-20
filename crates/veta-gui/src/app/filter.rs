@@ -123,12 +123,12 @@ impl App {
         &mut self,
         id: DocumentId,
         condition: &str,
-    ) -> Result<(), String> {
+    ) -> Result<(), Banner> {
         let Some(doc) = self.workbook.get(id) else {
             return Ok(());
         };
         if !doc.status().is_ready() {
-            return Err(tr("ST_MSG_WAIT_STEPS"));
+            return Err(Banner::new("ST_MSG_WAIT_STEPS"));
         }
         let Some(filter) = Filter::from_formula(condition, &doc.schema()) else {
             let step = Op::Filter {
@@ -139,7 +139,7 @@ impl App {
                 .get_mut(id)
                 .map(|d| d.execute(Command::AddStep(step)))
             {
-                Some(Err(e)) => Err(error_text(&e)),
+                Some(Err(e)) => Err(Banner::error(&e)),
                 _ => {
                     self.refresh(id);
                     Ok(())
@@ -150,7 +150,7 @@ impl App {
     }
 
     /// Shows the rows `filter` keeps.
-    fn show_filter(&mut self, id: DocumentId, filter: Filter) -> Result<(), String> {
+    fn show_filter(&mut self, id: DocumentId, filter: Filter) -> Result<(), Banner> {
         let Some(doc) = self.workbook.get(id) else {
             return Ok(());
         };
@@ -158,7 +158,7 @@ impl App {
         let frame = doc
             .output()
             .and_then(|output| Op::Filter { condition }.apply(&output))
-            .map_err(|e| error_text(&e))?;
+            .map_err(|e| Banner::error(&e))?;
         self.commit_edit_or_drop();
         self.grid_do(id, |grid, doc| grid.set_filter(Some((filter, frame)), doc));
         Ok(())
@@ -193,7 +193,7 @@ impl App {
             .map(|c| c.start)
             .or_else(|| self.tab(id)?.grid.selected().map(|s| s.1));
         let Some(column) = column.and_then(|c| self.column_names(id, c..c + 1).pop()) else {
-            self.errors.push(tr("ST_MSG_SELECT_COLUMN_SORT"));
+            self.errors.push(Banner::new("ST_MSG_SELECT_COLUMN_SORT"));
             return;
         };
         let order = if descending { Order::Desc } else { Order::Asc };

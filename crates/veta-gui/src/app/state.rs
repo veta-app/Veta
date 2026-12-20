@@ -48,7 +48,8 @@ pub(crate) struct App {
     pub(crate) side_tab: SideTab,
     /// Files currently being opened in the background.
     pub(crate) opening: Vec<PathBuf>,
-    pub(crate) errors: Vec<String>,
+    /// Banners shown, oldest first.
+    pub(crate) errors: Vec<Banner>,
     pub(crate) ribbon: Ribbon,
     pub(crate) dialog: Option<Dialog>,
     pub(crate) config: Config,
@@ -146,7 +147,7 @@ pub(crate) struct Edit {
     pub(crate) target: EditTarget,
     pub(crate) text: String,
     /// Why the last attempt to apply it failed.
-    pub(crate) error: Option<String>,
+    pub(crate) error: Option<Banner>,
 }
 
 impl Edit {

@@ -120,7 +120,14 @@ fn run_dir(name: &str) {
                     } else {
                         Outcome {
                             failed: true,
-                            output: format!("{output}{}", new_errors.join("\n")),
+                            output: format!(
+                                "{output}{}",
+                                new_errors
+                                    .iter()
+                                    .map(|e| e.text.as_str())
+                                    .collect::<Vec<_>>()
+                                    .join("\n")
+                            ),
                         }
                     }
                 }

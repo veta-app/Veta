@@ -1,6 +1,7 @@
 //! Merge columns into one.
 
 use super::*;
+use crate::app::Banner;
 use iced::widget::column;
 
 /// Merge columns into one.
@@ -109,8 +110,8 @@ impl StepDialog for MergeDialog {
         MergeDialog::view(self, tokens).map(StepMessage::Merge)
     }
 
-    fn set_error(&mut self, error: String) -> Option<String> {
-        MergeDialog::set_error(self, error);
+    fn set_error(&mut self, error: Banner) -> Option<Banner> {
+        MergeDialog::set_error(self, error.text);
         None
     }
 

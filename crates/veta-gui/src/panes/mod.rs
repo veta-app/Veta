@@ -36,11 +36,11 @@ pub use preview::{Outcome, Preview, PreviewJob};
 pub use side_pane::*;
 pub use status_bar::*;
 
-pub fn errors(errors: &[String], ui: Ui) -> Element<'_, Message> {
+pub fn errors(errors: &[crate::app::Banner], ui: Ui) -> Element<'_, Message> {
     column(errors.iter().enumerate().map(|(i, e)| {
         container(
             row![
-                text(e).size(ui.small()).width(Length::Fill),
+                text(&e.text).size(ui.small()).width(Length::Fill),
                 button(text(tr("ST_PANE_DISMISS")).size(ui.small()))
                     .style(button::text)
                     .on_press(Message::DismissError(i)),

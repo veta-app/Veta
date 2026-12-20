@@ -1,6 +1,7 @@
 //! Columns → Struct: combine columns into a struct column.
 
 use super::*;
+use crate::app::Banner;
 use iced::widget::column;
 
 /// Combine columns into a struct column, placed where the first was.
@@ -94,8 +95,8 @@ impl StepDialog for CombineDialog {
         CombineDialog::view(self, tokens).map(StepMessage::Combine)
     }
 
-    fn set_error(&mut self, error: String) -> Option<String> {
-        CombineDialog::set_error(self, error);
+    fn set_error(&mut self, error: Banner) -> Option<Banner> {
+        CombineDialog::set_error(self, error.text);
         None
     }
 

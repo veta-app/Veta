@@ -96,7 +96,7 @@ impl App {
             Ok(text) => text,
             Err(e) => {
                 self.errors
-                    .push(tr_with("ST_MSG_COPY_FAILED", &[("error", &error_text(&e))]));
+                    .push(Banner::failed("ST_MSG_COPY_FAILED", &[], &e));
                 return Task::none();
             }
         };
@@ -138,7 +138,7 @@ impl App {
             Ok(text) => text,
             Err(e) => {
                 self.errors
-                    .push(tr_with("ST_MSG_COPY_FAILED", &[("error", &error_text(&e))]));
+                    .push(Banner::failed("ST_MSG_COPY_FAILED", &[], &e));
                 return Task::none();
             }
         };
@@ -156,7 +156,7 @@ impl App {
         if cells <= MAX_COPY_CELLS {
             return false;
         }
-        self.errors.push(tr_with(
+        self.errors.push(Banner::with(
             "ST_MSG_COPY_TOO_MANY",
             &[("n", &cells), ("max", &MAX_COPY_CELLS)],
         ));
@@ -187,7 +187,7 @@ impl App {
             Ok(text) => text,
             Err(e) => {
                 self.errors
-                    .push(tr_with("ST_MSG_COPY_FAILED", &[("error", &error_text(&e))]));
+                    .push(Banner::failed("ST_MSG_COPY_FAILED", &[], &e));
                 return Task::none();
             }
         };
@@ -224,7 +224,7 @@ impl App {
                         })
                         .collect();
                     if commands.len() < targets.len() {
-                        self.errors.push(tr("ST_MSG_CUT_FIELDS"));
+                        self.errors.push(Banner::new("ST_MSG_CUT_FIELDS"));
                     } else {
                         for command in commands {
                             if !self.execute(id, command) {
@@ -273,7 +273,7 @@ impl App {
         }
         let (row, column) = match selection {
             Selection::None => {
-                self.errors.push(tr("ST_MSG_PASTE_WHERE"));
+                self.errors.push(Banner::new("ST_MSG_PASTE_WHERE"));
                 return;
             }
             Selection::Cell(r, c) => (r, c),

@@ -37,11 +37,10 @@ impl App {
                         .to_owned();
                     let result = Recipe::new(&name, doc.steps().to_vec())
                         .to_json()
-                        .map_err(|e| error_text(&e))
-                        .and_then(|text| std::fs::write(&path, text).map_err(io_text));
+                        .and_then(|text| std::fs::write(&path, text).map_err(Into::into));
                     if let Err(e) = result {
                         self.errors
-                            .push(tr_with("ST_MSG_RECIPE_SAVE_FAILED", &[("error", &e)]));
+                            .push(Banner::failed("ST_MSG_RECIPE_SAVE_FAILED", &[], &e));
                     }
                 }
             }
@@ -62,10 +61,9 @@ impl App {
                     self.dialog = Some(Dialog::ConfirmRecipe { document: id, text });
                 }
                 Ok(text) => self.apply_recipe(id, &text, false),
-                Err(e) => self.errors.push(tr_with(
-                    "ST_MSG_RECIPE_LOAD_FAILED",
-                    &[("error", &io_text(e))],
-                )),
+                Err(e) => self
+                    .errors
+                    .push(Banner::io("ST_MSG_RECIPE_LOAD_FAILED", &[], e)),
             },
             Message::RecipeChoice(choice) => {
                 if let Some(Dialog::ConfirmRecipe { document, text }) = self.dialog.take()
@@ -94,7 +92,7 @@ impl App {
     fn apply_recipe(&mut self, id: DocumentId, text: &str, replace: bool) {
         match Recipe::from_json(text) {
             Ok(recipe) if recipe.steps.is_empty() => {
-                self.errors.push(tr("ST_MSG_RECIPE_EMPTY"));
+                self.errors.push(Banner::new("ST_MSG_RECIPE_EMPTY"));
             }
             Ok(recipe) => {
                 let command = if replace {
@@ -106,10 +104,9 @@ impl App {
                     self.after_compute(id);
                 }
             }
-            Err(e) => self.errors.push(tr_with(
-                "ST_MSG_RECIPE_LOAD_FAILED",
-                &[("error", &error_text(&e))],
-            )),
+            Err(e) => self
+                .errors
+                .push(Banner::failed("ST_MSG_RECIPE_LOAD_FAILED", &[], &e)),
         }
     }
 }

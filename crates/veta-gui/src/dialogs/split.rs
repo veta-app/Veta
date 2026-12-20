@@ -1,6 +1,7 @@
 //! Split a column into several.
 
 use super::*;
+use crate::app::Banner;
 use iced::widget::column;
 
 /// How to split a column, for the pick list.
@@ -272,8 +273,8 @@ impl StepDialog for SplitDialog {
         SplitDialog::view(self, tokens).map(StepMessage::Split)
     }
 
-    fn set_error(&mut self, error: String) -> Option<String> {
-        SplitDialog::set_error(self, error);
+    fn set_error(&mut self, error: Banner) -> Option<Banner> {
+        SplitDialog::set_error(self, error.text);
         None
     }
 
