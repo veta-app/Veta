@@ -175,13 +175,11 @@ pub(crate) fn run(command: crate::Command, out: &mut impl Write) -> Result<(), E
             name,
             to,
             output,
-        } => {
-            edit(&file, &output, out, |df| {
-                let columns = df.num_columns();
-                let to = column_position(to, columns, columns)?;
-                Ok(df.move_column(&name, to)?)
-            })
-        }
+        } => edit(&file, &output, out, |df| {
+            let columns = df.num_columns();
+            let to = column_position(to, columns, columns)?;
+            Ok(df.move_column(&name, to)?)
+        }),
         _ => Err(Error::Usage("not an editing command".into())),
     }
 }
