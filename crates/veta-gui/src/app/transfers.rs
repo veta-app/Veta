@@ -166,9 +166,21 @@ impl App {
                     match self.workbook.get(id).map(Document::output) {
                         Some(Ok(_)) => {
                             self.edit = None;
+                            let nested = self
+                                .workbook
+                                .get(id)
+                                .map(|doc| {
+                                    doc.schema()
+                                        .fields()
+                                        .iter()
+                                        .filter(|f| f.data_type().is_nested())
+                                        .map(|f| f.name().clone())
+                                        .collect()
+                                })
+                                .unwrap_or_default();
                             self.dialog = Some(Dialog::Export {
                                 document: id,
-                                dialog: ExportDialog::default(),
+                                dialog: ExportDialog::new(nested),
                             });
                         }
                         Some(Err(e)) => {

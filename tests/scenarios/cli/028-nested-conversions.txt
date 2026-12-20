@@ -1,5 +1,5 @@
 # nested.parquet through JSON and JSON lines and back: which types come
-# back as they were, and CSV, which can't hold nested columns (#348).
+# back as they were, and CSV, which gets nested values as JSON text.
 # JSON has no types of its own, so reading it back guesses: int32 comes
 # back as int64, the fixed-size list as a list, and the map as a struct
 # with a field for every key seen (a, b, c; an empty map becomes all
@@ -48,11 +48,11 @@ int64 │ struct<street: string, city: string, zi… │ list<string>     │ st
     4 │ {street: null, city: Lisbon, zip: 1100}  │ [vip]            │ {a: 5, b: null, c: null}             │ [{item: Paper, qty: 10, price: 4.99}]    │ [38.7, -9.1]
     5 │ {street: Unter den Linden 7, city: Berl… │ [old, new, sale] │ {a: 0, b: null, c: 3}                │ [{item: Folder, qty: 3, price: 0.85}, {… │ [52.5, 13.4]
     6 │ {street: Gran Vía 30, city: Madrid, zip… │ [sale, null]     │ {a: null, b: 7, c: null}             │ [{item: null, qty: 1, price: null}]      │ [40.4, -3.7]
-$! convert nested.parquet nested.csv
-veta-cli: Arrow error: Csv error: Nested type Struct("street": Utf8, "city": Utf8, "zip": Int32) is not supported in CSV
+$ convert nested.parquet nested.csv
+Wrote 6 rows to nested.csv
 
-# Lists made by a recipe can't go to CSV either.
+# Lists made by a recipe go to CSV as JSON text too.
 $ apply order-lines.json nested.parquet -o lines.parquet
 Applied 8 steps; saved lines.parquet
-$! convert lines.parquet lines.csv
-veta-cli: Arrow error: Csv error: Nested type List(Utf8) is not supported in CSV
+$ convert lines.parquet lines.csv
+Wrote 3 rows to lines.csv

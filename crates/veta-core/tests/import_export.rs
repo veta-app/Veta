@@ -126,3 +126,22 @@ fn nested_values_export_as_json() {
     let imported = read_json(&out).unwrap();
     assert_eq!(imported.num_rows().unwrap(), frame.num_rows().unwrap());
 }
+
+#[test]
+fn nested_values_export_to_csv_as_json_text() {
+    let dir = TempDir::new();
+    let path = dir.join("nested.parquet");
+    fixtures::nested(&path);
+    let frame = read_parquet(&path, false).unwrap();
+    let out = dir.join("nested.csv");
+    frame.write_csv(&out, CsvExportOptions::default()).unwrap();
+    let back = read_csv(&out, CsvOptions::default()).unwrap();
+    let cells = format_batch(&back.rows(0..1).unwrap()).unwrap();
+    let column = |name: &str| back.schema().index_of(name).unwrap();
+    let point: serde_json::Value =
+        serde_json::from_str(cells[0][column("point")].as_deref().unwrap()).unwrap();
+    assert_eq!(point["x"], 1);
+    let tags: serde_json::Value =
+        serde_json::from_str(cells[0][column("tags")].as_deref().unwrap()).unwrap();
+    assert_eq!(tags[1], "b");
+}

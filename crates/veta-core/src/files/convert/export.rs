@@ -114,7 +114,7 @@ fn format_piece(
             };
             let mut writer = builder.build(&mut out);
             for batch in batches {
-                writer.write(&decimal_text(batch, options.decimal)?)?;
+                writer.write(&decimal_text(&nested_json(batch)?, options.decimal)?)?;
             }
         }
         ExportFormat::JsonLines => {
@@ -129,6 +129,38 @@ fn format_piece(
         ExportFormat::JsonArray => return Err(invalid!(JsonArrayWhole)),
     }
     Ok(out)
+}
+
+/// Struct, list and map columns as JSON text, one value per cell (#348):
+/// CSV holds only text.
+fn nested_json(batch: &RecordBatch) -> Result<RecordBatch> {
+    if !batch
+        .schema()
+        .fields()
+        .iter()
+        .any(|f| f.data_type().is_nested())
+    {
+        return Ok(batch.clone());
+    }
+    let mut fields = Vec::new();
+    let mut columns = Vec::new();
+    for (field, column) in batch.schema().fields().iter().zip(batch.columns()) {
+        if field.data_type().is_nested() {
+            let text = crate::display::json_column(column.as_ref())?;
+            fields.push(Field::new(field.name(), DataType::Utf8, true));
+            columns.push(Arc::new(text) as ArrayRef);
+        } else {
+            fields.push(field.as_ref().clone());
+            columns.push(column.clone());
+        }
+    }
+    let options =
+        arrow::record_batch::RecordBatchOptions::new().with_row_count(Some(batch.num_rows()));
+    Ok(RecordBatch::try_new_with_options(
+        Arc::new(Schema::new(fields)),
+        columns,
+        &options,
+    )?)
 }
 
 /// With a decimal separator other than `.`, writes numbers as text using it.
