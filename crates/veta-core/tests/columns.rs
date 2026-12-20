@@ -139,7 +139,15 @@ fn cast_fill_replace_format() {
         let failing = words.cast("amount", DataType::Float64, options);
         match df.is_lazy() {
             false => assert!(failing.is_err(), "eager runs the step now"),
-            true => assert!(failing.unwrap().column("amount").unwrap().values().is_err()),
+            true => {
+                // Lazy, the step checks every value when it runs, then
+                // shows as broken (#349).
+                let failing = failing.unwrap();
+                assert_eq!(failing.pending_step(), Some(failing.num_steps() - 1));
+                assert!(failing.run_pending_steps().is_err());
+                assert!(failing.broken_step().is_some());
+                assert!(failing.column("amount").unwrap().values().is_err());
+            }
         }
         let down = df.fill_null("name", Fill::Down).unwrap();
         assert_eq!(

@@ -401,6 +401,8 @@ fn change_type_dialog_and_edit_step() {
         Op::Cast { options, .. } if options.on_error == veta_core::OnError::Fail
     ));
     assert_eq!(app.errors.len(), 1);
+    // Stopping on errors checks every value when it runs (#349).
+    finish_compute(&mut app, id);
     let _ = app.update(Message::Action(Action::Undo));
     assert_eq!(app.workbook.get(id).unwrap().steps().len(), 1);
 

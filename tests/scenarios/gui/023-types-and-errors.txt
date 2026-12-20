@@ -6,23 +6,25 @@ $ open messy.parquet
 
 # Decimal comma, thousands dot: "1.000.000,25" and "3,5" convert, and
 # "1,234.50" reads as 1.2345 and "12.5" as 125, as asked. With "stop with
-# an error", OK is taken and the rows can't be read; the step isn't shown
-# as broken (#349).
+# an error", the step checks every value and shows as broken.
 $ select 1 amount_text
 $ click DataType
 $ fill type Float64
 $ fill decimal Comma
 $ fill thousands Dot
 $ fill on-error Fail
-$ ok
+$! ok
+Stopped at step 1 (Changed amount_text to float64): "" in column amount_text is not a valid float64
 $ status
 title: ● messy.parquet — Veta
 rows: 10, columns: 5
+broken: "" in column amount_text is not a valid float64
+error: Stopped at step 1 (Changed amount_text to float64): "" in column amount_text is not a valid float64
 $ show 1-2
-row │ raw_name │ amount_text │ date_text │ code   │ email
-    │ string   │ float64     │ string    │ string │ string
-1   │ …        │ ▸…          │ …         │ …      │ …
-2   │ …        │ …           │ …         │ …      │ …
+row │ raw_name      │ amount_text │ date_text  │ code     │ email
+    │ string        │ string      │ string     │ string   │ string
+1   │   ana garcía  │ ▸1,234.50   │ 03/01/2026 │ A-001-ES │ ana@example.com
+2   │ BEN  SMITH    │ 12.5        │ 31/12/2025 │ B-002-FR │ BEN@EXAMPLE.COM
 (10 rows)
 $ steps
 1. Changed amount_text to float64
@@ -126,6 +128,7 @@ $ status
 title: ● messy.parquet — Veta
 rows: 10, columns: 5
 dialog: CastDialog
+error: Stopped at step 1 (Changed amount_text to float64): "" in column amount_text is not a valid float64
 error: Some values couldn't be converted (2). They're kept in column amount_text errors.
 $ key Escape
 $ steps

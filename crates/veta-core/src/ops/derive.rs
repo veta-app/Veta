@@ -9,10 +9,11 @@ use std::sync::Arc;
 
 use arrow::array::ArrayRef;
 use arrow::datatypes::{Field, Schema};
-use arrow::record_batch::RecordBatch;
+use arrow::record_batch::{RecordBatch, RecordBatchOptions};
 
 use crate::error::{Result, invalid};
-use crate::plan::{Col, Context, Effect, Node, Planned, Step};
+use crate::plan::store::Table;
+use crate::plan::{Col, Context, Effect, Node, Planned, Step, Task};
 use crate::recipe::Op;
 
 /// A step that makes columns from columns, row for row.
@@ -48,6 +49,14 @@ pub(crate) trait ColumnOp: fmt::Debug + Send + Sync {
     ) -> Result<RecordBatch> {
         self.apply(batch, schema, first_row)
     }
+
+    /// Whether every row is checked when the step runs (a cast that stops
+    /// on a value it can't convert): the step is then computed whole, so a
+    /// failure shows as a broken step rather than as an error reading
+    /// rows. Its output must keep the input's column names.
+    fn checks_every_row(&self) -> bool {
+        false
+    }
 }
 
 impl<T: ColumnOp> Step for T {
@@ -73,21 +82,50 @@ impl<T: ColumnOp> Step for T {
                     .ok_or_else(|| invalid!(ColumnNotFound, column = field.name())),
             })
             .collect::<Result<Vec<_>>>()?;
+        let effect = match self.checks_every_row() {
+            true => Effect::Later,
+            false => Effect::Derived(map),
+        };
         Ok(Planned {
             schema: Arc::new(output),
-            effect: Effect::Derived(map),
+            effect,
             file: None,
         })
     }
 
+    /// For [`ColumnOp::checks_every_row`]: the new columns for every row,
+    /// laid over the input.
+    fn compute(&self, input: &Arc<Node>, context: &Context) -> Result<Effect> {
+        if !self.checks_every_row() {
+            return Err(invalid!(ComputeFirst));
+        }
+        let positions = read_positions(self, input)?;
+        let read = Arc::new(input.schema().project(&positions)?);
+        let schema = Arc::new(Schema::new_with_metadata(
+            self.fields(&read)?,
+            read.metadata().clone(),
+        ));
+        let progress = context.progress.as_ref().map(|p| (p, Task::Computing));
+        let mut batches = Vec::new();
+        for piece in input.read_parallel(Some(positions), progress, |b, first| Ok((b, first))) {
+            let (pieces, mut first_row) = piece?;
+            for batch in pieces {
+                let rows = batch.num_rows();
+                let out = self.apply_from(input, &batch, &schema, first_row)?;
+                let options = RecordBatchOptions::new().with_row_count(Some(rows));
+                batches.push(RecordBatch::try_new_with_options(
+                    schema.clone(),
+                    out.columns().to_vec(),
+                    &options,
+                )?);
+                first_row += rows;
+            }
+        }
+        Ok(Effect::Patch(Table::new(schema, batches)?))
+    }
+
     fn derive(&self, input: &Arc<Node>, rows: Range<usize>) -> Result<Vec<ArrayRef>> {
-        // In the input's order, as when planned.
-        let mut positions = self
-            .reads(input.schema())
-            .iter()
-            .map(|name| input.schema().index_of(name))
-            .collect::<std::result::Result<Vec<_>, _>>()?;
-        positions.sort_unstable();
+        let positions = read_positions(self, input)?;
         let first_row = rows.start;
         let batch = input.read(rows, &positions)?;
         let schema = Arc::new(Schema::new_with_metadata(
@@ -99,6 +137,18 @@ impl<T: ColumnOp> Step for T {
             .columns()
             .to_vec())
     }
+}
+
+/// Where the columns `op` reads are in `input`, in the input's order (as
+/// when planned).
+fn read_positions(op: &impl ColumnOp, input: &Arc<Node>) -> Result<Vec<usize>> {
+    let mut positions = op
+        .reads(input.schema())
+        .iter()
+        .map(|name| input.schema().index_of(name))
+        .collect::<std::result::Result<Vec<_>, _>>()?;
+    positions.sort_unstable();
+    Ok(positions)
 }
 
 /// The columns of `schema` named in `reads`, in their order there.

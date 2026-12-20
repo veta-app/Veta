@@ -39,6 +39,11 @@ impl ColumnOp for Cast {
     ) -> Result<RecordBatch> {
         Cast::apply(self, batch, schema)
     }
+
+    /// Stopping at a value that can't be converted checks them all.
+    fn checks_every_row(&self) -> bool {
+        self.options.on_error == crate::transforms::cast::OnError::Fail
+    }
 }
 
 impl ColumnOp for Replace {
