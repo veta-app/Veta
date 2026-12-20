@@ -174,3 +174,41 @@ fn uuid_columns_stay_uuid_after_an_edit() {
         assert_eq!(logical_type(&again, "uid"), uuid, "kept on a second save");
     }
 }
+
+/// The physical type of `column` in the Parquet file at `path`.
+fn physical_type(path: &Path, column: &str) -> parquet::basic::Type {
+    let reader = parquet::file::reader::SerializedFileReader::new(File::open(path).unwrap());
+    let metadata = parquet::file::reader::FileReader::metadata(&reader.unwrap()).clone();
+    let schema = metadata.file_metadata().schema_descr();
+    (0..schema.num_columns())
+        .map(|i| schema.column(i))
+        .find(|c| c.path().string() == column)
+        .unwrap()
+        .physical_type()
+}
+
+#[test]
+fn int96_timestamps_are_saved_as_microseconds() {
+    use parquet::basic::{LogicalType, TimeUnit, Type};
+    let source =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/scenarios/files/legacy.parquet");
+    assert_eq!(physical_type(&source, "seen"), Type::INT96);
+    let dir = TempDir::new();
+    for (i, frame) in both(&source).into_iter().enumerate() {
+        assert_eq!(
+            frame.schema().field_with_name("seen").unwrap().data_type(),
+            &DataType::Timestamp(veta_core::arrow::datatypes::TimeUnit::Microsecond, None)
+        );
+        let path = dir.join(&format!("{i}.parquet"));
+        let read = save(&frame, &path);
+        assert_eq!(physical_type(&path, "seen"), Type::INT64);
+        assert!(matches!(
+            logical_type(&path, "seen"),
+            Some(LogicalType::Timestamp(t)) if t.unit == TimeUnit::MICROS
+        ));
+        assert_eq!(
+            format_batch(&read.head(10).unwrap()).unwrap(),
+            format_batch(&frame.head(10).unwrap()).unwrap()
+        );
+    }
+}

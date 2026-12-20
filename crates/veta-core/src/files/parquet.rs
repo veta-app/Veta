@@ -7,14 +7,16 @@ use std::path::Path;
 use std::sync::Arc;
 
 use parquet::arrow::ArrowSchemaConverter;
+use parquet::arrow::arrow_reader::{ArrowReaderMetadata, ArrowReaderOptions};
 use parquet::basic::{
     BrotliLevel, Compression as PqCompression, Encoding as PqEncoding, GzipLevel, Type as Physical,
     ZstdLevel,
 };
 use parquet::file::metadata::{ColumnChunkMetaData, KeyValue as PqKeyValue, ParquetMetaData};
 use parquet::file::properties::{EnabledStatistics, WriterProperties, WriterVersion};
+use parquet::schema::types::Type as ParquetType;
 
-use arrow::datatypes::{DataType, Field, Schema, SchemaRef};
+use arrow::datatypes::{DataType, Field, FieldRef, Fields, Schema, SchemaRef, TimeUnit};
 use arrow::record_batch::RecordBatch;
 
 use crate::error::Result;
@@ -39,6 +41,62 @@ pub(crate) fn check_row_counts(metadata: &ParquetMetaData) -> Result<()> {
         total = total.checked_add(rows).ok_or_else(wrong)?;
     }
     Ok(())
+}
+
+/// The file's schema with INT96 timestamps (Spark, Hive, Impala) read as
+/// microseconds, not nanoseconds: saved back as INT64 microseconds, which
+/// those tools read, and dates outside 1677–2262 fit (#357, decision 125).
+pub(crate) fn int96_as_micros(
+    metadata: ArrowReaderMetadata,
+    options: ArrowReaderOptions,
+) -> Result<ArrowReaderMetadata> {
+    let mut changed = false;
+    let fields: Fields = metadata
+        .schema()
+        .fields()
+        .iter()
+        .zip(metadata.parquet_schema().root_schema().get_fields())
+        .map(|(field, column)| int96_hint(field, column, &mut changed))
+        .collect();
+    if !changed {
+        return Ok(metadata);
+    }
+    let schema = Schema::new_with_metadata(fields, metadata.schema().metadata().clone());
+    let footer = metadata.metadata().clone();
+    Ok(ArrowReaderMetadata::try_new(
+        footer,
+        options.with_schema(Arc::new(schema)),
+    )?)
+}
+
+/// `field` as [`int96_as_micros`] reads it, `column` its Parquet type
+/// (structs are followed; INT96 in lists stays nanoseconds).
+fn int96_hint(field: &FieldRef, column: &ParquetType, changed: &mut bool) -> FieldRef {
+    match field.data_type() {
+        DataType::Timestamp(TimeUnit::Nanosecond, zone)
+            if column.is_primitive() && column.get_physical_type() == Physical::INT96 =>
+        {
+            *changed = true;
+            let micros = DataType::Timestamp(TimeUnit::Microsecond, zone.clone());
+            Arc::new(field.as_ref().clone().with_data_type(micros))
+        }
+        DataType::Struct(children)
+            if column.is_group() && column.get_fields().len() == children.len() =>
+        {
+            let children: Fields = children
+                .iter()
+                .zip(column.get_fields())
+                .map(|(field, column)| int96_hint(field, column, changed))
+                .collect();
+            Arc::new(
+                field
+                    .as_ref()
+                    .clone()
+                    .with_data_type(DataType::Struct(children)),
+            )
+        }
+        _ => field.clone(),
+    }
 }
 
 pub(crate) fn file_info(metadata: &ParquetMetaData, file_size: u64) -> FileInfo {

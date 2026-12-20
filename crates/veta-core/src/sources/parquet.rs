@@ -8,7 +8,9 @@ use parquet::arrow::arrow_reader::{ArrowReaderMetadata, ArrowReaderOptions};
 use parquet::file::metadata::PageIndexPolicy;
 
 use crate::error::Result;
-use crate::files::parquet::{check_row_counts, file_info, file_metadata, writer_settings};
+use crate::files::parquet::{
+    check_row_counts, file_info, file_metadata, int96_as_micros, writer_settings,
+};
 use crate::memory::{budget, page_cache};
 use crate::plan::{Context, Effect, FileSettings, Node, Planned, Step};
 use crate::recipe::Op;
@@ -34,7 +36,8 @@ impl Step for ReadParquet {
         let file = File::open(&self.path)?;
         let file_size = file.metadata()?.len();
         let options = ArrowReaderOptions::new().with_page_index_policy(PageIndexPolicy::Optional);
-        let metadata = ArrowReaderMetadata::load(&file, options)?;
+        let metadata = ArrowReaderMetadata::load(&file, options.clone())?;
+        let metadata = int96_as_micros(metadata, options)?;
         let footer = metadata.metadata().clone();
         check_row_counts(&footer)?;
         let schema = metadata.schema().clone();

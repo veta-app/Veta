@@ -182,21 +182,21 @@ scores           │ snappy      │ plain    │ yes        │ none       │ 
 $ schema legacy.parquet
 id: int32
 name: string
-seen: timestamp[ns]
+seen: timestamp[us]
 scores: list<int64>
 
 $ head legacy.parquet
    id │ name   │ seen                │ scores
-int32 │ string │ timestamp[ns]       │ list<int64>
+int32 │ string │ timestamp[us]       │ list<int64>
 ──────┼────────┼─────────────────────┼────────────
     1 │ x      │ 2026-05-01T12:00:00 │ [1, 2]
     2 │ y      │ null                │ null
     3 │ null   │ 1999-12-31T23:59:59 │ []
 
 $ stats legacy.parquet --column seen
-column │ type          │ count │ nulls │ distinct │ min                 │ max                 │      mean │   std dev │        q1 │    median │        q3
-───────┼───────────────┼───────┼───────┼──────────┼─────────────────────┼─────────────────────┼───────────┼───────────┼───────────┼───────────┼──────────
-seen   │ timestamp[ns] │     2 │     1 │        2 │ 1999-12-31T23:59:59 │ 2026-05-01T12:00:00 │ 1.3622e18 │ 4.1548e17 │ 1.1544e18 │ 1.3622e18 │ 1.5699e18
+column │ type          │ count │ nulls │ distinct │ min                 │ max                 │      mean │         std dev │        q1 │    median │        q3
+───────┼───────────────┼───────┼───────┼──────────┼─────────────────────┼─────────────────────┼───────────┼─────────────────┼───────────┼───────────┼──────────
+seen   │ timestamp[us] │     2 │     1 │        2 │ 1999-12-31T23:59:59 │ 2026-05-01T12:00:00 │ 1.3622e15 │ 415476000500000 │ 1.1544e15 │ 1.3622e15 │ 1.5699e15
 
 $ set-cell legacy.parquet --row 3 --column name --value z -o legacy-edited.parquet
 Saved legacy-edited.parquet
@@ -204,12 +204,12 @@ Saved legacy-edited.parquet
 $ schema legacy-edited.parquet
 id: int32
 name: string
-seen: timestamp[ns]
+seen: timestamp[us]
 scores: list<int64>
 
 $ head legacy-edited.parquet
    id │ name   │ seen                │ scores
-int32 │ string │ timestamp[ns]       │ list<int64>
+int32 │ string │ timestamp[us]       │ list<int64>
 ──────┼────────┼─────────────────────┼────────────
     1 │ x      │ 2026-05-01T12:00:00 │ [1, 2]
     2 │ y      │ null                │ null
