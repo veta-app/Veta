@@ -79,8 +79,20 @@ impl WriterDialog {
             WriterMessage::Level(i, level) => {
                 self.edit(i, |s| s.compression = s.compression.with_level(level.0));
             }
-            WriterMessage::Encoding(i, e) => self.edit(Some(i), |s| s.encoding = e),
-            WriterMessage::Dictionary(i, on) => self.edit(i, |s| s.dictionary = on),
+            // An encoding is used only without the dictionary (#310): choosing
+            // one turns the dictionary off, and turning it on goes back to plain.
+            WriterMessage::Encoding(i, e) => self.edit(Some(i), |s| {
+                s.encoding = e;
+                if e != Encoding::Plain {
+                    s.dictionary = false;
+                }
+            }),
+            WriterMessage::Dictionary(i, on) => self.edit(i, |s| {
+                s.dictionary = on;
+                if on {
+                    s.encoding = Encoding::Plain;
+                }
+            }),
             WriterMessage::Statistics(i, level) => self.edit(i, |s| s.statistics = level),
             WriterMessage::Bloom(i, on) => self.edit(i, |s| s.bloom_filter = on),
             WriterMessage::Cancel => {}
@@ -273,6 +285,10 @@ mod tests {
         assert_eq!(s.format_version, FormatVersion::V1);
         assert_eq!(s.column("a").compression, Compression::Zstd(None));
         assert_eq!(s.column("b").encoding, Encoding::DeltaByteArray);
+        assert!(
+            !s.column("b").dictionary,
+            "an encoding turns the dictionary off"
+        );
         assert!(!s.default_column.dictionary);
         assert_eq!(s.columns.len(), 2);
     }
@@ -289,7 +305,7 @@ mod tests {
             dialog.column_settings(Some(0)).compression,
             Compression::Zstd(Some(7))
         );
-        // Gzip takes 0-10: the level carries over; Brotli then keeps it too.
+        // Gzip takes 0-9: the level carries over; Brotli then keeps it too.
         dialog.update(WriterMessage::Compression(Some(0), Compression::Gzip(None)));
         assert_eq!(
             dialog.column_settings(Some(0)).compression,

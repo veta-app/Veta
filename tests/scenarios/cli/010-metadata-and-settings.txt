@@ -78,6 +78,20 @@ Saved packed.parquet
 $ writer-settings people.parquet --column score --encoding byte-stream-split -o packed2.parquet
 Saved packed2.parquet
 
+# The encoding turns the column's dictionary off: it is used only without
+# one (#310).
+$ writer-settings packed2.parquet --column score
+Writer: format 2.x, 5 rows per row group
+column │ compression │ encoding          │ dictionary │ statistics │ bloom
+───────┼─────────────┼───────────────────┼────────────┼────────────┼──────
+id     │ snappy      │ plain             │ yes        │ chunk      │ no
+name   │ snappy      │ plain             │ yes        │ chunk      │ no
+city   │ snappy      │ plain             │ yes        │ chunk      │ no
+age    │ snappy      │ plain             │ yes        │ chunk      │ no
+score  │ snappy      │ byte_stream_split │ no         │ chunk      │ no
+joined │ snappy      │ plain             │ yes        │ chunk      │ no
+active │ snappy      │ plain             │ no         │ chunk      │ no
+
 $ writer-settings packed.parquet
 Writer: format 2.x, 4 rows per row group
 column │ compression │ encoding │ dictionary │ statistics │ bloom
@@ -128,3 +142,11 @@ int64 │ string │ string │ int32 │ float64 │ date       │ bool
 # An encoding a column type can't use.
 $! writer-settings people.parquet --column name --encoding byte-stream-split
 veta-cli: byte_stream_split encoding does not apply to column name
+
+# An encoding with the dictionary on, and levels a codec doesn't have (#310).
+$! writer-settings people.parquet --column score --encoding byte-stream-split --dictionary on
+veta-cli: an encoding other than plain needs the dictionary off
+
+$! writer-settings people.parquet --compression gzip --level 10
+veta-cli: gzip levels go from 0 to 9
+

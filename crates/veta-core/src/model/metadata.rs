@@ -228,7 +228,7 @@ impl Compression {
     /// Levels the codec accepts, if it takes one.
     pub fn level_range(self) -> Option<std::ops::RangeInclusive<i32>> {
         match self {
-            Compression::Gzip(_) => Some(0..=10),
+            Compression::Gzip(_) => Some(0..=9),
             Compression::Brotli(_) => Some(0..=11),
             Compression::Zstd(_) => Some(1..=22),
             _ => None,

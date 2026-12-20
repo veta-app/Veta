@@ -106,9 +106,11 @@ pub struct WriterArgs {
     pub columns: Vec<String>,
     #[arg(long)]
     pub compression: Option<CompressionArg>,
-    /// Compression level (gzip 0-10, brotli 0-11, zstd 1-22).
+    /// Compression level (gzip 0-9, brotli 0-11, zstd 1-22).
     #[arg(long)]
     pub level: Option<i32>,
+    /// Encoding of the values; one other than plain turns the dictionary
+    /// off (the dictionary replaces it).
     #[arg(long)]
     pub encoding: Option<EncodingArg>,
     #[arg(long)]
@@ -254,6 +256,27 @@ pub fn writer_settings(args: WriterArgs, out: &mut impl Write) -> Result<(), Err
         .compression
         .map(|c| compression(c, args.level))
         .transpose()?;
+    if let Some(c) = compression
+        && let (Some(level), Some(range)) = (c.level(), c.level_range())
+        && !range.contains(&level)
+    {
+        return Err(Error::Usage(format!(
+            "{} levels go from {} to {}",
+            c.with_level(None),
+            range.start(),
+            range.end()
+        )));
+    }
+    // An encoding is used only without the dictionary (#310).
+    let encoded = args
+        .encoding
+        .is_some_and(|e| encoding(e) != Encoding::Plain);
+    if encoded && args.dictionary == Some(Toggle::On) {
+        return Err(Error::Usage(
+            "an encoding other than plain needs the dictionary off".into(),
+        ));
+    }
+
     let output = args.output.clone();
     edit(&args.file.clone(), &output, out, |doc| {
         let schema = doc.schema();
@@ -284,6 +307,7 @@ pub fn writer_settings(args: WriterArgs, out: &mut impl Write) -> Result<(), Err
             if let Some(e) = encoding {
                 if Encoding::choices_for(field.data_type()).contains(&e) {
                     column.encoding = e;
+                    column.dictionary &= e == Encoding::Plain;
                 } else if !args.columns.is_empty() {
                     return Err(Error::Usage(format!(
                         "{e} encoding does not apply to column {name}"
