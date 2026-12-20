@@ -1,5 +1,5 @@
 # Typed values that don't work as they should yet.
-# known: #311, #314
+# known: #311
 # A negative value after --value (#312).
 $ set-cell types.parquet --row 3 --column i8 --value -5
 Saved types.parquet
@@ -10,7 +10,7 @@ Saved types.parquet
 
 # More decimals than the column keeps: refused (#314).
 $! set-cell types.parquet --row 1 --column dec --value 1.0005
-veta-cli: 1.0005 has more than 3 decimals for decimal(12, 3)
+veta-cli: "1.0005" has more than 3 decimals for decimal(12, 3)
 
 # A duration typed as shown (#311).
 $ set-cell types.parquet --row 3 --column dur --value PT1M

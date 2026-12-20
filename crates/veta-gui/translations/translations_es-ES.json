@@ -16,6 +16,7 @@
   "ERR_COMPUTE_FIRST": "antes hay que calcular este paso",
   "ERR_CSV_RECORD_TOO_LONG": "un registro ocupa más de {mb} MB: comprueba si hay unas comillas sin cerrar",
   "ERR_DATA_NOT_SAVED": "los datos dados en memoria no se pueden volver a añadir",
+  "ERR_DECIMAL_PLACES": "«{value}» tiene más de {scale} decimales para {data_type}",
   "ERR_DATE_FORMAT_INVALID": "\"{format}\" no es un formato de fecha válido",
   "ERR_EDIT_TYPE": "el valor editado no coincide con el tipo de {column}",
   "ERR_ENTRY_GONE": "esa entrada ya no existe",

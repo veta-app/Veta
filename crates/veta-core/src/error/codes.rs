@@ -48,6 +48,7 @@ error_codes! {
     ComputeFirst => "this step must be computed first",
     CsvRecordTooLong => "a record is longer than {mb} MB: check for a quote that is never closed",
     DataNotSaved => "data given in memory can't be added again",
+    DecimalPlaces => "\"{value}\" has more than {scale} decimals for {data_type}",
     DateFormatInvalid => "\"{format}\" is not a valid date format",
     EditType => "edited value does not match the type of {column}",
     EntryGone => "that entry no longer exists",

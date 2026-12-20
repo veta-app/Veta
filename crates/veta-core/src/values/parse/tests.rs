@@ -183,3 +183,20 @@ fn binary_takes_hex_as_shown() {
     }
     assert!(parse_value(Some("0aff00"), &DataType::FixedSizeBinary(2)).is_err());
 }
+
+#[test]
+fn decimals_refuse_extra_places() {
+    let dec = DataType::Decimal128(12, 3);
+    let shown = |text| {
+        let array = parse_value(Some(text), &dec).unwrap();
+        arrow::util::display::array_value_to_string(&array, 0).unwrap()
+    };
+    assert_eq!(shown("1.5"), "1.500");
+    assert_eq!(shown("1.250000"), "1.250");
+    assert_eq!(shown("-7"), "-7.000");
+    let error = parse_value(Some("1.0005"), &dec).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "\"1.0005\" has more than 3 decimals for decimal(12, 3)"
+    );
+}

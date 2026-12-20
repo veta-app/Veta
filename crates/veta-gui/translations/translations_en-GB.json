@@ -16,6 +16,7 @@
   "ERR_COMPUTE_FIRST": "this step must be computed first",
   "ERR_CSV_RECORD_TOO_LONG": "a record is longer than {mb} MB: check for a quote that is never closed",
   "ERR_DATA_NOT_SAVED": "data given in memory can't be added again",
+  "ERR_DECIMAL_PLACES": "\"{value}\" has more than {scale} decimals for {data_type}",
   "ERR_DATE_FORMAT_INVALID": "\"{format}\" is not a valid date format",
   "ERR_EDIT_TYPE": "edited value does not match the type of {column}",
   "ERR_ENTRY_GONE": "that entry no longer exists",

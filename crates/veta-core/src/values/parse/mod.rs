@@ -33,6 +33,7 @@ pub fn parse_value(text: Option<&str>, data_type: &DataType) -> Result<ArrayRef>
     if let Some(binary) = parse_hex(text, data_type) {
         return binary;
     }
+    check_decimal_places(text, data_type)?;
     let input: ArrayRef = Arc::new(StringArray::from(vec![text]));
     let options = CastOptions {
         safe: false,
@@ -40,6 +41,33 @@ pub fn parse_value(text: Option<&str>, data_type: &DataType) -> Result<ArrayRef>
     };
     cast_with_options(&input, data_type, &options)
         .map_err(|_| invalid!(InvalidValue, value = text, data_type = type_name(data_type)))
+}
+
+/// Refuses more decimals than a decimal column keeps (#314): they would be
+/// rounded away without a word. Trailing zeros don't count.
+fn check_decimal_places(text: &str, data_type: &DataType) -> Result<()> {
+    let scale = match data_type {
+        DataType::Decimal32(_, s)
+        | DataType::Decimal64(_, s)
+        | DataType::Decimal128(_, s)
+        | DataType::Decimal256(_, s) => *s,
+        _ => return Ok(()),
+    };
+    if text.contains(['e', 'E']) {
+        return Ok(());
+    }
+    let places = text
+        .split_once('.')
+        .map_or(0, |(_, decimals)| decimals.trim_end_matches('0').len());
+    if places > usize::try_from(scale).unwrap_or(0) {
+        return Err(invalid!(
+            DecimalPlaces,
+            value = text,
+            scale = scale,
+            data_type = type_name(data_type)
+        ));
+    }
+    Ok(())
 }
 
 /// Bytes typed as hex, as binary cells are shown (#313): `0aff` is the
