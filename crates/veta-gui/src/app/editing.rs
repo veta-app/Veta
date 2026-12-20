@@ -517,6 +517,12 @@ impl App {
                 (NodeKind::List | NodeKind::Map, Some(_)) => {
                     self.grid_do(id, |g, d| g.select_slot(&[], d));
                 }
+                // Typing on a closed struct opens it, as Enter does, rather
+                // than editing a field that isn't shown.
+                (NodeKind::Struct, Some(_)) => {
+                    self.grid_do(id, |g, d| g.select_item(Some(0), d));
+                    return Task::none();
+                }
                 _ => self.grid_do(id, |g, d| g.select_item(Some(0), d)),
             }
         }

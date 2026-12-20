@@ -210,8 +210,12 @@ impl App {
         let Some((_, column)) = self.selected_cell(id) else {
             return;
         };
-        let Some(value) = self.cell_value(id) else {
-            return;
+        let value = match self.nested_cell_json(id) {
+            Some(json) => json,
+            None => match self.cell_value(id) {
+                Some(value) => value,
+                None => return,
+            },
         };
         let op = match (&value, keep) {
             (Some(_), true) => FilterOp::Equals,
@@ -240,6 +244,21 @@ impl App {
         if let Err(e) = self.show_filter(id, filter) {
             self.errors.push(e);
         }
+    }
+
+    /// The whole selected cell as JSON when its column is a struct, list
+    /// or map (also with a field or item inside it selected): what Keep
+    /// Value compares, rather than the summary shown.
+    fn nested_cell_json(&self, id: DocumentId) -> Option<Option<String>> {
+        use veta_core::arrow::array::Array;
+        let (row, column) = self.tab(id)?.grid.selected()?;
+        let doc = self.workbook.get(id)?;
+        if !doc.schema().field(column).data_type().is_nested() {
+            return None;
+        }
+        let batch = doc.read(row..row + 1).ok()?;
+        let json = veta_core::display::json_column(batch.column(column).as_ref()).ok()?;
+        Some(json.is_valid(0).then(|| json.value(0).to_owned()))
     }
 }
 
