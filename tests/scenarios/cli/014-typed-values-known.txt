@@ -1,5 +1,5 @@
 # Typed values that don't work as they should yet.
-# known: #311, #313, #314
+# known: #311, #314
 # A negative value after --value (#312).
 $ set-cell types.parquet --row 3 --column i8 --value -5
 Saved types.parquet

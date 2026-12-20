@@ -30,6 +30,9 @@ pub fn parse_value(text: Option<&str>, data_type: &DataType) -> Result<ArrayRef>
     if data_type.is_nested() {
         return parse_json(text, data_type);
     }
+    if let Some(binary) = parse_hex(text, data_type) {
+        return binary;
+    }
     let input: ArrayRef = Arc::new(StringArray::from(vec![text]));
     let options = CastOptions {
         safe: false,
@@ -37,6 +40,47 @@ pub fn parse_value(text: Option<&str>, data_type: &DataType) -> Result<ArrayRef>
     };
     cast_with_options(&input, data_type, &options)
         .map_err(|_| invalid!(InvalidValue, value = text, data_type = type_name(data_type)))
+}
+
+/// Bytes typed as hex, as binary cells are shown (#313): `0aff` is the
+/// bytes 0x0a 0xff. `None` for other types.
+fn parse_hex(text: &str, data_type: &DataType) -> Option<Result<ArrayRef>> {
+    let width = match data_type {
+        DataType::Binary | DataType::LargeBinary | DataType::BinaryView => None,
+        DataType::FixedSizeBinary(n) => Some(*n),
+        _ => return None,
+    };
+    let invalid = || invalid!(InvalidValue, value = text, data_type = type_name(data_type));
+    let digits: Vec<u8> = text.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+    let bytes: Option<Vec<u8>> = digits
+        .len()
+        .is_multiple_of(2)
+        .then(|| {
+            digits
+                .chunks(2)
+                .map(|pair| {
+                    let pair = std::str::from_utf8(pair).ok()?;
+                    u8::from_str_radix(pair, 16).ok()
+                })
+                .collect()
+        })
+        .flatten();
+    let Some(bytes) = bytes else {
+        return Some(Err(invalid()));
+    };
+    if width.is_some_and(|n| usize::try_from(n).ok() != Some(bytes.len())) {
+        return Some(Err(invalid()));
+    }
+    let array: ArrayRef = Arc::new(arrow::array::BinaryArray::from(vec![bytes.as_slice()]));
+    Some(
+        arrow::compute::cast(&array, data_type)
+            .or_else(|_| {
+                // Binary → fixed-size binary isn't a cast arrow has.
+                arrow::array::FixedSizeBinaryArray::try_from_iter(std::iter::once(&bytes))
+                    .map(|a| Arc::new(a) as ArrayRef)
+            })
+            .map_err(|_| invalid()),
+    )
 }
 
 /// Parses JSON text (`{"x": 1}`, `[1, 2]`, …) as a one-element array of a

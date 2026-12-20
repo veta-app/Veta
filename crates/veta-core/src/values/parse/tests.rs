@@ -166,3 +166,20 @@ fn nested_values_round_trip_through_json() {
         r#"["a",null]"#
     );
 }
+
+#[test]
+fn binary_takes_hex_as_shown() {
+    use crate::display::format_batch;
+    let shown = |data_type: &DataType, text: &str| {
+        let value = parse_value(Some(text), data_type).unwrap();
+        let batch = arrow::record_batch::RecordBatch::try_from_iter([("v", value)]).unwrap();
+        format_batch(&batch).unwrap()[0][0].clone().unwrap()
+    };
+    assert_eq!(shown(&DataType::Binary, "0aff"), "0aff");
+    assert_eq!(shown(&DataType::LargeBinary, "76 65 74 61"), "76657461");
+    assert_eq!(shown(&DataType::FixedSizeBinary(2), "0AFF"), "0aff");
+    for bad in ["0af", "zz", "veta"] {
+        assert!(parse_value(Some(bad), &DataType::Binary).is_err(), "{bad}");
+    }
+    assert!(parse_value(Some("0aff00"), &DataType::FixedSizeBinary(2)).is_err());
+}
