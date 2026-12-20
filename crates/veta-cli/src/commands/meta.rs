@@ -144,7 +144,13 @@ pub fn meta(command: MetaCommand, out: &mut impl Write) -> Result<(), Error> {
         MetaCommand::List { file, scope } => {
             let doc = crate::open(&file)?;
             for kv in metadata_of(&doc, &scope)? {
-                writeln!(out, "{} = {}", kv.key, kv.value.as_deref().unwrap_or(""))?;
+                let value = kv.value.as_deref().unwrap_or("");
+                // The writer's encoded schema, not the user's: shortened (#309).
+                let value = match kv.key == veta_core::io::ARROW_SCHEMA_KEY {
+                    true => veta_fmt::abbreviate(value, 80),
+                    false => value.to_owned(),
+                };
+                writeln!(out, "{} = {value}", kv.key)?;
             }
             Ok(())
         }

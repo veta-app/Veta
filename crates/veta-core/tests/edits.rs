@@ -145,3 +145,46 @@ fn metadata_keys_and_row_groups_are_checked() {
         ErrorCode::RowGroupSize
     );
 }
+
+#[test]
+fn metadata_edits_reach_arrow_readers() {
+    use parquet::arrow::arrow_reader::ParquetRecordBatchReaderBuilder;
+    let dir = TempDir::new();
+    let df = nested(&dir);
+    let kv = |k: &str, v: &str| KeyValue {
+        key: k.into(),
+        value: Some(v.into()),
+    };
+    let mut metadata = df.metadata();
+    metadata.key_value = vec![kv("source", "old"), kv("team", "qa")];
+    let first = dir.join("first.parquet");
+    df.set_metadata(metadata.clone())
+        .unwrap()
+        .write_parquet(&first, &df.writer_settings())
+        .unwrap();
+    // Removed and changed keys, as pyarrow or polars read them: from the
+    // embedded Arrow schema as well as the file's key/value list (#309).
+    let df = read_parquet(&first, false).unwrap();
+    let mut metadata = df.metadata();
+    metadata.key_value.retain(|kv| kv.key != "source");
+    for entry in &mut metadata.key_value {
+        if entry.key == "team" {
+            entry.value = Some("data".into());
+        }
+    }
+    let second = dir.join("second.parquet");
+    df.set_metadata(metadata)
+        .unwrap()
+        .write_parquet(&second, &df.writer_settings())
+        .unwrap();
+    let file = std::fs::File::open(&second).unwrap();
+    let schema = ParquetRecordBatchReaderBuilder::try_new(file)
+        .unwrap()
+        .schema()
+        .clone();
+    assert_eq!(schema.metadata().get("source"), None);
+    assert_eq!(
+        schema.metadata().get("team").map(String::as_str),
+        Some("data")
+    );
+}

@@ -266,7 +266,7 @@ pub(crate) fn write_batches(
     settings: &WriterSettings,
     file: File,
 ) -> Result<()> {
-    let schema = with_column_metadata(schema, metadata);
+    let schema = with_metadata(schema, metadata);
     let props = writer_properties(&schema, metadata, settings)?;
     let mut writer = crate::files::writer::ParallelWriter::new(file, schema.clone(), props)?;
     let mut batches = batches;
@@ -285,11 +285,19 @@ pub(crate) fn write_batches(
     Ok(())
 }
 
-/// `schema` with the column metadata edited in Veta in place of the
-/// columns' own.
-fn with_column_metadata(schema: &SchemaRef, metadata: &FileMetadata) -> SchemaRef {
+/// `schema` with the file's key/value metadata as its own, and the column
+/// metadata edited in Veta in place of the columns' own. The writer embeds
+/// the schema (`ARROW:schema`), whose metadata Arrow readers (pyarrow,
+/// polars, DuckDB) show; it must match the file's (#309).
+fn with_metadata(schema: &SchemaRef, metadata: &FileMetadata) -> SchemaRef {
+    let own: HashMap<String, String> = metadata
+        .key_value
+        .iter()
+        .filter(|kv| kv.key != ARROW_SCHEMA_KEY)
+        .map(|kv| (kv.key.clone(), kv.value.clone().unwrap_or_default()))
+        .collect();
     if metadata.columns.is_empty() {
-        return schema.clone();
+        return Arc::new(schema.as_ref().clone().with_metadata(own));
     }
     let fields: Vec<Field> = schema
         .fields()
@@ -304,7 +312,7 @@ fn with_column_metadata(schema: &SchemaRef, metadata: &FileMetadata) -> SchemaRe
             None => field.as_ref().clone(),
         })
         .collect();
-    Arc::new(Schema::new_with_metadata(fields, schema.metadata().clone()))
+    Arc::new(Schema::new_with_metadata(fields, own))
 }
 
 /// Leaf columns as Parquet stores them (dotted paths such as
