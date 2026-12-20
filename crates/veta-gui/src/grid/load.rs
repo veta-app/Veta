@@ -253,6 +253,7 @@ impl GridView {
                 self.formatted = vec![false; batch.num_columns()];
                 self.batch = Some(batch);
                 self.error = None;
+                self.text_changes = self.text_changes.wrapping_add(1);
                 self.format_cells();
             }
             Err(e) => self.failed(e),
@@ -319,6 +320,7 @@ impl GridView {
         }
         match format_columns(batch, &new) {
             Ok(columns) => {
+                self.text_changes = self.text_changes.wrapping_add(1);
                 for (i, values) in new.iter().zip(columns) {
                     for (row, value) in self.cells.iter_mut().zip(values) {
                         row[*i] = value;

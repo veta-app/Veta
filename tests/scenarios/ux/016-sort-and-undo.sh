@@ -1,6 +1,6 @@
 # Sort dialog with two keys, then undo and redo from the ribbon. Look for:
 # how keys are added and ordered; where nulls go; what undo shows. Ctrl+Z
-# shows stale numbers under the software renderer (#340).
+# used to show stale numbers under the software renderer (#340, worked around).
 start sales.parquet
 click 107 17
 shot 1-rows-tab

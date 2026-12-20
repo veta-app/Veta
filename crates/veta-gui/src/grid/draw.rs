@@ -45,7 +45,12 @@ impl<Message> Grid<'_, Message> {
         state.texts.start_frame();
         let frame = self.frame(layout.bounds(), &state.texts);
         let regions = &frame.regions;
-        fill(renderer, regions.bounds, self.tokens.background);
+        let background = repaint_tint(
+            self.tokens.background,
+            self.view.text_changes,
+            self.view.first_row,
+        );
+        fill(renderer, regions.bounds, background);
         self.draw_body(renderer, &frame);
         self.draw_column_lines(renderer, &frame);
         self.draw_selection(renderer, &frame, state.focused);
@@ -565,6 +570,27 @@ impl<Message> Grid<'_, Message> {
             );
         }
     }
+}
+
+/// WORKAROUND for iced 0.14 (#340), until iced fixes it: in the software
+/// renderer (tiny-skia, used on machines without a GPU) a text whose
+/// content changes but keeps its size counts as unchanged, so it is never
+/// repainted (`Paragraph` equality ignores the text, and damage tracking
+/// only repaints what isn't equal). Cells changing in place (undo, sort,
+/// filter, scrolling by rows) then show stale values. Tinting the table's
+/// background by an invisible amount whenever the cells' text changes makes
+/// its quad differ, so the whole table is repainted. Remove it once iced
+/// compares the text (#365).
+fn repaint_tint(color: Color, text_changes: u64, first_row: usize) -> Color {
+    let key = text_changes.wrapping_mul(31).wrapping_add(first_row as u64);
+    // At most 0.001: well under one step of an 8-bit color (1/255).
+    let tint = (key % 1000) as f32 * 1e-6;
+    let r = if color.r > 0.5 {
+        color.r - tint
+    } else {
+        color.r + tint
+    };
+    Color { r, ..color }
 }
 
 fn fill(renderer: &mut Renderer, bounds: Rectangle, color: Color) {

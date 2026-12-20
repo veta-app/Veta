@@ -294,6 +294,9 @@ pub struct GridView {
     error: Option<String>,
     /// A temporary filter over the document's output (not a step).
     filter: Option<FilterView>,
+    /// Counts changes of the cells' text, to repaint the whole table
+    /// (see `draw::repaint_tint`).
+    text_changes: u64,
 }
 
 /// What is selected around the cursor cell.
@@ -366,6 +369,7 @@ impl GridView {
             trees: Default::default(),
             error: None,
             filter: None,
+            text_changes: 0,
         };
         view.load(document, true);
         view.fit_columns();
