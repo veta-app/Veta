@@ -364,6 +364,20 @@ fn more_encodings_dates_and_late_json_keys() {
     assert_eq!(cells[1][0].as_deref(), Some("€uro"));
     assert_eq!(cells[0][1].as_deref(), Some("2024-12-31"));
 
+    // Written back with the same format (#324); a bad one is refused.
+    let written = dir.join("dates.csv");
+    let csv = |format: &str| CsvExportOptions {
+        date_format: Some(format.into()),
+        ..CsvExportOptions::default()
+    };
+    doc.write_csv(&written, csv("%d/%m/%Y")).unwrap();
+    assert!(
+        std::fs::read_to_string(&written)
+            .unwrap()
+            .contains("31/12/2024")
+    );
+    assert!(doc.write_csv(&written, csv("%Q")).is_err());
+
     // Windows-1252: 0x80 is €.
     let path = dir.join("w.csv");
     std::fs::write(&path, b"a\n\x80 5\n").unwrap();

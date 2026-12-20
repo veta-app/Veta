@@ -99,6 +99,19 @@ fn format_piece(
                 Some(quote) => builder.with_quote(quote),
                 None => builder.with_quote_style(arrow::csv::QuoteStyle::Never),
             };
+            let builder = match &options.date_format {
+                Some(format) => {
+                    // Checked first: a bad format fails as itself, not as
+                    // an Arrow error halfway through the file.
+                    crate::display::DateFormats::sample_date(format)?;
+                    builder
+                        .with_date_format(format.clone())
+                        .with_datetime_format(format.clone())
+                        .with_timestamp_format(format.clone())
+                        .with_timestamp_tz_format(format.clone())
+                }
+                None => builder,
+            };
             let mut writer = builder.build(&mut out);
             for batch in batches {
                 writer.write(&decimal_text(batch, options.decimal)?)?;

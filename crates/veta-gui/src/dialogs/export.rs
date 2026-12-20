@@ -31,6 +31,8 @@ pub struct ExportDialog {
     error: Option<String>,
     decimal: DecimalMark,
     header: bool,
+    /// Format of date and timestamp columns; empty writes ISO 8601.
+    date_format: String,
 }
 
 #[derive(Debug, Clone)]
@@ -41,6 +43,7 @@ pub enum ExportMessage {
     Quote(Quote),
     Decimal(DecimalMark),
     Header(bool),
+    DateFormat(String),
     Export,
     Cancel,
 }
@@ -55,6 +58,7 @@ impl Default for ExportDialog {
             error: None,
             decimal: DecimalMark::Dot,
             header: true,
+            date_format: String::new(),
         }
     }
 }
@@ -67,6 +71,7 @@ impl ExportDialog {
                 quote: self.quote.byte(),
                 header: self.header,
                 decimal: self.decimal.char(),
+                date_format: Some(self.date_format.trim().to_owned()).filter(|f| !f.is_empty()),
             }),
             ExportChoice::JsonLines => ExportFormat::JsonLines,
             ExportChoice::JsonArray => ExportFormat::JsonArray,
@@ -88,12 +93,21 @@ impl ExportDialog {
             }
             ExportMessage::Decimal(d) => self.decimal = d,
             ExportMessage::Header(on) => self.header = on,
+            ExportMessage::DateFormat(format) => self.date_format = format,
             ExportMessage::Cancel => {}
             ExportMessage::Export => {
                 if self.choice == ExportChoice::Csv
                     && let Err(e) = separator(self.delimiter, &self.other)
                 {
                     self.error = Some(e);
+                    return None;
+                }
+                let format = self.date_format.trim();
+                if self.choice == ExportChoice::Csv
+                    && !format.is_empty()
+                    && let Err(e) = veta_core::display::DateFormats::sample_date(format)
+                {
+                    self.error = Some(crate::i18n::errors::error_text(&e));
                     return None;
                 }
                 return Some(self.format());
@@ -163,11 +177,26 @@ impl ExportDialog {
                     .width(Length::Fill)
                     .into(),
                 ))
+                .push(labelled(
+                    "ST_DLG_IMPORT_DATE_FORMAT",
+                    text_input(&tr("ST_DLG_CAST_FORMAT_AUTOMATIC"), &self.date_format)
+                        .on_input(ExportMessage::DateFormat)
+                        .width(Length::Fill)
+                        .into(),
+                ))
+                .push(
+                    text(tr("ST_HELP_FORMAT_CODES"))
+                        .size(12)
+                        .color(tokens.muted_text),
+                )
                 .push(
                     checkbox(self.header)
                         .label(tr("ST_DLG_EXPORT_HEADER"))
                         .on_toggle(ExportMessage::Header),
                 );
+        }
+        if let Some(error) = &self.error {
+            body = body.push(text(error.clone()).color(tokens.danger));
         }
         body = body
             .push(text(tr("ST_DLG_EXPORT_NOTE")).color(tokens.muted_text))

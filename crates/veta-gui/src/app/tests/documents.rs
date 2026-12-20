@@ -322,6 +322,13 @@ fn export_dialog() {
     let _ = app.update(Message::Export(ExportMessage::Delimiter(
         dialogs::Delimiter::Semicolon,
     )));
+    // A date format that can't be written is refused in the dialog.
+    let _ = app.update(Message::Export(ExportMessage::DateFormat("%Q".into())));
+    let _ = app.update(Message::Export(ExportMessage::Export));
+    assert!(matches!(app.dialog, Some(Dialog::Export { .. })));
+    let _ = app.update(Message::Export(ExportMessage::DateFormat(
+        "%d/%m/%Y".into(),
+    )));
     let Some(Dialog::Export { dialog, .. }) = &app.dialog else {
         panic!("export asks for a format");
     };
@@ -330,6 +337,7 @@ fn export_dialog() {
         veta_core::convert::ExportFormat::Csv(veta_core::convert::CsvExportOptions {
             delimiter: b';',
             decimal: ',',
+            date_format: Some("%d/%m/%Y".into()),
             ..Default::default()
         })
     );

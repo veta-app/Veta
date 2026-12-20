@@ -11,25 +11,25 @@ joined: date
 active: bool
 
 # CSV with every option of the writer: semicolons, a decimal comma, no
-# header, no quotes; and a .tsv by its extension. Dates should be written
-# as dd/mm/yyyy but are ISO (#324).
+# header, no quotes; and a .tsv by its extension. Dates are written as
+# dd/mm/yyyy (#324).
 $ convert people.parquet people.csv --delimiter ; --decimal , --date-format %d/%m/%Y
 Wrote 12 rows to people.csv
 
 $ cat people.csv
 id;name;city;age;score;joined;active
-1;Ana;Madrid;34;7,5;2021-03-14;true
-2;Ben;Paris;28;6,0;2022-07-01;false
-3;Carla;Madrid;45;9,25;2020-01-31;true
-4;Dan;;19;;2025-11-02;true
-5;Eva;Lisbon;52;8,0;2019-05-20;false
-6;Félix;Paris;38;5,5;2023-02-28;true
-7;Gina;Madrid;27;7,0;2024-02-29;
-8;Hugo;Berlin;61;4,75;2018-09-09;true
-9;Inés;Lisbon;23;9,5;2025-06-15;false
-10;Jon;;30;6,25;2022-12-31;true
-11;Karen;Berlin;41;;2021-10-05;true
-12;Luis;Madrid;36;8,5;2020-04-01;false
+1;Ana;Madrid;34;7,5;14/03/2021;true
+2;Ben;Paris;28;6,0;01/07/2022;false
+3;Carla;Madrid;45;9,25;31/01/2020;true
+4;Dan;;19;;02/11/2025;true
+5;Eva;Lisbon;52;8,0;20/05/2019;false
+6;Félix;Paris;38;5,5;28/02/2023;true
+7;Gina;Madrid;27;7,0;29/02/2024;
+8;Hugo;Berlin;61;4,75;09/09/2018;true
+9;Inés;Lisbon;23;9,5;15/06/2025;false
+10;Jon;;30;6,25;31/12/2022;true
+11;Karen;Berlin;41;;05/10/2021;true
+12;Luis;Madrid;36;8,5;01/04/2020;false
 
 $ convert people.parquet people.tsv
 Wrote 12 rows to people.tsv
@@ -66,10 +66,9 @@ $ cat bare.csv
 11,Karen,Berlin,41,,2021-10-05,true
 12,Luis,Madrid,36,8.5,2020-04-01,false
 
-# Back from CSV with the same options: int32 comes back as int64 (guessed);
-# the dates don't match the format they weren't written in (#324).
+# Back from CSV with the same options: int32 comes back as int64 (guessed),
+# and the dates read back (#324).
 $ convert people.csv back.parquet --delimiter ; --decimal , --date-format %d/%m/%Y
-12 values didn't fit their column's type and were kept as text in the matching "errors" columns: joined (12).
 Saved back.parquet
 
 $ schema back.parquet
@@ -79,20 +78,19 @@ city: string
 age: int64
 score: float64
 joined: date
-joined errors: string
 active: bool
 
 $ head back.parquet -n 3
-   id │ name   │ city   │   age │   score │ joined │ joined errors │ active
-int64 │ string │ string │ int64 │ float64 │ date   │ string        │ bool
-──────┼────────┼────────┼───────┼─────────┼────────┼───────────────┼───────
-    1 │ Ana    │ Madrid │    34 │     7.5 │ null   │ 2021-03-14    │ true
-    2 │ Ben    │ Paris  │    28 │     6.0 │ null   │ 2022-07-01    │ false
-    3 │ Carla  │ Madrid │    45 │    9.25 │ null   │ 2020-01-31    │ true
+   id │ name   │ city   │   age │   score │ joined     │ active
+int64 │ string │ string │ int64 │ float64 │ date       │ bool
+──────┼────────┼────────┼───────┼─────────┼────────────┼───────
+    1 │ Ana    │ Madrid │    34 │     7.5 │ 2021-03-14 │ true
+    2 │ Ben    │ Paris  │    28 │     6.0 │ 2022-07-01 │ false
+    3 │ Carla  │ Madrid │    45 │    9.25 │ 2020-01-31 │ true
 (3 of 12 rows)
 
 # Without the options, the guess reads what it can: numbers with a decimal
-# comma stay text.
+# comma and dd/mm/yyyy dates stay text.
 $ convert people.csv guessed.parquet --delimiter ;
 Saved guessed.parquet
 
@@ -102,7 +100,7 @@ name: string
 city: string
 age: int64
 score: string
-joined: date
+joined: string
 active: bool
 
 # Without a header, columns are numbered.

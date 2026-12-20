@@ -174,30 +174,50 @@ pub(super) fn infer_csv(path: &Path, options: &CsvOptions) -> Result<SchemaRef> 
         .iter()
         .map(|f| Field::new(f.name(), f.data_type().clone(), true))
         .collect();
-    // With a decimal comma, numbers look like text to arrow: check the
-    // sample ourselves.
-    if options.decimal != '.' && fields.iter().any(|f| f.data_type() == &DataType::Utf8) {
+    // With a decimal comma, numbers look like text to arrow, and so do
+    // dates in another format than ISO: check the sample ourselves.
+    let mut guesses = Vec::new();
+    if options.decimal != '.' {
+        guesses.push((DataType::Float64, None));
+    }
+    if let Some(format) = &options.date_format {
+        guesses.push((date_type(format), Some(format.clone())));
+    }
+    if !guesses.is_empty() && fields.iter().any(|f| f.data_type() == &DataType::Utf8) {
         let sample = read_csv_text(path, options, &text_schema(&schema), INFER_ROWS)?;
         for (i, field) in fields.iter_mut().enumerate() {
-            if field.data_type() != &DataType::Utf8 {
+            let column = sample.column(i);
+            if field.data_type() != &DataType::Utf8 || column.len() == column.null_count() {
                 continue;
             }
-            let column = sample.column(i);
-            let cast = Cast {
-                column: field.name().clone(),
-                to: DataType::Float64,
-                options: CastOptions {
-                    decimal: options.decimal,
-                    ..CastOptions::default()
-                },
-            };
-            let preview = cast.preview(column);
-            if column.len() > column.null_count() && preview.failed == 0 {
-                *field = Field::new(field.name(), DataType::Float64, true);
+            for (to, format) in &guesses {
+                let cast = Cast {
+                    column: field.name().clone(),
+                    to: to.clone(),
+                    options: CastOptions {
+                        decimal: options.decimal,
+                        format: format.clone(),
+                        ..CastOptions::default()
+                    },
+                };
+                if cast.preview(column).failed == 0 {
+                    *field = Field::new(field.name(), to.clone(), true);
+                    break;
+                }
             }
         }
     }
     Ok(Arc::new(Schema::new(fields)))
+}
+
+/// The type of values written with date `format`: a timestamp when it
+/// has a time of day, else a date.
+fn date_type(format: &str) -> DataType {
+    let time = ["%H", "%I", "%M", "%S", "%T", "%R", "%f", "%p", "%s"];
+    match time.iter().any(|code| format.contains(code)) {
+        true => DataType::Timestamp(arrow::datatypes::TimeUnit::Microsecond, None),
+        false => DataType::Date32,
+    }
 }
 
 /// The first `rows` rows of the file, all as text.

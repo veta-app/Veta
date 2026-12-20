@@ -210,6 +210,7 @@ pub fn convert(args: ConvertArgs, out: &mut impl Write) -> Result<(), Error> {
                     quote,
                     header: !args.no_header,
                     decimal: args.decimal,
+                    date_format: args.date_format.clone(),
                 },
             )
             .map_err(written)?,

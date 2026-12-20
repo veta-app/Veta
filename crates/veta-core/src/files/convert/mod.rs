@@ -99,6 +99,9 @@ pub struct CsvExportOptions {
     pub header: bool,
     /// Decimal separator for numbers.
     pub decimal: char,
+    /// Format of date and timestamp columns (`%d/%m/%Y`, …, as when
+    /// reading); `None` writes ISO 8601.
+    pub date_format: Option<String>,
 }
 
 impl Default for CsvExportOptions {
@@ -108,6 +111,7 @@ impl Default for CsvExportOptions {
             quote: Some(b'"'),
             header: true,
             decimal: '.',
+            date_format: None,
         }
     }
 }
