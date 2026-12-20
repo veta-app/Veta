@@ -562,7 +562,7 @@ fn float_value(x: f64) -> ArrayRef {
 }
 
 /// The value of `data_type` whose underlying number is `x` (rounded).
-fn temporal_value(x: f64, data_type: &DataType) -> Result<ArrayRef> {
+pub(crate) fn temporal_value(x: f64, data_type: &DataType) -> Result<ArrayRef> {
     let x = x.round();
     let ints: ArrayRef = match data_type {
         DataType::Date32 | DataType::Time32(_) => Arc::new(Int32Array::from(vec![x as i32])),

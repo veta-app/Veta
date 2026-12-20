@@ -261,7 +261,7 @@ pub fn writer_settings(args: WriterArgs, out: &mut impl Write) -> Result<(), Err
         && !range.contains(&level)
     {
         return Err(Error::Usage(format!(
-            "{} levels go from {} to {}",
+            "{} compression level must be {}-{}",
             c.with_level(None),
             range.start(),
             range.end()

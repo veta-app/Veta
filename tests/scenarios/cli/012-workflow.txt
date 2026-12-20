@@ -46,7 +46,7 @@ $ stats stock.parquet --column price --json
     "min": 1.2,
     "max": 7.25,
     "mean": 4.48,
-    "std_dev": 2.496090276145209,
+    "std_dev": 3.0570737642392602,
     "q1": 3.095,
     "median": 4.99,
     "q3": 6.12
@@ -54,7 +54,7 @@ $ stats stock.parquet --column price --json
 ]
 
 # Out as CSV with ";" and a decimal comma: the comma in "Acme, S.L." needs
-# no quotes with ";", and prices read 1,2 / 4,99. (min and max of text: #297.)
+# no quotes with ";", and prices read 1,2 / 4,99.
 $ convert stock.parquet stock.csv --delimiter ; --decimal ,
 Wrote 3 rows to stock.csv
 
@@ -78,10 +78,10 @@ int64 │ string         │ float64 │ bool     │ date       │ string
 
 # Text columns: lengths and the most frequent value.
 $ stats messy.parquet --column raw_name --column code --lengths --top
-column   │ type   │ count │ nulls │ distinct │ min │ max      │ mean │ std dev │   q1 │ median │   q3 │ length             │ most frequent
-─────────┼────────┼───────┼───────┼──────────┼─────┼──────────┼──────┼─────────┼──────┼────────┼──────┼────────────────────┼──────────────
-raw_name │ string │     9 │     1 │        9 │     │ hugo b.  │ null │    null │ null │   null │ null │ 0–14 (mean 8.7778) │   ana garcía
-code     │ string │     9 │     1 │        9 │     │ H-008-ES │ null │    null │ null │   null │ null │ 0–10 (mean 6.7778) │ A-001-ES
+column   │ type   │ count │ nulls │ distinct │ min  │ max  │ mean │ std dev │   q1 │ median │   q3 │ length             │ most frequent
+─────────┼────────┼───────┼───────┼──────────┼──────┼──────┼──────┼─────────┼──────┼────────┼──────┼────────────────────┼──────────────
+raw_name │ string │     9 │     1 │        9 │ null │ null │ null │    null │ null │   null │ null │ 0–14 (mean 8.7778) │   ana garcía
+code     │ string │     9 │     1 │        9 │ null │ null │ null │    null │ null │   null │ null │ 0–10 (mean 6.7778) │ A-001-ES
 
 # The last rows only, and rows past the end.
 $ keep-rows messy.parquet --bottom 2 -o last.parquet

@@ -1,5 +1,4 @@
-# Writer settings that don't work as they should yet.
-# known: #310
+# Writer settings: a column's encoding and compression levels (#310).
 # A column encoding takes effect (the dictionary is turned off for it).
 $ writer-settings people.parquet --column score --encoding byte-stream-split -o packed2.parquet
 Saved packed2.parquet

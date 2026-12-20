@@ -199,10 +199,22 @@ pub(crate) fn stats(
             .map(|(_, t)| Some(type_name(t)))
             .collect(),
     ];
+    let types = doc.column_types();
     for (key, header) in SUMMARY {
         let right = !matches!(key, "min" | "max");
         headers.push((header.into(), right));
-        values.push(statistic(key)?);
+        let mut row = statistic(key)?;
+        if key == "std" {
+            // Of dates and times, a duration (#298).
+            for (value, (_, data_type)) in row.iter_mut().zip(&types) {
+                if let (Some(text), Some(per)) = (value.as_ref(), seconds_per_unit(data_type))
+                    && let Ok(x) = text.parse::<f64>()
+                {
+                    *value = Some(veta_fmt::format_duration(x * per));
+                }
+            }
+        }
+        values.push(row);
     }
     if options.lengths {
         headers.push(("length".into(), false));
@@ -254,6 +266,27 @@ pub(crate) fn stats(
     let right: Vec<bool> = headers.iter().map(|(_, r)| *r).collect();
     table::write(out, &header, None, &rows, &right)?;
     Ok(())
+}
+
+/// Seconds in one underlying unit of a date, time or duration type (a day for
+/// dates); `None` for other types.
+fn seconds_per_unit(data_type: &DataType) -> Option<f64> {
+    use veta_core::arrow::datatypes::TimeUnit;
+    let unit = |unit: &TimeUnit| match unit {
+        TimeUnit::Second => 1.0,
+        TimeUnit::Millisecond => 1e-3,
+        TimeUnit::Microsecond => 1e-6,
+        TimeUnit::Nanosecond => 1e-9,
+    };
+    match data_type {
+        DataType::Date32 => Some(86_400.0),
+        DataType::Date64 => Some(1e-3),
+        DataType::Timestamp(u, _)
+        | DataType::Time32(u)
+        | DataType::Time64(u)
+        | DataType::Duration(u) => Some(unit(u)),
+        _ => None,
+    }
 }
 
 /// The lengths of each text column's values: lowest, highest and mean.

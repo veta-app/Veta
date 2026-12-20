@@ -82,14 +82,13 @@ int64 │ struct<name: string, langs: list<string… │ float64 │ string
     3 │ null                                     │     3.0 │ null
     4 │ {name: Carla, langs: [pt]}               │    7.25 │ late key
 
-# Stats of nested columns: counts and nulls only. (Lists still show a min
-# and max: #297; update here when fixed.)
+# Stats of nested columns: counts and nulls only (#297).
 $ stats nested.parquet
-column  │ type                                     │ count │ nulls │ distinct │ min  │ max                                      │ mean │ std dev │   q1 │ median │   q3
-────────┼──────────────────────────────────────────┼───────┼───────┼──────────┼──────┼──────────────────────────────────────────┼──────┼─────────┼──────┼────────┼─────
-id      │ int64                                    │     6 │     0 │        6 │ 1    │ 6                                        │  3.5 │  1.7078 │ 2.25 │    3.5 │ 4.75
-address │ struct<street: string, city: string, zi… │     5 │     1 │        5 │ null │ null                                     │ null │    null │ null │   null │ null
-tags    │ list<string>                             │     5 │     1 │        5 │ []   │ [vip]                                    │ null │    null │ null │   null │ null
-counts  │ map<string, int64>                       │     5 │     1 │        5 │ null │ null                                     │ null │    null │ null │   null │ null
-orders  │ list<struct<item: string, qty: int32, p… │     5 │     1 │        5 │ []   │ [{item: Pens, qty: 2, price: 1.2}, {ite… │ null │    null │ null │   null │ null
-point   │ fixed_size_list<float64, 2>              │     5 │     1 │        4 │ null │ null                                     │ null │    null │ null │   null │ null
+column  │ type                                     │ count │ nulls │ distinct │ min  │ max  │ mean │ std dev │   q1 │ median │   q3
+────────┼──────────────────────────────────────────┼───────┼───────┼──────────┼──────┼──────┼──────┼─────────┼──────┼────────┼─────
+id      │ int64                                    │     6 │     0 │        6 │ 1    │ 6    │  3.5 │  1.8708 │ 2.25 │    3.5 │ 4.75
+address │ struct<street: string, city: string, zi… │     5 │     1 │        5 │ null │ null │ null │    null │ null │   null │ null
+tags    │ list<string>                             │     5 │     1 │        5 │ null │ null │ null │    null │ null │   null │ null
+counts  │ map<string, int64>                       │     5 │     1 │        5 │ null │ null │ null │    null │ null │   null │ null
+orders  │ list<struct<item: string, qty: int32, p… │     5 │     1 │        5 │ null │ null │ null │    null │ null │   null │ null
+point   │ fixed_size_list<float64, 2>              │     5 │     1 │        4 │ null │ null │ null │    null │ null │   null │ null

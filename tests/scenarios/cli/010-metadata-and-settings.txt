@@ -148,5 +148,5 @@ $! writer-settings people.parquet --column score --encoding byte-stream-split --
 veta-cli: an encoding other than plain needs the dictionary off
 
 $! writer-settings people.parquet --compression gzip --level 10
-veta-cli: gzip levels go from 0 to 9
+veta-cli: gzip compression level must be 0-9
 

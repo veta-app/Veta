@@ -45,7 +45,8 @@ pub fn summary<'a, Message: Clone + 'a>(
         }),
         table::column(
             header("ST_STATS_COUNT"),
-            quick(|s| Some(s.count.to_string())),
+            // Values that aren't null, as the CLI and pandas (#322).
+            quick(|s| Some(s.count.saturating_sub(s.nulls).to_string())),
         ),
         table::column(
             header("ST_STATS_NULLS"),

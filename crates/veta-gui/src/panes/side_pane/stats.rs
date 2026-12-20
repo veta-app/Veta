@@ -88,7 +88,8 @@ pub(super) fn stats_pane<'a>(view: StatsView, ui: Ui) -> Element<'a, Message> {
                 };
                 let later = |v: Option<String>| if partial { Some(pending.clone()) } else { v };
                 (
-                    Some(s.count.to_string()),
+                    // Values that aren't null, as the CLI and pandas (#322).
+                    Some(s.count.saturating_sub(s.nulls).to_string()),
                     Some(format!("{}{percent}", s.nulls)),
                     later(format_distinct(s)),
                     s.min.as_ref().map(format_stat_value),

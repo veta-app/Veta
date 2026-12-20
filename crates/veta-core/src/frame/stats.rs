@@ -134,6 +134,12 @@ impl DataFrame {
     /// each row (`count`, `null_count`, `n_unique`, `mean`, `std`, `min`,
     /// `25%`, `50%`, `75%`, `max`) and the columns' values as text (empty
     /// where a statistic doesn't apply). In one pass.
+    ///
+    /// `count` is the values that aren't null; `std` is the sample standard
+    /// deviation (n − 1). Min, max, mean and quartiles are for numbers,
+    /// dates and times only (#297); for dates and times, the mean and
+    /// quartiles are in the column's type and `std` is in its underlying
+    /// unit (days for dates, the unit of times and timestamps) (#298).
     pub fn describe(&self) -> Result<DataFrame> {
         const ROWS: [&str; 10] = [
             "count",
@@ -166,10 +172,10 @@ impl DataFrame {
             .map(|&(sortable, numeric)| {
                 let mut stats = vec![Stat::CountValues];
                 if sortable {
-                    stats.extend([Stat::NUnique, Stat::Min, Stat::Max]);
+                    stats.push(Stat::NUnique);
                 }
                 if numeric {
-                    stats.extend([Stat::Mean, Stat::Median]);
+                    stats.extend([Stat::Min, Stat::Max, Stat::Mean, Stat::Median]);
                 }
                 Needs::of(&stats)
             })
@@ -180,6 +186,8 @@ impl DataFrame {
         for ((mut aggregate, &(sortable, numeric)), field) in
             aggregates.into_iter().zip(&applies).zip(schema.fields())
         {
+            let data_type = field.data_type();
+            let in_type = !data_type.is_numeric();
             let count = |a: &mut Aggregate, stat| -> Result<Option<String>> {
                 Ok(a.finish(stat)?.as_count().map(|n| n.to_string()))
             };
@@ -194,11 +202,18 @@ impl DataFrame {
                     _ => None,
                 })
             };
+            // Dates and times as dates and times, not their numbers.
+            let typed = |x: Option<f64>| match (x, in_type) {
+                (Some(x), true) => crate::stats::accumulator::temporal_value(x, data_type)
+                    .ok()
+                    .and_then(|v| text(&v)),
+                (x, _) => number(x),
+            };
             let quantile = |a: &mut Aggregate, q| -> Result<Option<String>> {
-                Ok(number(a.quantile(q, Interpolation::Linear)?))
+                Ok(typed(a.quantile(q, Interpolation::Linear)?))
             };
             let mean = |a: &mut Aggregate| -> Result<Option<String>> {
-                Ok(number(a.finish(Stat::Mean)?.as_number()))
+                Ok(typed(a.finish(Stat::Mean)?.as_number()))
             };
             let none = || Ok(None);
             let cells: Vec<Option<String>> = vec![
@@ -213,9 +228,9 @@ impl DataFrame {
                     false => none(),
                 }?,
                 numeric
-                    .then(|| number(aggregate.variance(false).map(f64::sqrt)))
+                    .then(|| number(aggregate.variance(true).map(f64::sqrt)))
                     .flatten(),
-                match sortable {
+                match numeric {
                     true => value(&mut aggregate, Stat::Min),
                     false => none(),
                 }?,
@@ -231,7 +246,7 @@ impl DataFrame {
                     true => quantile(&mut aggregate, 0.75),
                     false => none(),
                 }?,
-                match sortable {
+                match numeric {
                     true => value(&mut aggregate, Stat::Max),
                     false => none(),
                 }?,

@@ -35,9 +35,9 @@ order_id │ day        │ region │ product │   qty │    unit_price │  
 $ stats sales.parquet -c qty -c unit_price -c discount
 column     │ type           │ count │ nulls │ distinct │ min  │ max   │   mean │ std dev │   q1 │ median │   q3
 ───────────┼────────────────┼───────┼───────┼──────────┼──────┼───────┼────────┼─────────┼──────┼────────┼─────
-qty        │ int32          │    40 │     0 │        9 │ 1    │ 9     │   5.15 │  2.5744 │    3 │      5 │ 7.25
-unit_price │ decimal(8, 2)  │    40 │     0 │        5 │ 0.85 │ 18.50 │  6.558 │  6.4318 │  1.2 │   4.99 │ 7.25
-discount   │ decimal(22, 2) │    34 │     6 │        4 │ 0.00 │ 0.15  │ 0.0794 │  0.0557 │ 0.05 │  0.075 │ 0.15
+qty        │ int32          │    40 │     0 │        9 │ 1    │ 9     │   5.15 │  2.6072 │    3 │      5 │ 7.25
+unit_price │ decimal(8, 2)  │    40 │     0 │        5 │ 0.85 │ 18.50 │  6.558 │  6.5137 │  1.2 │   4.99 │ 7.25
+discount   │ decimal(22, 2) │    34 │     6 │        4 │ 0.00 │ 0.15  │ 0.0794 │  0.0566 │ 0.05 │  0.075 │ 0.15
 
 # The CSV keeps decimals exact and writes timestamps in ISO 8601 with Z.
 $ keep-rows sales.parquet --top 3 -o first.parquet
@@ -102,7 +102,7 @@ placed_at  │ zstd        │ plain    │ no         │ chunk      │ no
 $ stats sales.parquet -c qty --memory 1M
 column │ type  │ count │ nulls │ distinct │ min │ max │ mean │ std dev │ q1 │ median │   q3
 ───────┼───────┼───────┼───────┼──────────┼─────┼─────┼──────┼─────────┼────┼────────┼─────
-qty    │ int32 │    20 │     0 │        9 │ 1   │ 9   │ 5.15 │  2.6129 │  3 │      5 │ 7.25
+qty    │ int32 │    20 │     0 │        9 │ 1   │ 9   │ 5.15 │  2.6808 │  3 │      5 │ 7.25
 
 $! stats sales.parquet -c qty --memory lots
 error: invalid value 'lots' for '--memory <SIZE>': "lots" is not a memory size; use e.g. 512M, 4G or 25%
