@@ -10,7 +10,7 @@ use arrow::record_batch::RecordBatch;
 use super::derive::ColumnOp;
 
 use crate::error::{Result, invalid};
-use crate::plan::{Context, Effect, Node, Planned, Step};
+use crate::plan::{Context, Effect, FileSettings, Node, Planned, Step};
 use crate::recipe::Op;
 
 /// Columns given to a method: all of them (`..`), names, positions or a
@@ -186,9 +186,41 @@ impl Step for Rename {
         Ok(Planned {
             schema: Arc::new(Schema::new_with_metadata(fields, schema.metadata().clone())),
             effect: Effect::Columns((0..schema.fields().len()).collect()),
-            file: None,
+            file: Some(renamed_settings(&input.file, &self.0, schema)),
         })
     }
+}
+
+/// `file`'s writer settings and column metadata under the new names: they
+/// are kept by column name or path (#342). A path is a column of
+/// `schema` itself (whose name may hold a dot) or `column.field…`.
+fn renamed_settings(
+    file: &FileSettings,
+    names: &[(String, String)],
+    schema: &Schema,
+) -> FileSettings {
+    let rename = |path: &str| -> String {
+        for (from, to) in names {
+            if path == from {
+                return to.clone();
+            }
+            if schema.field_with_name(path).is_err()
+                && let Some(rest) = path.strip_prefix(from.as_str())
+                && rest.starts_with('.')
+            {
+                return format!("{to}{rest}");
+            }
+        }
+        path.to_owned()
+    };
+    let mut file = file.clone();
+    for (path, _) in &mut file.writer.columns {
+        *path = rename(path);
+    }
+    for (name, _) in &mut file.metadata.columns {
+        *name = rename(name);
+    }
+    file
 }
 
 /// Puts columns in a new order.

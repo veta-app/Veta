@@ -1,0 +1,17 @@
+# A renamed column keeps its writer settings (#342): unit_price is written
+# with a dictionary and a bloom filter, and so should price be.
+$ rename-column sales.parquet unit_price price -o renamed.parquet
+Saved renamed.parquet
+$ writer-settings renamed.parquet
+Writer: format 1.0, 40 rows per row group
+column    │ compression │ encoding │ dictionary │ statistics │ bloom
+──────────┼─────────────┼──────────┼────────────┼────────────┼──────
+order_id  │ zstd        │ plain    │ no         │ chunk      │ no
+day       │ zstd        │ plain    │ no         │ chunk      │ no
+region    │ zstd        │ plain    │ yes        │ chunk      │ yes
+product   │ zstd        │ plain    │ yes        │ chunk      │ yes
+qty       │ zstd        │ plain    │ no         │ chunk      │ no
+price     │ zstd        │ plain    │ yes        │ chunk      │ yes
+discount  │ zstd        │ plain    │ no         │ chunk      │ no
+customer  │ zstd        │ plain    │ yes        │ chunk      │ yes
+placed_at │ zstd        │ plain    │ no         │ chunk      │ no

@@ -291,3 +291,35 @@ fn shift_all_after_rows_reordered() {
     let sampled = frame(20).sample(0.5, 3).unwrap().shift_all(-1).unwrap();
     assert!(sampled.buffer().is_ok());
 }
+
+#[test]
+fn renamed_columns_keep_their_settings() {
+    use veta_core::model::{ColumnSettings, KeyValue};
+    for df in both(4) {
+        let mut writer = df.writer_settings();
+        let dictionary = ColumnSettings {
+            dictionary: !writer.default_column.dictionary,
+            ..writer.default_column
+        };
+        writer.columns = vec![("name".into(), dictionary), ("point.x".into(), dictionary)];
+        let mut metadata = df.metadata();
+        metadata.columns = vec![(
+            "name".into(),
+            vec![KeyValue {
+                key: "unit".into(),
+                value: Some("none".into()),
+            }],
+        )];
+        let df = df
+            .set_writer_settings(writer)
+            .unwrap()
+            .set_metadata(metadata)
+            .unwrap()
+            .rename([("name", "who"), ("point", "at")])
+            .unwrap();
+        let writer = df.writer_settings();
+        assert_eq!(writer.column("who"), &dictionary);
+        assert_eq!(writer.column("at.x"), &dictionary);
+        assert!(df.metadata().column("who").is_some());
+    }
+}
