@@ -29,6 +29,7 @@ pub enum MetaCommand {
     Set {
         file: PathBuf,
         key: String,
+        #[arg(allow_hyphen_values = true)]
         value: String,
         #[command(flatten)]
         scope: Scope,

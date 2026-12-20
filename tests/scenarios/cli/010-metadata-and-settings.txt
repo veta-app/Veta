@@ -19,6 +19,13 @@ Data team
 $ meta get people.parquet team
 analytics
 
+# A value can start with a minus (#312).
+$ meta set people.parquet offset -2
+Saved people.parquet
+
+$ meta get people.parquet offset
+-2
+
 $ meta remove people.parquet source
 Saved people.parquet
 
@@ -79,17 +86,18 @@ active │ zstd        │ plain    │ no         │ chunk      │ no
 
 $ info packed.parquet
 File:        packed.parquet
-Size:        4.5 KiB (1.3 KiB uncompressed)
+Size:        4.6 KiB (1.3 KiB uncompressed)
 Rows:        12
 Columns:     7
 Row groups:  3 (max 4 rows)
 Format:      2.x
-Created by:  parquet-rs version […]
+Created by:  parquet-rs version 60.0.0
 
 Metadata:
   team = analytics
   owner = Data team
-  ARROW:schema = […]
+  offset = -2
+  ARROW:schema = /////5wCAAAQAAAAAAAKAA4ADAALAAQACgAAABQAAAAAAAABBAAKAAwAAAAIAAQACgAAAAgAAAC0AAAA… (904 B)
 
 Writer: format 2.x, 4 rows per row group
 column │ compression │ encoding │ dictionary │ statistics │ bloom

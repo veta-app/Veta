@@ -1,7 +1,7 @@
 # Values typed into less common types: each is read as its column's type,
-# shown back the same way, and refused when it doesn't fit. (Negative
-# values need --value=-5 for now: #312.)
-$ set-cell types.parquet --row 3 --column i8 --value=-5
+# shown back the same way, and refused when it doesn't fit. Values can
+# start with a minus (#312).
+$ set-cell types.parquet --row 3 --column i8 --value -5
 Saved types.parquet
 
 $ set-cell types.parquet --row 3 --column u16 --value 65535
@@ -44,7 +44,7 @@ int8 │ uint16 │               uint64 │ float32 │ decimal(12, 3) │ time
 $! set-cell types.parquet --row 1 --column i8 --value 128
 veta-cli: "128" is not a valid int8
 
-$! set-cell types.parquet --row 1 --column u16 --value=-1
+$! set-cell types.parquet --row 1 --column u16 --value -1
 veta-cli: "-1" is not a valid uint16
 
 $! set-cell types.parquet --row 1 --column dec --value 1000000000

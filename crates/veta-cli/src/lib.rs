@@ -53,7 +53,12 @@ pub enum Command {
         #[arg(long)]
         column: String,
         /// New value, parsed as the column's type.
-        #[arg(long, required_unless_present = "null", conflicts_with = "null")]
+        #[arg(
+            long,
+            required_unless_present = "null",
+            conflicts_with = "null",
+            allow_hyphen_values = true
+        )]
         value: Option<String>,
         /// Set the cell to null instead.
         #[arg(long)]
