@@ -144,8 +144,14 @@ impl Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         // Messages are written lowercase to compose; show them as a
-        // sentence on their own.
+        // sentence on their own, unless they start with a value such as a
+        // column name, whose case matters (#328).
         let message = self.message();
+        if let Error::Invalid(invalid) = self
+            && invalid.code.english().starts_with('{')
+        {
+            return f.write_str(&message);
+        }
         let mut chars = message.chars();
         match chars.next() {
             Some(first) => write!(f, "{}{}", first.to_uppercase(), chars.as_str()),

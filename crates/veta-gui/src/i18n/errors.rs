@@ -15,11 +15,29 @@ pub fn io_text(error: std::io::Error) -> String {
 
 pub fn error_text(error: &Error) -> String {
     let text = message(error);
+    // A text that starts with a value (a column name) keeps its case (#328).
+    if starts_with_value(error) {
+        return text;
+    }
     let mut chars = text.chars();
     match chars.next() {
         Some(first) => first.to_uppercase().chain(chars).collect(),
         None => text,
     }
+}
+
+/// Whether `error`'s text starts with one of its values (`{column} …`).
+fn starts_with_value(error: &Error) -> bool {
+    let Error::Invalid(invalid) = error else {
+        return false;
+    };
+    let tag = error_tag(invalid.code);
+    let has = Translations::global().has(&tag);
+    let template = match has {
+        true => tr(&tag),
+        false => invalid.code.english().to_owned(),
+    };
+    template.starts_with('{')
 }
 
 /// The tag of an error code: `ColumnNotFound` → `ERR_COLUMN_NOT_FOUND`.
@@ -65,6 +83,20 @@ fn message(error: &Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn column_names_keep_their_case() {
+        let error = Error::Invalid(veta_core::error::Invalid {
+            code: ErrorCode::NotStructColumn,
+            args: vec![("column", "customer".into())],
+            cause: None,
+        });
+        assert!(
+            error_text(&error).starts_with("customer "),
+            "{}",
+            error_text(&error)
+        );
+    }
 
     #[test]
     fn tags_and_english() {
