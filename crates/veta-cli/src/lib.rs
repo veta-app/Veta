@@ -40,6 +40,7 @@ pub enum Command {
     Schema { file: PathBuf },
     /// Print the first rows.
     Head {
+        /// The Parquet file.
         file: PathBuf,
         /// Number of rows to print.
         #[arg(short = 'n', long, default_value_t = 10)]
@@ -47,6 +48,7 @@ pub enum Command {
     },
     /// Set one cell. Rows are numbered from 1.
     SetCell {
+        /// The Parquet file.
         file: PathBuf,
         #[arg(long)]
         row: usize,
@@ -70,6 +72,7 @@ pub enum Command {
     /// row count + 1 also appends).
     #[command(group(clap::ArgGroup::new("place").required(true).args(["top", "bottom", "at"])))]
     InsertRows {
+        /// The Parquet file.
         file: PathBuf,
         #[arg(long)]
         top: bool,
@@ -102,7 +105,9 @@ pub enum Command {
     },
     /// Add an empty column.
     AddColumn {
+        /// The Parquet file.
         file: PathBuf,
+        /// Name of the new column.
         name: String,
         /// Type, e.g. string, int64, float64, bool, date, timestamp[ms].
         #[arg(long = "type", value_name = "TYPE")]
@@ -115,7 +120,9 @@ pub enum Command {
     },
     /// Remove columns.
     RemoveColumn {
+        /// The Parquet file.
         file: PathBuf,
+        /// The columns to remove.
         #[arg(required = true)]
         names: Vec<String>,
         #[command(flatten)]
@@ -123,16 +130,22 @@ pub enum Command {
     },
     /// Rename a column.
     RenameColumn {
+        /// The Parquet file.
         file: PathBuf,
+        /// The column to rename.
         from: String,
+        /// Its new name.
         to: String,
         #[command(flatten)]
         output: commands::Output,
     },
     /// Move a column to a position, from 1.
     MoveColumn {
+        /// The Parquet file.
         file: PathBuf,
+        /// The column.
         name: String,
+        /// The new position, from 1.
         #[arg(long)]
         to: usize,
         #[command(flatten)]
@@ -149,6 +162,7 @@ pub enum Command {
     /// std dev, median and quartiles (and, on request, text lengths and the
     /// most frequent value).
     Stats {
+        /// The Parquet file.
         file: PathBuf,
         /// Only these columns (repeatable; default: all).
         #[arg(short, long = "column", value_name = "NAME")]
@@ -170,6 +184,7 @@ pub enum Command {
     Apply {
         /// Recipe file (.json).
         recipe: PathBuf,
+        /// The Parquet file.
         file: PathBuf,
         #[command(flatten)]
         output: commands::Output,

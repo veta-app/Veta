@@ -83,31 +83,24 @@ shipped: date
 weight: decimal(6, 3)
 extra: string
 
-# Removing every column is allowed and saves a file with no columns and no
-# rows: the 40 rows go without a word, and head and stats print nothing
-# (#341).
-$ remove-column f.parquet order_id customer comment product qty price shipped weight region extra -o none.parquet
-Saved none.parquet
-$ info none.parquet
-File:        none.parquet
-Size:        175 B (0 B uncompressed)
-Rows:        0
-Columns:     0
-Row groups:  1 (max 1048576 rows)
-Format:      1.0
-Created by:  parquet-rs version […]
+# Removing every column is refused: the rows would go too.
+$! remove-column f.parquet order_id customer comment product qty price shipped weight region extra -o none.parquet
+veta-cli: that would remove every column; keep at least one
 
-Metadata:
-  ARROW:schema = […]
+# Arguments have help.
+$ remove-column --help
+Remove columns
 
-Writer: format 1.0, 1048576 rows per row group
-column │ compression │ encoding │ dictionary │ statistics │ bloom
-───────┼─────────────┼──────────┼────────────┼────────────┼──────
+Usage: veta-cli remove-column [OPTIONS] <FILE> <NAMES>...
 
-$ head none.parquet
-$ stats none.parquet
-column │ type │ count │ nulls │ distinct │ min │ max │ mean │ std dev │ q1 │ median │ q3
-───────┼──────┼───────┼───────┼──────────┼─────┼─────┼──────┼─────────┼────┼────────┼───
+Arguments:
+  <FILE>      The Parquet file
+  <NAMES>...  The columns to remove
+
+Options:
+      --memory <SIZE>  Memory Veta may use for data, e.g. 4G, 512M or 25% (default: half of RAM)
+  -o, --output <FILE>  Write the result here instead of changing the file in place
+  -h, --help           Print help
 
 # --memory: sizes as the help says, and one it can't read.
 $ head sales.parquet -n 1 --memory 512M

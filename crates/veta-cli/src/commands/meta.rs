@@ -14,21 +14,27 @@ use crate::Error;
 pub enum MetaCommand {
     /// List all key/value metadata.
     List {
+        /// The Parquet file.
         file: PathBuf,
         #[command(flatten)]
         scope: Scope,
     },
     /// Print one value.
     Get {
+        /// The Parquet file.
         file: PathBuf,
+        /// The metadata key.
         key: String,
         #[command(flatten)]
         scope: Scope,
     },
     /// Set a value, adding the key if needed.
     Set {
+        /// The Parquet file.
         file: PathBuf,
+        /// The metadata key.
         key: String,
+        /// The new value.
         #[arg(allow_hyphen_values = true)]
         value: String,
         #[command(flatten)]
@@ -38,7 +44,9 @@ pub enum MetaCommand {
     },
     /// Remove a key.
     Remove {
+        /// The Parquet file.
         file: PathBuf,
+        /// The metadata key.
         key: String,
         #[command(flatten)]
         scope: Scope,
@@ -99,6 +107,7 @@ pub enum FormatArg {
 /// Options of `veta-cli writer-settings`.
 #[derive(Debug, Clone, PartialEq, Eq, Args)]
 pub struct WriterArgs {
+    /// The Parquet file.
     pub file: PathBuf,
     /// Columns to change (repeatable). Without it, column options apply to
     /// every column and to new columns.

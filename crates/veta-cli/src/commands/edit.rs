@@ -15,6 +15,7 @@ use crate::Error;
 #[derive(Debug, Clone, PartialEq, Eq, clap::Args)]
 #[command(group(clap::ArgGroup::new("which").required(true).args(["top", "bottom", "rows"])))]
 pub struct RowsArgs {
+    /// The Parquet file.
     file: PathBuf,
     /// The first N rows.
     #[arg(long, value_name = "N")]
@@ -163,7 +164,20 @@ pub(crate) fn run(command: crate::Command, out: &mut impl Write) -> Result<(), E
             file,
             names,
             output,
-        } => edit(&file, &output, out, |df| Ok(df.drop_columns(names)?)),
+        } => edit(&file, &output, out, |df| {
+            // A file needs a column; with none, its rows would be lost too.
+            let schema = df.schema();
+            let all = schema
+                .fields()
+                .iter()
+                .all(|f| names.iter().any(|n| n == f.name()));
+            if all {
+                return Err(Error::Usage(
+                    "that would remove every column; keep at least one".into(),
+                ));
+            }
+            Ok(df.drop_columns(names)?)
+        }),
         C::RenameColumn {
             file,
             from,

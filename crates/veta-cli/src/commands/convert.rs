@@ -52,7 +52,9 @@ pub enum InputEncoding {
 
 #[derive(Debug, Clone, PartialEq, Eq, Args)]
 pub struct ConvertArgs {
+    /// The file to convert.
     pub input: PathBuf,
+    /// Where to write the result (replaced if it exists).
     pub output: PathBuf,
     /// Input format (default: from the input's extension).
     #[arg(long, value_enum)]
