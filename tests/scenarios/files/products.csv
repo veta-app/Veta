@@ -1,0 +1,6 @@
+id,product,price,in_stock,added
+1,Pens,1.20,true,2026-01-05
+2,Paper,4.99,true,2026-01-07
+3,Ink,18.50,false,2026-02-01
+4,"Stapler, heavy",7.25,true,
+5,Folder,0.85,,2026-03-10

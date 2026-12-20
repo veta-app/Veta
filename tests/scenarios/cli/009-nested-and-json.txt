@@ -1,0 +1,95 @@
+# Nested columns (struct, list, map, list of struct, fixed-size list) in the
+# CLI, and JSON both ways.
+$ schema nested.parquet
+id: int64
+address: struct
+  street: string
+  city: string
+  zip: int32
+tags: list<string>
+counts: map<string, int64>
+orders: list<struct<item: string, qty: int32, price: float64>>
+point: fixed_size_list<float64, 2>
+
+$ head nested.parquet
+   id │ address                                  │ tags             │ counts             │ orders                                   │ point
+int64 │ struct<street: string, city: string, zi… │ list<string>     │ map<string, int64> │ list<struct<item: string, qty: int32, p… │ fixed_size_list<float64, 2>
+──────┼──────────────────────────────────────────┼──────────────────┼────────────────────┼──────────────────────────────────────────┼────────────────────────────
+    1 │ {street: Calle Mayor 1, city: Madrid, z… │ [new, vip]       │ {a: 1, b: 2}       │ [{item: Pens, qty: 2, price: 1.2}, {ite… │ [40.4, -3.7]
+    2 │ {street: Rue de Rivoli 5, city: Paris, … │ []               │ {}                 │ []                                       │ [48.9, 2.35]
+    3 │ null                                     │ null             │ null               │ null                                     │ null
+    4 │ {street: null, city: Lisbon, zip: 1100}  │ [vip]            │ {a: 5}             │ [{item: Paper, qty: 10, price: 4.99}]    │ [38.7, -9.1]
+    5 │ {street: Unter den Linden 7, city: Berl… │ [old, new, sale] │ {c: 3, a: 0}       │ [{item: Folder, qty: 3, price: 0.85}, {… │ [52.5, 13.4]
+    6 │ {street: Gran Vía 30, city: Madrid, zip… │ [sale, null]     │ {b: 7}             │ [{item: null, qty: 1, price: null}]      │ [40.4, -3.7]
+
+# NDJSON out: nested values become JSON objects and arrays.
+$ convert nested.parquet nested.ndjson
+Wrote 6 rows to nested.ndjson
+
+$ cat nested.ndjson
+{"id":1,"address":{"street":"Calle Mayor 1","city":"Madrid","zip":28013},"tags":["new","vip"],"counts":{"a":1,"b":2},"orders":[{"item":"Pens","qty":2,"price":1.2},{"item":"Ink","qty":1,"price":18.5}],"point":[40.4,-3.7]}
+{"id":2,"address":{"street":"Rue de Rivoli 5","city":"Paris","zip":75001},"tags":[],"counts":{},"orders":[],"point":[48.9,2.35]}
+{"id":3,"address":null,"tags":null,"counts":null,"orders":null,"point":null}
+{"id":4,"address":{"street":null,"city":"Lisbon","zip":1100},"tags":["vip"],"counts":{"a":5},"orders":[{"item":"Paper","qty":10,"price":4.99}],"point":[38.7,-9.1]}
+{"id":5,"address":{"street":"Unter den Linden 7","city":"Berlin","zip":10117},"tags":["old","new","sale"],"counts":{"c":3,"a":0},"orders":[{"item":"Folder","qty":3,"price":0.85},{"item":"Pens","qty":null,"price":1.2},{"item":"Stapler","qty":1,"price":7.25}],"point":[52.5,13.4]}
+{"id":6,"address":{"street":"Gran Vía 30","city":"Madrid","zip":null},"tags":["sale",null],"counts":{"b":7},"orders":[{"item":null,"qty":1,"price":null}],"point":[40.4,-3.7]}
+
+# And back: the types are guessed from the JSON, so map and fixed-size list
+# come back as struct and list.
+$ convert nested.ndjson again.parquet
+Saved again.parquet
+
+$ schema again.parquet
+id: int64
+address: struct
+  street: string
+  city: string
+  zip: int64
+tags: list<string>
+counts: struct
+  a: int64
+  b: int64
+  c: int64
+orders: list<struct<item: string, qty: int64, price: float64>>
+point: list<float64>
+
+# A JSON array file.
+$ convert nested.parquet nested.json
+Wrote 6 rows to nested.json
+
+$ cat nested.json
+[{"id":1,"address":{"street":"Calle Mayor 1","city":"Madrid","zip":28013},"tags":["new","vip"],"counts":{"a":1,"b":2},"orders":[{"item":"Pens","qty":2,"price":1.2},{"item":"Ink","qty":1,"price":18.5}],"point":[40.4,-3.7]},{"id":2,"address":{"street":"Rue de Rivoli 5","city":"Paris","zip":75001},"tags":[],"counts":{},"orders":[],"point":[48.9,2.35]},{"id":3,"address":null,"tags":null,"counts":null,"orders":null,"point":null},{"id":4,"address":{"street":null,"city":"Lisbon","zip":1100},"tags":["vip"],"counts":{"a":5},"orders":[{"item":"Paper","qty":10,"price":4.99}],"point":[38.7,-9.1]},{"id":5,"address":{"street":"Unter den Linden 7","city":"Berlin","zip":10117},"tags":["old","new","sale"],"counts":{"c":3,"a":0},"orders":[{"item":"Folder","qty":3,"price":0.85},{"item":"Pens","qty":null,"price":1.2},{"item":"Stapler","qty":1,"price":7.25}],"point":[52.5,13.4]},{"id":6,"address":{"street":"Gran Vía 30","city":"Madrid","zip":null},"tags":["sale",null],"counts":{"b":7},"orders":[{"item":null,"qty":1,"price":null}],"point":[40.4,-3.7]}]
+
+# NDJSON in: a key missing in some lines is null there; a key that appears
+# late is still a column.
+$ convert events.ndjson events.parquet
+Saved events.parquet
+
+$ schema events.parquet
+id: int64
+user: struct
+  name: string
+  langs: list<string>
+amount: float64
+extra: string
+
+$ head events.parquet
+   id │ user                                     │  amount │ extra
+int64 │ struct<name: string, langs: list<string… │ float64 │ string
+──────┼──────────────────────────────────────────┼─────────┼─────────
+    1 │ {name: Ana, langs: [es, en]}             │    10.5 │ null
+    2 │ {name: Ben, langs: []}                   │    null │ null
+    3 │ null                                     │     3.0 │ null
+    4 │ {name: Carla, langs: [pt]}               │    7.25 │ late key
+
+# Stats of nested columns: counts and nulls only. (Lists still show a min
+# and max: #297; update here when fixed.)
+$ stats nested.parquet
+column  │ type                                     │ count │ nulls │ distinct │ min  │ max                                      │ mean │ std dev │   q1 │ median │   q3
+────────┼──────────────────────────────────────────┼───────┼───────┼──────────┼──────┼──────────────────────────────────────────┼──────┼─────────┼──────┼────────┼─────
+id      │ int64                                    │     6 │     0 │        6 │ 1    │ 6                                        │  3.5 │  1.7078 │ 2.25 │    3.5 │ 4.75
+address │ struct<street: string, city: string, zi… │     5 │     1 │        5 │ null │ null                                     │ null │    null │ null │   null │ null
+tags    │ list<string>                             │     5 │     1 │        5 │ []   │ [vip]                                    │ null │    null │ null │   null │ null
+counts  │ map<string, int64>                       │     5 │     1 │        5 │ null │ null                                     │ null │    null │ null │   null │ null
+orders  │ list<struct<item: string, qty: int32, p… │     5 │     1 │        5 │ []   │ [{item: Pens, qty: 2, price: 1.2}, {ite… │ null │    null │ null │   null │ null
+point   │ fixed_size_list<float64, 2>              │     5 │     1 │        4 │ null │ null                                     │ null │    null │ null │   null │ null

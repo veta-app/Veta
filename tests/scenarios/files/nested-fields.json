@@ -1,0 +1,13 @@
+{
+  "format": "veta-recipe",
+  "version": 2,
+  "name": "nested fields",
+  "steps": [
+    {"add_field": {"column": "address", "name": "country", "type": "string"}},
+    {"remove_field": {"column": "address", "name": "zip"}},
+    {"add_field": {"column": "orders", "path": ["[]"], "name": "paid", "type": "bool"}},
+    {"remove_field": {"column": "orders", "path": ["[]"], "name": "price"}},
+    {"explode": {"column": "tags"}},
+    {"drop_columns": {"columns": ["counts", "point"]}}
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "format": "veta-recipe",
+  "version": 2,
+  "name": "last order per customer",
+  "steps": [
+    {"filter": {"condition": "([region] = \"North\" OR [region] = \"South\") AND NOT is_null([discount])"}},
+    {"sort": {"keys": [["customer", "asc"], ["placed_at", "desc"]], "nulls_first": false}},
+    {"unique": {"columns": ["customer"], "keep": "first"}},
+    {"shift": {"column": "qty", "rows": 1}},
+    {"insert_column": {"name": "note", "type": "string", "at": 1}},
+    {"set": {"cells": [{"row": 0, "column": "note", "value": "checked"}]}},
+    {"keep_columns": {"columns": ["customer", "placed_at", "qty", "note"]}},
+    {"reorder_columns": {"columns": ["note", "customer", "qty", "placed_at"]}},
+    {"reverse": null}
+  ]
+}

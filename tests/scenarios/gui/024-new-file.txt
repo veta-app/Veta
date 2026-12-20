@@ -1,0 +1,96 @@
+# A file made from scratch: New, columns from the empty area's menu, rows,
+# typed and pasted values, a list column, then Save As. Here Ctrl++ adds
+# the first row; in the app it did nothing because the table had no
+# keyboard focus after the dialog (UX 021, #350).
+$ click New
+$ status
+title: Untitled — Veta
+rows: 0, columns: 0
+$ menu AddColumn blank
+$ fill name name
+$ ok
+$ key Ctrl++
+$ status
+title: ● Untitled — Veta
+rows: 1, columns: 1
+$ menu AddRow blank
+$ menu AddRow blank
+$ menu AddRow blank
+$ select 1 name
+$ type Ana
+$ key Enter
+$ type Bo
+$ key Enter
+$ type Cy
+$ key Enter
+$ menu AddColumn blank
+$ fill name age
+$ fill type Integer
+$ ok
+$ select 1 age
+$ type abc
+$ key Enter
+$ status
+title: ● Untitled — Veta
+rows: 4, columns: 2
+editing: "abc"
+editor error: "abc" is not a valid int64
+$ key Escape
+$ type 34
+$ key Enter
+$ paste 28\n41
+$ menu AddColumn blank
+$ fill name tags
+$ fill type List
+$ fill item-type Text
+$ ok
+# Typing into a list cell edits its items one by one: Enter goes on to a
+# new item, Enter on an empty one ends. Text that looks like a list is
+# one item.
+$ select 1 tags
+$ type ["red", "blue"]
+$ key Enter
+$ key Enter
+$ select 2 tags
+$ type red
+$ key Enter
+$ type blue
+$ key Enter
+$ key Enter
+$ status
+title: ● Untitled — Veta
+rows: 4, columns: 3
+$ select 1 tags
+$ cell
+"[1 item]"
+$ select 2 tags
+$ cell
+"[2 items]"
+$ show
+row │ name   │ age   │ tags
+    │ string │ int64 │ list<string>
+1   │ Ana    │ 34    │ [1 item]
+2   │ Bo     │ 28    │ ▸[2 items]
+3   │ Cy     │ 41    │ null
+4   │ null   │ null  │ null
+(4 rows)
+$ steps
+1. Added column name (string)
+2. Inserted 1 row
+3. Inserted 1 row
+4. Inserted 1 row
+5. Inserted 1 row
+6. Edited 3 cells
+7. Added column age (int64)
+8. Edited 3 cells
+9. Added column tags (list<string>)
+10. Edited 3 cells
+$ save from-scratch.parquet
+$ status
+title: from-scratch.parquet — Veta
+rows: 4, columns: 3
+$ file-info from-scratch.parquet
+format V2, 1 row groups of up to 4 rows
+name: Snappy, Plain, dictionary true, statistics Page, bloom false
+age: Snappy, Plain, dictionary true, statistics Page, bloom false
+tags: Snappy, Plain, dictionary true, statistics Page, bloom false

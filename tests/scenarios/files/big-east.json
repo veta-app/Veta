@@ -1,0 +1,10 @@
+{
+  "format": "veta-recipe",
+  "version": 2,
+  "name": "big East sales",
+  "steps": [
+    { "filter": { "condition": "[region] = \"East\" AND [amount] >= 999.9" } },
+    { "apply_formula": { "name": "with tax", "formula": "ROUND([amount] * 1.21, 2)" } },
+    { "sort": { "keys": [["amount", "desc"], ["id", "asc"]] } }
+  ]
+}

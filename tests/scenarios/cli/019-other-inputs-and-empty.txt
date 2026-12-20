@@ -1,0 +1,108 @@
+# The reading commands on files that aren't Parquet, and on a Parquet file
+# with no rows. What works, and what each says when it doesn't.
+# Only Parquet is read, and the message doesn't say so (#320).
+$! head products.csv -n 2
+veta-cli: Parquet error: Parquet error: Invalid Parquet file. Corrupt footer
+
+$! schema events.ndjson
+veta-cli: Parquet error: Parquet error: Invalid Parquet file. Corrupt footer
+
+$! stats products.csv -c price
+veta-cli: Parquet error: Parquet error: Invalid Parquet file. Corrupt footer
+
+$! info products.csv
+veta-cli: Parquet error: Parquet error: Invalid Parquet file. Corrupt footer
+
+# A file with no rows. The set-cell message names row 0, and a CSV with
+# only a header comes back with null columns (#330).
+$ schema empty.parquet
+id: int64
+name: string
+when: date
+
+$ head empty.parquet
+   id │ name   │ when
+int64 │ string │ date
+──────┼────────┼─────
+
+$ info empty.parquet
+File:        empty.parquet
+Size:        625 B (42 B uncompressed)
+Rows:        0
+Columns:     3
+Row groups:  1 (max 1048576 rows)
+Format:      2.x
+Created by:  parquet-cpp-arrow version 26.0.1
+
+Metadata:
+  ARROW:schema = /////+AAAAAQAAAAAAAKAAwABgAFAAgACgAAAAABBAAMAAAACAAIAAAABAAIAAAABAAAAAMAAAB4AAAA… (312 B)
+
+Writer: format 2.x, 1048576 rows per row group
+column │ compression │ encoding │ dictionary │ statistics │ bloom
+───────┼─────────────┼──────────┼────────────┼────────────┼──────
+id     │ snappy      │ plain    │ yes        │ none       │ no
+name   │ snappy      │ plain    │ yes        │ none       │ no
+when   │ snappy      │ plain    │ yes        │ none       │ no
+
+$ stats empty.parquet
+column │ type   │ count │ nulls │ distinct │ min  │ max  │ mean │ std dev │   q1 │ median │   q3
+───────┼────────┼───────┼───────┼──────────┼──────┼──────┼──────┼─────────┼──────┼────────┼─────
+id     │ int64  │     0 │     0 │        0 │ null │ null │ null │    null │ null │   null │ null
+name   │ string │     0 │     0 │        0 │ null │ null │ null │    null │ null │   null │ null
+when   │ date   │     0 │     0 │        0 │ null │ null │ null │    null │ null │   null │ null
+
+$ stats empty.parquet --top --lengths
+column │ type   │ count │ nulls │ distinct │ min  │ max  │ mean │ std dev │   q1 │ median │   q3 │ length │ most frequent
+───────┼────────┼───────┼───────┼──────────┼──────┼──────┼──────┼─────────┼──────┼────────┼──────┼────────┼──────────────
+id     │ int64  │     0 │     0 │        0 │ null │ null │ null │    null │ null │   null │ null │ null   │ null
+name   │ string │     0 │     0 │        0 │ null │ null │ null │    null │ null │   null │ null │ null   │ null
+when   │ date   │     0 │     0 │        0 │ null │ null │ null │    null │ null │   null │ null │ null   │ null
+
+$! set-cell empty.parquet --row 1 --column name --value x
+veta-cli: Row 0 is past the last row (0)
+
+$ insert-rows empty.parquet --top --count 2 -o two.parquet
+Saved two.parquet
+
+$ head two.parquet
+   id │ name   │ when
+int64 │ string │ date
+──────┼────────┼─────
+ null │ null   │ null
+ null │ null   │ null
+
+$! keep-rows empty.parquet --top 1
+veta-cli: there are only 0 rows
+
+$ convert empty.parquet empty.csv
+Wrote 0 rows to empty.csv
+
+$ cat empty.csv
+id,name,when
+
+$ convert empty.csv empty-back.parquet
+Saved empty-back.parquet
+
+$ schema empty-back.parquet
+id: null
+name: null
+when: null
+
+$ convert empty.parquet empty.json
+Wrote 0 rows to empty.json
+
+$ cat empty.json
+[]
+
+# A folder, a missing file and a CSV file named .parquet (#296, #305).
+$! head .
+veta-cli: .: a folder, not a file
+
+$! head missing.parquet
+veta-cli: missing.parquet: no such file or folder
+
+$ convert products.csv fake.parquet --format csv
+Wrote 5 rows to fake.parquet
+
+$! head fake.parquet
+veta-cli: Parquet error: Parquet error: Invalid Parquet file. Corrupt footer

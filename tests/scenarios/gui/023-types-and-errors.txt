@@ -1,0 +1,134 @@
+# Data Type on messy.parquet's amounts written in several ways, with each
+# choice for values that don't convert: set to null, stop with an error,
+# or keep them in an error column. Then numbers back to text, written
+# Spanish style, and a type typed by name.
+$ open messy.parquet
+
+# Decimal comma, thousands dot: "1.000.000,25" and "3,5" convert, and
+# "1,234.50" reads as 1.2345 and "12.5" as 125, as asked. With "stop with
+# an error", OK is taken and the rows can't be read; the step isn't shown
+# as broken (#349).
+$ select 1 amount_text
+$ click DataType
+$ fill type Float64
+$ fill decimal Comma
+$ fill thousands Dot
+$ fill on-error Fail
+$ ok
+$ status
+title: ● messy.parquet — Veta
+rows: 10, columns: 5
+$ show 1-2
+row │ raw_name │ amount_text │ date_text │ code   │ email
+    │ string   │ float64     │ string    │ string │ string
+1   │ …        │ ▸…          │ …         │ …      │ …
+2   │ …        │ …           │ …         │ …      │ …
+(10 rows)
+$ steps
+1. Changed amount_text to float64
+$ key Ctrl+Z
+
+# The same, keeping what doesn't convert in an error column: "abc" and
+# the empty text. ("0.001" with a thousands dot is 1.) The message comes
+# as an error banner.
+$ click DataType
+$ fill type Float64
+$ fill decimal Comma
+$ fill thousands Dot
+$ fill on-error ErrorColumn
+$! ok
+Some values couldn't be converted (2). They're kept in column amount_text errors.
+$ show
+row │ raw_name       │ amount_text │ amount_text errors │ date_text  │ code       │ email
+    │ string         │ float64     │ string             │ string     │ string     │ string
+1   │   ana garcía   │ ▸1.2345     │ null               │ 03/01/2026 │ A-001-ES   │ ana@example.com
+2   │ BEN  SMITH     │ 125.0       │ null               │ 31/12/2025 │ B-002-FR   │ BEN@EXAMPLE.COM
+3   │ Carla Ruiz     │ -7.0        │ null               │ 29/02/2024 │ C-003      │ carla@example
+4   │                │ null        │                    │ 29/02/2025 │ D-004-PT-X │ null
+5   │ null           │ null        │ null               │            │ null       │
+6   │ dan o'neil     │ 1000000.25  │ null               │ null       │            │ dan@example.org
+7   │  Eva  Lopez    │ 3.5         │ null               │ 1/2/2026   │ E-005-DE   │ eva@example.com
+8   │ félix   martín │ null        │ abc                │ 2026-01-15 │ F-006-ES   │ felix@example.es
+9   │ GINA           │ 42.0        │ null               │ 15.03.2026 │ G-7-IT     │ gina@
+10  │ hugo b.        │ 1.0         │ null               │ 07/07/2007 │ H-008-ES   │ hugo@example.com
+(10 rows)
+$ steps
+1. Changed amount_text to float64
+$ key Ctrl+Z
+
+# With the dot as decimal and set to null.
+$ click DataType
+$ fill type Float64
+$ fill on-error Null
+$ ok
+$ show
+row │ raw_name       │ amount_text │ date_text  │ code       │ email
+    │ string         │ float64     │ string     │ string     │ string
+1   │   ana garcía   │ ▸null       │ 03/01/2026 │ A-001-ES   │ ana@example.com
+2   │ BEN  SMITH     │ 12.5        │ 31/12/2025 │ B-002-FR   │ BEN@EXAMPLE.COM
+3   │ Carla Ruiz     │ -7.0        │ 29/02/2024 │ C-003      │ carla@example
+4   │                │ null        │ 29/02/2025 │ D-004-PT-X │ null
+5   │ null           │ null        │            │ null       │
+6   │ dan o'neil     │ null        │ null       │            │ dan@example.org
+7   │  Eva  Lopez    │ null        │ 1/2/2026   │ E-005-DE   │ eva@example.com
+8   │ félix   martín │ null        │ 2026-01-15 │ F-006-ES   │ felix@example.es
+9   │ GINA           │ 42.0        │ 15.03.2026 │ G-7-IT     │ gina@
+10  │ hugo b.        │ 0.001       │ 07/07/2007 │ H-008-ES   │ hugo@example.com
+(10 rows)
+
+# The numbers back to text, with a decimal comma.
+$ click DataType
+$ fill type Text
+$ fill decimal Comma
+$ ok
+$ show
+row │ raw_name       │ amount_text │ date_text  │ code       │ email
+    │ string         │ string      │ string     │ string     │ string
+1   │   ana garcía   │ ▸null       │ 03/01/2026 │ A-001-ES   │ ana@example.com
+2   │ BEN  SMITH     │ 12,5        │ 31/12/2025 │ B-002-FR   │ BEN@EXAMPLE.COM
+3   │ Carla Ruiz     │ -7,0        │ 29/02/2024 │ C-003      │ carla@example
+4   │                │ null        │ 29/02/2025 │ D-004-PT-X │ null
+5   │ null           │ null        │            │ null       │
+6   │ dan o'neil     │ null        │ null       │            │ dan@example.org
+7   │  Eva  Lopez    │ null        │ 1/2/2026   │ E-005-DE   │ eva@example.com
+8   │ félix   martín │ null        │ 2026-01-15 │ F-006-ES   │ felix@example.es
+9   │ GINA           │ 42,0        │ 15.03.2026 │ G-7-IT     │ gina@
+10  │ hugo b.        │ 0,001       │ 07/07/2007 │ H-008-ES   │ hugo@example.com
+(10 rows)
+
+# A type by name: decimal(10, 2), then one Veta doesn't know: OK does
+# nothing and the dialog lists the names it knows. ("0.001" rounds to
+# 0.00.)
+$ key Ctrl+Z
+$ click DataType
+$ fill type Other
+$ fill other decimal(10, 2)
+$ ok
+$ show
+row │ raw_name       │ amount_text    │ date_text  │ code       │ email
+    │ string         │ decimal(10, 2) │ string     │ string     │ string
+1   │   ana garcía   │ ▸null          │ 03/01/2026 │ A-001-ES   │ ana@example.com
+2   │ BEN  SMITH     │ 12.50          │ 31/12/2025 │ B-002-FR   │ BEN@EXAMPLE.COM
+3   │ Carla Ruiz     │ -7.00          │ 29/02/2024 │ C-003      │ carla@example
+4   │                │ null           │ 29/02/2025 │ D-004-PT-X │ null
+5   │ null           │ null           │            │ null       │
+6   │ dan o'neil     │ null           │ null       │            │ dan@example.org
+7   │  Eva  Lopez    │ null           │ 1/2/2026   │ E-005-DE   │ eva@example.com
+8   │ félix   martín │ null           │ 2026-01-15 │ F-006-ES   │ felix@example.es
+9   │ GINA           │ 42.00          │ 15.03.2026 │ G-7-IT     │ gina@
+10  │ hugo b.        │ 0.00           │ 07/07/2007 │ H-008-ES   │ hugo@example.com
+(10 rows)
+$ click DataType
+$ fill type Other
+$ fill other money
+$ ok
+$ status
+title: ● messy.parquet — Veta
+rows: 10, columns: 5
+dialog: CastDialog
+error: Some values couldn't be converted (2). They're kept in column amount_text errors.
+$ key Escape
+$ steps
+1. Changed amount_text to float64
+2. Changed amount_text to decimal(10, 2)
+

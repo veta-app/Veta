@@ -1,0 +1,58 @@
+# nested.parquet through JSON and JSON lines and back: which types come
+# back as they were, and CSV, which can't hold nested columns (#348).
+# JSON has no types of its own, so reading it back guesses: int32 comes
+# back as int64, the fixed-size list as a list, and the map as a struct
+# with a field for every key seen (a, b, c; an empty map becomes all
+# nulls). See also #325.
+$ convert nested.parquet nested.json
+Wrote 6 rows to nested.json
+$ convert nested.json back.parquet
+Saved back.parquet
+$ schema back.parquet
+id: int64
+address: struct
+  street: string
+  city: string
+  zip: int64
+tags: list<string>
+counts: struct
+  a: int64
+  b: int64
+  c: int64
+orders: list<struct<item: string, qty: int64, price: float64>>
+point: list<float64>
+$ convert nested.parquet nested.ndjson
+Wrote 6 rows to nested.ndjson
+$ convert nested.ndjson back2.parquet
+Saved back2.parquet
+$ schema back2.parquet
+id: int64
+address: struct
+  street: string
+  city: string
+  zip: int64
+tags: list<string>
+counts: struct
+  a: int64
+  b: int64
+  c: int64
+orders: list<struct<item: string, qty: int64, price: float64>>
+point: list<float64>
+$ head back2.parquet
+   id │ address                                  │ tags             │ counts                               │ orders                                   │ point
+int64 │ struct<street: string, city: string, zi… │ list<string>     │ struct<a: int64, b: int64, c: int64> │ list<struct<item: string, qty: int64, p… │ list<float64>
+──────┼──────────────────────────────────────────┼──────────────────┼──────────────────────────────────────┼──────────────────────────────────────────┼──────────────
+    1 │ {street: Calle Mayor 1, city: Madrid, z… │ [new, vip]       │ {a: 1, b: 2, c: null}                │ [{item: Pens, qty: 2, price: 1.2}, {ite… │ [40.4, -3.7]
+    2 │ {street: Rue de Rivoli 5, city: Paris, … │ []               │ {a: null, b: null, c: null}          │ []                                       │ [48.9, 2.35]
+    3 │ null                                     │ null             │ null                                 │ null                                     │ null
+    4 │ {street: null, city: Lisbon, zip: 1100}  │ [vip]            │ {a: 5, b: null, c: null}             │ [{item: Paper, qty: 10, price: 4.99}]    │ [38.7, -9.1]
+    5 │ {street: Unter den Linden 7, city: Berl… │ [old, new, sale] │ {a: 0, b: null, c: 3}                │ [{item: Folder, qty: 3, price: 0.85}, {… │ [52.5, 13.4]
+    6 │ {street: Gran Vía 30, city: Madrid, zip… │ [sale, null]     │ {a: null, b: 7, c: null}             │ [{item: null, qty: 1, price: null}]      │ [40.4, -3.7]
+$! convert nested.parquet nested.csv
+veta-cli: Arrow error: Csv error: Nested type Struct("street": Utf8, "city": Utf8, "zip": Int32) is not supported in CSV
+
+# Lists made by a recipe can't go to CSV either.
+$ apply order-lines.json nested.parquet -o lines.parquet
+Applied 8 steps; saved lines.parquet
+$! convert lines.parquet lines.csv
+veta-cli: Arrow error: Csv error: Nested type List(Utf8) is not supported in CSV

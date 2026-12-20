@@ -1,0 +1,107 @@
+# A 2.1 GB sales file (150 million rows, written by the test) with Veta
+# allowed 256 MB of memory, so nothing fits in memory: reading,
+# statistics, an edit into a copy and in place, a recipe, a sort of every
+# row and an export. Each big output is deleted once checked, to keep the
+# disk free (at most about 7 GB in use, with the sort's temp files).
+
+$ make-big big.parquet 150000000
+
+$ head big.parquet -n 3
+   id │ region │ day        │  amount │ note
+int64 │ string │ date       │ float64 │ string
+──────┼────────┼────────────┼─────────┼────────
+    0 │ North  │ 2020-01-01 │    null │ note 0
+    1 │ South  │ 2020-01-02 │   79.19 │ note 31
+    2 │ East   │ 2020-01-03 │  158.38 │ note 62
+(3 of 150000000 rows)
+
+$ stats big.parquet --column amount --memory 256M
+column │ type    │     count │   nulls │ distinct │ min │ max    │    mean │  std dev │  q1 │ median │  q3
+───────┼─────────┼───────────┼─────────┼──────────┼─────┼────────┼─────────┼──────────┼─────┼────────┼────
+amount │ float64 │ 148453608 │ 1546392 │   100000 │ 0.0 │ 999.99 │ 499.995 │ 288.6751 │ 250 │    500 │ 750
+
+$ stats big.parquet --column day --memory 256M
+column │ type │     count │ nulls │ distinct │ min        │ max        │      mean │  std dev │    q1 │ median │    q3
+───────┼──────┼───────────┼───────┼──────────┼────────────┼────────────┼───────────┼──────────┼───────┼────────┼──────
+day    │ date │ 150000000 │     0 │     1826 │ 2020-01-01 │ 2024-12-30 │ 19174.498 │ 527.1201 │ 18718 │  19174 │ 19631
+
+$ stats big.parquet --column note --memory 256M
+column │ type   │     count │ nulls │ distinct │ min    │ max      │ mean │ std dev │   q1 │ median │   q3
+───────┼────────┼───────────┼───────┼──────────┼────────┼──────────┼──────┼─────────┼──────┼────────┼─────
+note   │ string │ 150000000 │     0 │     1000 │ note 0 │ note 999 │ null │    null │ null │   null │ null
+
+# The last row, edited into a copy; the original is left as it was.
+$ set-cell big.parquet --row 150000000 --column note --value last -o edited.parquet --memory 256M
+Saved edited.parquet
+
+$ keep-rows edited.parquet --bottom 2 -o tail.parquet --memory 256M
+Saved tail.parquet
+
+$ head tail.parquet
+       id │ region │ day        │  amount │ note
+    int64 │ string │ date       │ float64 │ string
+──────────┼────────┼────────────┼─────────┼─────────
+149999998 │ West   │ 2023-11-03 │  841.62 │ note 938
+149999999 │ Centre │ 2023-11-04 │  920.81 │ last
+
+$ rm edited.parquet tail.parquet
+
+# In place: the file is replaced only once the new one is written.
+$ remove-rows big.parquet --rows 1-1000000 --memory 256M
+Saved big.parquet
+
+$ head big.parquet -n 2
+     id │ region │ day        │  amount │ note
+  int64 │ string │ date       │ float64 │ string
+────────┼────────┼────────────┼─────────┼────────
+1000000 │ North  │ 2023-03-24 │     0.0 │ note 0
+1000001 │ South  │ 2023-03-25 │   79.19 │ note 31
+(2 of 149000000 rows)
+
+# Rows 1000001 on are left.
+$ stats big.parquet --column id --memory 256M
+column │ type  │     count │ nulls │  distinct │ min     │ max       │       mean │       std dev │          q1 │     median │           q3
+───────┼───────┼───────────┼───────┼───────────┼─────────┼───────────┼────────────┼───────────────┼─────────────┼────────────┼─────────────
+id     │ int64 │ 149000000 │     0 │ 149000000 │ 1000000 │ 149999999 │ 75499999.5 │ 43012595.0546 │ 38249999.75 │ 75499999.5 │ 112749999.25
+
+$ apply big-east.json big.parquet -o east.parquet --memory 256M
+Applied 3 steps; saved east.parquet
+
+$ head east.parquet -n 5
+     id │ region │ day        │  amount │ note     │ with tax
+  int64 │ string │ date       │ float64 │ string   │  float64
+────────┼────────┼────────────┼─────────┼──────────┼─────────
+1064642 │ East   │ 2020-03-25 │  999.98 │ note 902 │  1209.98
+1164642 │ East   │ 2024-01-20 │  999.98 │ note 902 │  1209.98
+1264642 │ East   │ 2022-11-16 │  999.98 │ note 902 │  1209.98
+1364642 │ East   │ 2021-09-12 │  999.98 │ note 902 │  1209.98
+1464642 │ East   │ 2020-07-09 │  999.98 │ note 902 │  1209.98
+(5 of 2950 rows)
+
+$ convert east.parquet east.csv
+Wrote 2950 rows to east.csv
+
+$ apply big-biggest-first.json big.parquet -o sorted.parquet --memory 256M
+Applied 1 steps; saved sorted.parquet
+
+$ head sorted.parquet -n 3
+     id │ region │ day        │  amount │ note
+  int64 │ string │ date       │ float64 │ string
+────────┼────────┼────────────┼─────────┼─────────
+1082321 │ South  │ 2023-08-22 │  999.99 │ note 951
+1182321 │ South  │ 2022-06-18 │  999.99 │ note 951
+1282321 │ South  │ 2021-04-14 │  999.99 │ note 951
+(3 of 149000000 rows)
+
+$ keep-rows sorted.parquet --bottom 3 -o last.parquet --memory 256M
+Saved last.parquet
+
+$ head last.parquet
+       id │ region │ day        │  amount │ note
+    int64 │ string │ date       │ float64 │ string
+──────────┼────────┼────────────┼─────────┼─────────
+149999733 │ West   │ 2023-02-11 │    null │ note 723
+149999830 │ North  │ 2023-05-19 │    null │ note 730
+149999927 │ East   │ 2023-08-24 │    null │ note 737
+
+$ rm sorted.parquet last.parquet

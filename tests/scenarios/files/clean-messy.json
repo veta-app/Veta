@@ -1,0 +1,18 @@
+{
+  "format": "veta-recipe",
+  "version": 2,
+  "name": "clean messy",
+  "steps": [
+    {"format_text": {"columns": ["raw_name"], "op": "trim"}},
+    {"format_text": {"columns": ["raw_name"], "op": "title"}},
+    {"replace": {"column": "raw_name", "find": "  ", "with": " "}},
+    {"format_text": {"columns": ["email"], "op": "lower"}},
+    {"cast": {"column": "amount_text", "type": "float64", "options": {"decimal": ".", "thousands": ",", "on_error": "null"}}},
+    {"cast": {"column": "date_text", "type": "date", "options": {"decimal": ".", "format": "%d/%m/%Y", "on_error": "null"}}},
+    {"split": {"column": "code", "by": {"delimiter": {"delimiter": "-", "parts": 3}}}},
+    {"rename": {"names": [["amount_text", "amount"], ["date_text", "date"]]}},
+    {"fill_null": {"column": "amount", "with": {"value": "0"}}},
+    {"drop_nulls": {"columns": ["raw_name"]}},
+    {"sort": {"keys": [["amount", "desc"]], "nulls_first": false}}
+  ]
+}

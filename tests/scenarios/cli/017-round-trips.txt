@@ -1,0 +1,198 @@
+# Round trips: what a file keeps after going to CSV or JSON and back.
+# Parquet keeps every type; CSV keeps only text, so types are guessed back;
+# JSON keeps numbers, booleans and nesting but not dates or widths.
+$ schema people.parquet
+id: int64
+name: string
+city: string
+age: int32
+score: float64
+joined: date
+active: bool
+
+# CSV with every option of the writer: semicolons, a decimal comma, no
+# header, no quotes; and a .tsv by its extension. Dates should be written
+# as dd/mm/yyyy but are ISO (#324).
+$ convert people.parquet people.csv --delimiter ; --decimal , --date-format %d/%m/%Y
+Wrote 12 rows to people.csv
+
+$ cat people.csv
+id;name;city;age;score;joined;active
+1;Ana;Madrid;34;7,5;2021-03-14;true
+2;Ben;Paris;28;6,0;2022-07-01;false
+3;Carla;Madrid;45;9,25;2020-01-31;true
+4;Dan;;19;;2025-11-02;true
+5;Eva;Lisbon;52;8,0;2019-05-20;false
+6;Félix;Paris;38;5,5;2023-02-28;true
+7;Gina;Madrid;27;7,0;2024-02-29;
+8;Hugo;Berlin;61;4,75;2018-09-09;true
+9;Inés;Lisbon;23;9,5;2025-06-15;false
+10;Jon;;30;6,25;2022-12-31;true
+11;Karen;Berlin;41;;2021-10-05;true
+12;Luis;Madrid;36;8,5;2020-04-01;false
+
+$ convert people.parquet people.tsv
+Wrote 12 rows to people.tsv
+
+$ cat people.tsv
+id	name	city	age	score	joined	active
+1	Ana	Madrid	34	7.5	2021-03-14	true
+2	Ben	Paris	28	6.0	2022-07-01	false
+3	Carla	Madrid	45	9.25	2020-01-31	true
+4	Dan		19		2025-11-02	true
+5	Eva	Lisbon	52	8.0	2019-05-20	false
+6	Félix	Paris	38	5.5	2023-02-28	true
+7	Gina	Madrid	27	7.0	2024-02-29
+8	Hugo	Berlin	61	4.75	2018-09-09	true
+9	Inés	Lisbon	23	9.5	2025-06-15	false
+10	Jon		30	6.25	2022-12-31	true
+11	Karen	Berlin	41		2021-10-05	true
+12	Luis	Madrid	36	8.5	2020-04-01	false
+
+$ convert people.parquet bare.csv --no-header --quote none
+Wrote 12 rows to bare.csv
+
+$ cat bare.csv
+1,Ana,Madrid,34,7.5,2021-03-14,true
+2,Ben,Paris,28,6.0,2022-07-01,false
+3,Carla,Madrid,45,9.25,2020-01-31,true
+4,Dan,,19,,2025-11-02,true
+5,Eva,Lisbon,52,8.0,2019-05-20,false
+6,Félix,Paris,38,5.5,2023-02-28,true
+7,Gina,Madrid,27,7.0,2024-02-29,
+8,Hugo,Berlin,61,4.75,2018-09-09,true
+9,Inés,Lisbon,23,9.5,2025-06-15,false
+10,Jon,,30,6.25,2022-12-31,true
+11,Karen,Berlin,41,,2021-10-05,true
+12,Luis,Madrid,36,8.5,2020-04-01,false
+
+# Back from CSV with the same options: int32 comes back as int64 (guessed);
+# the dates don't match the format they weren't written in (#324).
+$ convert people.csv back.parquet --delimiter ; --decimal , --date-format %d/%m/%Y
+12 values didn't fit their column's type and were kept as text in the matching "errors" columns: joined (12).
+Saved back.parquet
+
+$ schema back.parquet
+id: int64
+name: string
+city: string
+age: int64
+score: float64
+joined: date
+joined errors: string
+active: bool
+
+$ head back.parquet -n 3
+   id │ name   │ city   │   age │   score │ joined │ joined errors │ active
+int64 │ string │ string │ int64 │ float64 │ date   │ string        │ bool
+──────┼────────┼────────┼───────┼─────────┼────────┼───────────────┼───────
+    1 │ Ana    │ Madrid │    34 │     7.5 │ null   │ 2021-03-14    │ true
+    2 │ Ben    │ Paris  │    28 │     6.0 │ null   │ 2022-07-01    │ false
+    3 │ Carla  │ Madrid │    45 │    9.25 │ null   │ 2020-01-31    │ true
+(3 of 12 rows)
+
+# Without the options, the guess reads what it can: numbers with a decimal
+# comma stay text.
+$ convert people.csv guessed.parquet --delimiter ;
+Saved guessed.parquet
+
+$ schema guessed.parquet
+id: int64
+name: string
+city: string
+age: int64
+score: string
+joined: date
+active: bool
+
+# Without a header, columns are numbered.
+$ convert bare.csv bare.parquet --no-header
+Saved bare.parquet
+
+$ schema bare.parquet
+column_1: int64
+column_2: string
+column_3: string
+column_4: int64
+column_5: float64
+column_6: date
+column_7: bool
+
+# JSON: one object per row; dates as text, and they come back as text
+# (#325).
+$ convert people.parquet people.json
+Wrote 12 rows to people.json
+
+$ convert people.json back-json.parquet
+Saved back-json.parquet
+
+$ schema back-json.parquet
+id: int64
+name: string
+city: string
+age: int64
+score: float64
+joined: string
+active: bool
+
+# Less common types through NDJSON: widths are lost, uint64 max comes back
+# as a float (#325), times and durations as text.
+$ convert types.parquet types.ndjson
+Wrote 4 rows to types.ndjson
+
+$ cat types.ndjson
+{"i8":-128,"u16":0,"u64":0,"f32":1.5,"dec":123.456,"time":"00:00:00","dur":"P0D","ts_tz":"2026-03-29T01:30:00+01:00","ts_ms":"1970-01-01T00:00:00","bin":"","big_text":"","dict":"red"}
+{"i8":0,"u16":1,"u64":1,"f32":-0.25,"dec":-0.001,"time":"12:30:15.500","dur":"PT1.5S","ts_tz":"2026-03-29T03:30:00+02:00","ts_ms":"2000-02-29T23:59:59","bin":"0001","big_text":"ñandú","dict":"green"}
+{"i8":null,"u16":null,"u64":null,"f32":null,"dec":null,"time":null,"dur":null,"ts_tz":null,"ts_ms":null,"bin":null,"big_text":null,"dict":null}
+{"i8":127,"u16":65535,"u64":18446744073709551615,"f32":3.4e38,"dec":999999999.999,"time":"23:59:59","dur":"PT86400S","ts_tz":"2026-10-25T02:30:00+01:00","ts_ms":"2038-01-19T03:14:08","bin":"76657461","big_text":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","dict":"red"}
+
+$ convert types.ndjson types-back.parquet
+Saved types-back.parquet
+
+$ schema types-back.parquet
+i8: int64
+u16: int64
+u64: float64
+f32: float64
+dec: float64
+time: string
+dur: string
+ts_tz: string
+ts_ms: string
+bin: string
+big_text: string
+dict: string
+
+# The format can be named when the extension doesn't say it.
+$ convert people.parquet people.txt --format ndjson
+Wrote 12 rows to people.txt
+
+$ convert people.txt from-txt.parquet --from ndjson
+Saved from-txt.parquet
+
+$ head from-txt.parquet -n 2
+   id │ name   │ city   │   age │   score │ joined     │ active
+int64 │ string │ string │ int64 │ float64 │ string     │ bool
+──────┼────────┼────────┼───────┼─────────┼────────────┼───────
+    1 │ Ana    │ Madrid │    34 │     7.5 │ 2021-03-14 │ true
+    2 │ Ben    │ Paris  │    28 │     6.0 │ 2022-07-01 │ false
+(2 of 12 rows)
+
+# An unknown extension is written as CSV.
+$ convert people.parquet people.txt
+Wrote 12 rows to people.txt
+
+$ cat people.txt
+id,name,city,age,score,joined,active
+1,Ana,Madrid,34,7.5,2021-03-14,true
+2,Ben,Paris,28,6.0,2022-07-01,false
+3,Carla,Madrid,45,9.25,2020-01-31,true
+4,Dan,,19,,2025-11-02,true
+5,Eva,Lisbon,52,8.0,2019-05-20,false
+6,Félix,Paris,38,5.5,2023-02-28,true
+7,Gina,Madrid,27,7.0,2024-02-29,
+8,Hugo,Berlin,61,4.75,2018-09-09,true
+9,Inés,Lisbon,23,9.5,2025-06-15,false
+10,Jon,,30,6.25,2022-12-31,true
+11,Karen,Berlin,41,,2021-10-05,true
+12,Luis,Madrid,36,8.5,2020-04-01,false

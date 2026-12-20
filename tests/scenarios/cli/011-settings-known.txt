@@ -1,0 +1,21 @@
+# Writer settings that don't work as they should yet.
+# known: #310
+# A column encoding takes effect (the dictionary is turned off for it).
+$ writer-settings people.parquet --column score --encoding byte-stream-split -o packed2.parquet
+Saved packed2.parquet
+
+$ writer-settings packed2.parquet
+Writer: format 2.x, 5 rows per row group
+column │ compression │ encoding          │ dictionary │ statistics │ bloom
+───────┼─────────────┼───────────────────┼────────────┼────────────┼──────
+id     │ snappy      │ plain             │ yes        │ chunk      │ no
+name   │ snappy      │ plain             │ yes        │ chunk      │ no
+city   │ snappy      │ plain             │ yes        │ chunk      │ no
+age    │ snappy      │ plain             │ yes        │ chunk      │ no
+score  │ snappy      │ byte_stream_split │ no         │ chunk      │ no
+joined │ snappy      │ plain             │ yes        │ chunk      │ no
+active │ snappy      │ plain             │ no         │ chunk      │ no
+
+# gzip levels are 0-9; the message says so plainly.
+$! writer-settings people.parquet --compression gzip --level 50
+veta-cli: gzip compression level must be 0-9

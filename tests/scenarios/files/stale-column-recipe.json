@@ -1,0 +1,23 @@
+{
+  "format": "veta-recipe",
+  "version": 2,
+  "name": "mistakes",
+  "steps": [
+    {
+      "rename": {
+        "names": [
+          [
+            "amount_text",
+            "amount"
+          ]
+        ]
+      }
+    },
+    {
+      "apply_formula": {
+        "name": "double",
+        "formula": "[amount_text] * 2"
+      }
+    }
+  ]
+}

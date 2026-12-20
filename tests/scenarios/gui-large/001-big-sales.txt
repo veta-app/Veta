@@ -1,0 +1,83 @@
+# The 2.1 GB sales file (150 million rows) in the app with a 256 MB memory
+# budget: it opens read as needed, the last row can be reached and edited,
+# Save writes the file over itself while it is still being read from, a
+# sort of every row runs, and Save As writes a sorted copy.
+
+$ make-big big.parquet 150000000
+
+$ memory 256M
+
+$ open big.parquet
+
+$ source
+read as needed
+
+$ status
+title: big.parquet — Veta
+rows: 150000000, columns: 5
+
+$ show 1-3
+row │ id    │ region │ day        │ amount  │ note
+    │ int64 │ string │ date       │ float64 │ string
+1   │ ▸0    │ North  │ 2020-01-01 │ null    │ note 0
+2   │ 1     │ South  │ 2020-01-02 │ 79.19   │ note 31
+3   │ 2     │ East   │ 2020-01-03 │ 158.38  │ note 62
+(150000000 rows)
+
+$ select 150000000 note
+
+$ type last
+
+$ key Enter
+
+$ show 149999999-150000000
+row       │ id        │ region │ day        │ amount  │ note
+          │ int64     │ string │ date       │ float64 │ string
+149999999 │ 149999998 │ West   │ 2023-11-03 │ 841.62  │ note 938
+150000000 │ 149999999 │ Centre │ 2023-11-04 │ 920.81  │ ▸last
+(150000000 rows)
+
+$ save
+
+$ status
+title: big.parquet — Veta
+rows: 150000000, columns: 5
+
+$ source
+read as needed
+
+$ steps
+1. Edited 1 cell
+
+$ select 150000000 note
+
+$ show 149999999-150000000
+row       │ id        │ region │ day        │ amount  │ note
+          │ int64     │ string │ date       │ float64 │ string
+149999999 │ 149999998 │ West   │ 2023-11-03 │ 841.62  │ note 938
+150000000 │ 149999999 │ Centre │ 2023-11-04 │ 920.81  │ ▸last
+(150000000 rows)
+
+$ select 1 amount
+
+$ click SortDescending
+
+$ show 1-3
+row │ id     │ region │ day        │ amount  │ note
+    │ int64  │ string │ date       │ float64 │ string
+1   │ 82321  │ South  │ 2020-05-31 │ ▸999.99 │ note 951
+2   │ 182321 │ South  │ 2024-03-27 │ 999.99  │ note 951
+3   │ 282321 │ South  │ 2023-01-22 │ 999.99  │ note 951
+(150000000 rows)
+
+$ steps
+1. Edited 1 cell
+2. Sorted by amount descending
+
+$ save sorted.parquet
+
+$ status
+title: sorted.parquet — Veta
+rows: 150000000, columns: 5
+
+$ rm sorted.parquet

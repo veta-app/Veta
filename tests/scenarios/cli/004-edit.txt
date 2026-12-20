@@ -1,0 +1,100 @@
+# Edit a file in place and into a copy: cells, rows, columns. Rows and
+# positions count from 1. Each command saves, so the next one reads the
+# result.
+$ set-cell people.parquet --row 2 --column name --value "Benjamín"
+Saved people.parquet
+
+$ set-cell people.parquet --row 4 --column city --value Porto
+Saved people.parquet
+
+$ set-cell people.parquet --row 1 --column score --null
+Saved people.parquet
+
+$ head people.parquet -n 4
+   id │ name     │ city   │   age │   score │ joined     │ active
+int64 │ string   │ string │ int32 │ float64 │ date       │ bool
+──────┼──────────┼────────┼───────┼─────────┼────────────┼───────
+    1 │ Ana      │ Madrid │    34 │    null │ 2021-03-14 │ true
+    2 │ Benjamín │ Paris  │    28 │     6.0 │ 2022-07-01 │ false
+    3 │ Carla    │ Madrid │    45 │    9.25 │ 2020-01-31 │ true
+    4 │ Dan      │ Porto  │    19 │    null │ 2025-11-02 │ true
+(4 of 12 rows)
+
+# Rows: two empty rows at the top, then remove them and the last row.
+$ insert-rows people.parquet --top --count 2
+Saved people.parquet
+
+$ head people.parquet -n 3
+   id │ name   │ city   │   age │   score │ joined     │ active
+int64 │ string │ string │ int32 │ float64 │ date       │ bool
+──────┼────────┼────────┼───────┼─────────┼────────────┼───────
+ null │ null   │ null   │  null │    null │ null       │ null
+ null │ null   │ null   │  null │    null │ null       │ null
+    1 │ Ana    │ Madrid │    34 │    null │ 2021-03-14 │ true
+(3 of 14 rows)
+
+$ remove-rows people.parquet --rows 1-2,14
+Saved people.parquet
+
+$ info people.parquet
+File:        people.parquet
+Size:        4.2 KiB (1.2 KiB uncompressed)
+Rows:        11
+Columns:     7
+Row groups:  3 (max 5 rows)
+Format:      2.x
+Created by:  parquet-rs version […]
+
+Metadata:
+  source = veta test files
+  team = qa
+  ARROW:schema = […]
+
+Writer: format 2.x, 5 rows per row group
+column │ compression │ encoding │ dictionary │ statistics │ bloom
+───────┼─────────────┼──────────┼────────────┼────────────┼──────
+id     │ snappy      │ plain    │ yes        │ chunk      │ no
+name   │ snappy      │ plain    │ yes        │ chunk      │ no
+city   │ snappy      │ plain    │ yes        │ chunk      │ no
+age    │ snappy      │ plain    │ yes        │ chunk      │ no
+score  │ snappy      │ plain    │ yes        │ chunk      │ no
+joined │ snappy      │ plain    │ yes        │ chunk      │ no
+active │ snappy      │ plain    │ no         │ chunk      │ no
+
+# Columns: rename, move, add, remove; -o writes a copy and keeps the file.
+$ rename-column people.parquet score points -o copy.parquet
+Saved copy.parquet
+
+$ move-column copy.parquet points --to 2
+Saved copy.parquet
+
+$ add-column copy.parquet email --type string --at 3
+Saved copy.parquet
+
+$ remove-column copy.parquet joined active
+Saved copy.parquet
+
+$ schema copy.parquet
+id: int64
+points: float64
+email: string
+name: string
+city: string
+age: int32
+
+$ schema people.parquet
+id: int64
+name: string
+city: string
+age: int32
+score: float64
+joined: date
+active: bool
+
+$ head copy.parquet -n 2
+   id │  points │ email  │ name     │ city   │   age
+int64 │ float64 │ string │ string   │ string │ int32
+──────┼─────────┼────────┼──────────┼────────┼──────
+    1 │    null │ null   │ Ana      │ Madrid │    34
+    2 │     6.0 │ null   │ Benjamín │ Paris  │    28
+(2 of 11 rows)

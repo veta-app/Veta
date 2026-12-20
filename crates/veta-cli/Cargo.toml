@@ -1,0 +1,29 @@
+[package]
+name = "veta-cli"
+description = "Command-line interface for Veta."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+veta-core.workspace = true
+veta-fmt.workspace = true
+clap.workspace = true
+mimalloc.workspace = true
+log.workspace = true
+
+[features]
+# The system allocator instead of mimalloc, to look into crashes (#352).
+system-alloc = []
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+veta-testkit.workspace = true
+
+[[bin]]
+name = "veta-cli"
+path = "src/main.rs"

@@ -1,0 +1,30 @@
+[package]
+name = "veta-gui"
+description = "iced desktop interface for Veta."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+veta-core.workspace = true
+veta-fmt.workspace = true
+iced.workspace = true
+rfd.workspace = true
+log.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+# Decision 121: the check for new versions (`platform/update.rs`).
+ureq.workspace = true
+rustls.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+uds_windows.workspace = true
+
+[dev-dependencies]
+veta-testkit.workspace = true
+
+[lints]
+workspace = true

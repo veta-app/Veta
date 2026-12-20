@@ -1,0 +1,46 @@
+# A Spanish CSV: ";" separator, "," decimals, "." thousands, day/month/year
+# dates. Expected once #302 is fixed (the exact design is the owner's): the
+# options take part in the type guess, and "x" among numbers is a value
+# that doesn't fit, handled by --on-error.
+# known: #302
+$ convert ventas_es.csv ventas.parquet --delimiter ; --decimal , --date-format %d/%m/%Y
+Saved ventas.parquet
+
+$ schema ventas.parquet
+fecha: date
+tienda: string
+importe: float64
+unidades: int64
+unidades errors: string
+
+$ head ventas.parquet
+fecha      │ tienda │ importe │ unidades │ unidades errors
+date       │ string │ float64 │ int64    │ string
+───────────┼────────┼─────────┼──────────┼────────────────
+2026-02-01 │ Centro │ 1234.5  │        3 │ null
+2026-02-02 │ Norte  │ 99.95   │        1 │ null
+2026-02-03 │ Centro │ null    │        2 │ null
+2026-02-04 │ Sur    │ 12.0    │ null     │ x
+
+# With --on-error null: "x" becomes null, no extra column.
+$ convert ventas_es.csv ventas2.parquet --delimiter ; --decimal , --date-format %d/%m/%Y --on-error null
+Saved ventas2.parquet
+
+$ schema ventas2.parquet
+fecha: date
+tienda: string
+importe: float64
+unidades: int64
+
+# With --on-error fail it stops.
+$! convert ventas_es.csv ventas3.parquet --delimiter ; --decimal , --date-format %d/%m/%Y --on-error fail
+
+# Without the options the columns stay text; nothing is lost.
+$ convert ventas_es.csv raw.parquet --delimiter ;
+Saved raw.parquet
+
+$ schema raw.parquet
+fecha: string
+tienda: string
+importe: string
+unidades: string

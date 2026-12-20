@@ -1,0 +1,12 @@
+{
+  "format": "veta-recipe",
+  "version": 2,
+  "name": "typo",
+  "steps": [
+    {
+      "drop_nulls": {
+        "columns": "raw_name"
+      }
+    }
+  ]
+}

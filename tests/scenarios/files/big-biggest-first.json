@@ -1,0 +1,8 @@
+{
+  "format": "veta-recipe",
+  "version": 2,
+  "name": "biggest first",
+  "steps": [
+    { "sort": { "keys": [["amount", "desc"], ["id", "asc"]] } }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "format": "veta-recipe",
+  "version": 2,
+  "name": "order lines per city",
+  "steps": [
+    {"keep_columns": {"columns": ["id", "address", "orders"]}},
+    {"unnest": {"column": "address"}},
+    {"drop_columns": {"columns": ["address.street", "address.zip"]}},
+    {"explode": {"column": "orders"}},
+    {"unnest": {"column": "orders"}},
+    {"filter": {"condition": "NOT is_null([orders.item])"}},
+    {"apply_formula": {"name": "total", "formula": "[orders.qty] * [orders.price]"}},
+    {"implode": {"keys": ["id", "address.city"], "columns": ["orders.item", "orders.qty", "total"]}}
+  ]
+}

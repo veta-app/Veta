@@ -1,0 +1,29 @@
+# Mistakes when editing: each stops with a message and leaves the file as
+# it was. Numbers in messages are the ones the user typed (#295).
+# known: #295
+$! set-cell people.parquet --row 13 --column name --value x
+veta-cli: row 13 is past the end (12 rows)
+
+$! set-cell people.parquet --row 0 --column name --value x
+veta-cli: row numbers start at 1
+
+$! set-cell people.parquet --row 1 --column age --value abc
+veta-cli: "abc" is not a valid int32
+
+$! set-cell people.parquet --row 1 --column nope --value x
+veta-cli: no column named "nope"
+
+$! remove-rows people.parquet --rows 13
+veta-cli: row 13 is past the end (12 rows)
+
+$! keep-rows people.parquet --rows 5-20
+veta-cli: row 20 is past the end (12 rows)
+
+$! move-column people.parquet name --to 9
+veta-cli: column position 9 is past the end (7 columns)
+
+$! add-column people.parquet name --type string
+veta-cli: A column named "name" already exists
+
+$! add-column people.parquet x --type colour
+veta-cli: unknown type "colour"; use e.g. string, int64, float64, bool, date, timestamp[ms], decimal(10, 2)

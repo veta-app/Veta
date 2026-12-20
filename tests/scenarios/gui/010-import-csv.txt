@@ -1,0 +1,68 @@
+# Import CSV files through the Import dialog: what it guesses, changing
+# its choices, and what happens to values that don't fit.
+$ import products.csv
+
+$ status
+title: Veta
+import: delimiter ',', decimal '.', header true, dates ISO, types int64, string, float64, bool, date
+dialog: Import
+
+$ ok
+
+$ status
+title: ● products.csv — Veta
+rows: 5, columns: 5
+
+$ show
+row │ id    │ product        │ price   │ in_stock │ added
+    │ int64 │ string         │ float64 │ bool     │ date
+1   │ ▸1    │ Pens           │ 1.2     │ true     │ 2026-01-05
+2   │ 2     │ Paper          │ 4.99    │ true     │ 2026-01-07
+3   │ 3     │ Ink            │ 18.5    │ false    │ 2026-02-01
+4   │ 4     │ Stapler, heavy │ 7.25    │ true     │ null
+5   │ 5     │ Folder         │ 0.85    │ null     │ 2026-03-10
+(5 rows)
+
+# A Spanish CSV: the dialog sees ";" and assumes decimal commas, but
+# guesses every column as text (#302).
+$ import ventas_es.csv
+
+$ status
+title: ● products.csv — Veta
+rows: 5, columns: 5
+import: delimiter ';', decimal ',', header true, dates ISO, types string, string, string, string
+dialog: Import
+
+# Tell it the dates are day/month/year and units are whole numbers; the "x"
+# goes to an errors column, and a banner says how many ("1 values": #315).
+$ fill date-format %d/%m/%Y
+
+$ fill 1 type Date
+
+$ fill 4 type Int64
+
+$ status
+title: ● products.csv — Veta
+rows: 5, columns: 5
+import: delimiter ';', decimal ',', header true, dates %d/%m/%Y, types date, string, string, int64
+dialog: Import
+
+$ ok
+1 values didn't fit their column's type and were kept as text in the matching "errors" columns: unidades (1).
+
+$ show
+row │ fecha       │ tienda │ importe  │ unidades │ unidades errors
+    │ date        │ string │ string   │ int64    │ string
+1   │ ▸2026-02-01 │ Centro │ 1.234,50 │ 3        │ null
+2   │ 2026-02-02  │ Norte  │ 99,95    │ 1        │ null
+3   │ 2026-02-03  │ Centro │ null     │ 2        │ null
+4   │ 2026-02-04  │ Sur    │ 12,00    │ null     │ x
+(4 rows)
+
+# The imported file is new: Save asks where (Save As here).
+$ save ventas.parquet
+
+$ status
+title: ventas.parquet — Veta
+rows: 4, columns: 5
+error: 1 values didn't fit their column's type and were kept as text in the matching "errors" columns: unidades (1).

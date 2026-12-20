@@ -1,0 +1,98 @@
+# A day's work from the command line: import a CSV, tidy it, look at it,
+# and hand it back as a European-style CSV.
+$ convert products.csv stock.parquet
+Saved stock.parquet
+
+# Keep the products in stock, by row numbers after looking at them.
+$ head stock.parquet
+   id │ product        │   price │ in_stock │ added
+int64 │ string         │ float64 │ bool     │ date
+──────┼────────────────┼─────────┼──────────┼───────────
+    1 │ Pens           │     1.2 │ true     │ 2026-01-05
+    2 │ Paper          │    4.99 │ true     │ 2026-01-07
+    3 │ Ink            │    18.5 │ false    │ 2026-02-01
+    4 │ Stapler, heavy │    7.25 │ true     │ null
+    5 │ Folder         │    0.85 │ null     │ 2026-03-10
+
+$ keep-rows stock.parquet --rows 1-2,4
+Saved stock.parquet
+
+$ rename-column stock.parquet product name
+Saved stock.parquet
+
+$ add-column stock.parquet supplier --type string
+Saved stock.parquet
+
+$ set-cell stock.parquet --row 3 --column supplier --value "Acme, S.L."
+Saved stock.parquet
+
+$ head stock.parquet
+   id │ name           │   price │ in_stock │ added      │ supplier
+int64 │ string         │ float64 │ bool     │ date       │ string
+──────┼────────────────┼─────────┼──────────┼────────────┼───────────
+    1 │ Pens           │     1.2 │ true     │ 2026-01-05 │ null
+    2 │ Paper          │    4.99 │ true     │ 2026-01-07 │ null
+    4 │ Stapler, heavy │    7.25 │ true     │ null       │ Acme, S.L.
+
+# Stats of the tidy file, as JSON for another tool.
+$ stats stock.parquet --column price --json
+[
+  {
+    "column": "price",
+    "type": "float64",
+    "count": 3,
+    "nulls": 0,
+    "distinct": 3,
+    "min": 1.2,
+    "max": 7.25,
+    "mean": 4.48,
+    "std_dev": 2.496090276145209,
+    "q1": 3.095,
+    "median": 4.99,
+    "q3": 6.12
+  }
+]
+
+# Out as CSV with ";" and a decimal comma: the comma in "Acme, S.L." needs
+# no quotes with ";", and prices read 1,2 / 4,99. (min and max of text: #297.)
+$ convert stock.parquet stock.csv --delimiter ; --decimal ,
+Wrote 3 rows to stock.csv
+
+$ cat stock.csv
+id;name;price;in_stock;added;supplier
+1;Pens;1,2;true;2026-01-05;
+2;Paper;4,99;true;2026-01-07;
+4;Stapler, heavy;7,25;true;;Acme, S.L.
+
+# And back in with the same options: the same table.
+$ convert stock.csv again.parquet --delimiter ; --decimal ,
+Saved again.parquet
+
+$ head again.parquet
+   id │ name           │   price │ in_stock │ added      │ supplier
+int64 │ string         │ float64 │ bool     │ date       │ string
+──────┼────────────────┼─────────┼──────────┼────────────┼───────────
+    1 │ Pens           │     1.2 │ true     │ 2026-01-05 │ null
+    2 │ Paper          │    4.99 │ true     │ 2026-01-07 │ null
+    4 │ Stapler, heavy │    7.25 │ true     │ null       │ Acme, S.L.
+
+# Text columns: lengths and the most frequent value.
+$ stats messy.parquet --column raw_name --column code --lengths --top
+column   │ type   │ count │ nulls │ distinct │ min │ max      │ mean │ std dev │   q1 │ median │   q3 │ length             │ most frequent
+─────────┼────────┼───────┼───────┼──────────┼─────┼──────────┼──────┼─────────┼──────┼────────┼──────┼────────────────────┼──────────────
+raw_name │ string │     9 │     1 │        9 │     │ hugo b.  │ null │    null │ null │   null │ null │ 0–14 (mean 8.7778) │   ana garcía
+code     │ string │     9 │     1 │        9 │     │ H-008-ES │ null │    null │ null │   null │ null │ 0–10 (mean 6.7778) │ A-001-ES
+
+# The last rows only, and rows past the end.
+$ keep-rows messy.parquet --bottom 2 -o last.parquet
+Saved last.parquet
+
+$ head last.parquet
+raw_name │ amount_text │ date_text  │ code     │ email
+string   │ string      │ string     │ string   │ string
+─────────┼─────────────┼────────────┼──────────┼─────────────────
+GINA     │  42         │ 15.03.2026 │ G-7-IT   │ gina@
+hugo b.  │ 0.001       │ 07/07/2007 │ H-008-ES │ hugo@example.com
+
+$! keep-rows messy.parquet --rows 9-12
+veta-cli: row 12 is past the end (10 rows)

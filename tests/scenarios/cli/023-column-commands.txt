@@ -1,0 +1,130 @@
+# Column commands on sales.parquet, one after another, each written to a
+# new file, then the mistakes a user makes with them.
+$ add-column sales.parquet note --type string --at 2 -o a.parquet
+Saved a.parquet
+$ add-column a.parquet shipped --type date -o b.parquet
+Saved b.parquet
+$ add-column b.parquet weight --type "decimal(6,3)" -o c.parquet
+Saved c.parquet
+$ rename-column c.parquet unit_price price -o d.parquet
+Saved d.parquet
+$ move-column d.parquet customer --to 1 -o e.parquet
+Saved e.parquet
+$ remove-column e.parquet day placed_at discount -o f.parquet
+Saved f.parquet
+$ schema f.parquet
+customer: string
+order_id: int64
+note: string
+region: string
+product: string
+qty: int32
+price: decimal(8, 2)
+shipped: date
+weight: decimal(6, 3)
+$ head f.parquet -n 3
+customer │ order_id │ note   │ region │ product │   qty │         price │ shipped │        weight
+string   │    int64 │ string │ string │ string  │ int32 │ decimal(8, 2) │ date    │ decimal(6, 3)
+─────────┼──────────┼────────┼────────┼─────────┼───────┼───────────────┼─────────┼──────────────
+Stark    │     1001 │ null   │ South  │ Stapler │     5 │          7.25 │ null    │          null
+Hooli    │     1002 │ null   │ East   │ Paper   │     9 │          4.99 │ null    │          null
+Umbrella │     1003 │ null   │ West   │ Folder  │     4 │          0.85 │ null    │          null
+(3 of 40 rows)
+
+# In place: the file itself changes.
+$ rename-column f.parquet note comment
+Saved f.parquet
+$ schema f.parquet
+customer: string
+order_id: int64
+comment: string
+region: string
+product: string
+qty: int32
+price: decimal(8, 2)
+shipped: date
+weight: decimal(6, 3)
+
+# "text" is taken as string.
+$ add-column f.parquet extra --type text
+Saved f.parquet
+
+# Mistakes: names that don't exist or are taken, positions out of range
+# (#341: the messages speak of rows and count from 0), a type Veta doesn't
+# know.
+$! add-column f.parquet extra2 --type words
+veta-cli: unknown type "words"; use e.g. string, int64, float64, bool, date, timestamp[ms], decimal(10, 2)
+$! rename-column f.parquet nope other
+veta-cli: No column named "nope"
+$! rename-column f.parquet qty price
+veta-cli: A column named "price" already exists
+$! add-column f.parquet qty --type int32
+veta-cli: A column named "qty" already exists
+$! add-column f.parquet extra --type int64 --at 0
+veta-cli: row numbers start at 1
+$! add-column f.parquet extra --type int64 --at 99
+veta-cli: Column position 98 is out of range
+$! move-column f.parquet qty --to 0
+veta-cli: row numbers start at 1
+$! move-column f.parquet qty --to 99
+veta-cli: Column position 98 is out of range
+$! remove-column f.parquet qty nope
+veta-cli: No column named "nope"
+
+# None of the failed commands changed the file.
+$ schema f.parquet
+customer: string
+order_id: int64
+comment: string
+region: string
+product: string
+qty: int32
+price: decimal(8, 2)
+shipped: date
+weight: decimal(6, 3)
+extra: string
+
+# Removing every column is allowed and saves a file with no columns and no
+# rows: the 40 rows go without a word, and head and stats print nothing
+# (#341).
+$ remove-column f.parquet order_id customer comment product qty price shipped weight region extra -o none.parquet
+Saved none.parquet
+$ info none.parquet
+File:        none.parquet
+Size:        175 B (0 B uncompressed)
+Rows:        0
+Columns:     0
+Row groups:  1 (max 1048576 rows)
+Format:      1.0
+Created by:  parquet-rs version […]
+
+Metadata:
+  ARROW:schema = […]
+
+Writer: format 1.0, 1048576 rows per row group
+column │ compression │ encoding │ dictionary │ statistics │ bloom
+───────┼─────────────┼──────────┼────────────┼────────────┼──────
+
+$ head none.parquet
+$ stats none.parquet
+column │ type │ count │ nulls │ distinct │ min │ max │ mean │ std dev │ q1 │ median │ q3
+───────┼──────┼───────┼───────┼──────────┼─────┼─────┼──────┼─────────┼────┼────────┼───
+
+# --memory: sizes as the help says, and one it can't read.
+$ head sales.parquet -n 1 --memory 512M
+order_id │ day        │ region │ product │   qty │    unit_price │       discount │ customer │ placed_at
+   int64 │ date       │ string │ string  │ int32 │ decimal(8, 2) │ decimal(22, 2) │ string   │ timestamp[us, UTC]
+─────────┼────────────┼────────┼─────────┼───────┼───────────────┼────────────────┼──────────┼─────────────────────
+    1001 │ 2026-01-08 │ South  │ Stapler │     5 │          7.25 │           0.05 │ Stark    │ 2026-01-01T21:11:00Z
+(1 of 40 rows)
+$ head sales.parquet -n 1 --memory 25%
+order_id │ day        │ region │ product │   qty │    unit_price │       discount │ customer │ placed_at
+   int64 │ date       │ string │ string  │ int32 │ decimal(8, 2) │ decimal(22, 2) │ string   │ timestamp[us, UTC]
+─────────┼────────────┼────────┼─────────┼───────┼───────────────┼────────────────┼──────────┼─────────────────────
+    1001 │ 2026-01-08 │ South  │ Stapler │     5 │          7.25 │           0.05 │ Stark    │ 2026-01-01T21:11:00Z
+(1 of 40 rows)
+$! head sales.parquet -n 1 --memory lots
+error: invalid value 'lots' for '--memory <SIZE>': "lots" is not a memory size; use e.g. 512M, 4G or 25%
+
+For more information, try '--help'.
+

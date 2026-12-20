@@ -1,0 +1,74 @@
+# Editing nested values from the command line: whole cells written as JSON
+# (lists, structs, maps, lists of structs, fixed-size lists), nulls inside
+# them, a new nested column; and what happens with the shown form.
+# (In these files a value in "…" is one argument; "" inside is a quote.)
+$ set-cell nested.parquet --row 2 --column tags --value "[""a"", ""b"", null]"
+Saved nested.parquet
+
+$ set-cell nested.parquet --row 2 --column address --value "{""street"": ""Main St 2"", ""city"": ""Oslo"", ""zip"": null}"
+Saved nested.parquet
+
+$ set-cell nested.parquet --row 2 --column counts --value "{""x"": 10, ""y"": null}"
+Saved nested.parquet
+
+$ set-cell nested.parquet --row 2 --column orders --value "[{""item"": ""Ink"", ""qty"": 1, ""price"": 18.5}]"
+Saved nested.parquet
+
+$ set-cell nested.parquet --row 2 --column point --value "[59.9, 10.75]"
+Saved nested.parquet
+
+$ convert nested.parquet nested.ndjson
+Wrote 6 rows to nested.ndjson
+
+$ cat nested.ndjson
+{"id":1,"address":{"street":"Calle Mayor 1","city":"Madrid","zip":28013},"tags":["new","vip"],"counts":{"a":1,"b":2},"orders":[{"item":"Pens","qty":2,"price":1.2},{"item":"Ink","qty":1,"price":18.5}],"point":[40.4,-3.7]}
+{"id":2,"address":{"street":"Main St 2","city":"Oslo","zip":null},"tags":["a","b",null],"counts":{"x":10,"y":null},"orders":[{"item":"Ink","qty":1,"price":18.5}],"point":[59.9,10.75]}
+{"id":3,"address":null,"tags":null,"counts":null,"orders":null,"point":null}
+{"id":4,"address":{"street":null,"city":"Lisbon","zip":1100},"tags":["vip"],"counts":{"a":5},"orders":[{"item":"Paper","qty":10,"price":4.99}],"point":[38.7,-9.1]}
+{"id":5,"address":{"street":"Unter den Linden 7","city":"Berlin","zip":10117},"tags":["old","new","sale"],"counts":{"c":3,"a":0},"orders":[{"item":"Folder","qty":3,"price":0.85},{"item":"Pens","qty":null,"price":1.2},{"item":"Stapler","qty":1,"price":7.25}],"point":[52.5,13.4]}
+{"id":6,"address":{"street":"Gran Vía 30","city":"Madrid","zip":null},"tags":["sale",null],"counts":{"b":7},"orders":[{"item":null,"qty":1,"price":null}],"point":[40.4,-3.7]}
+
+# The form the table shows, {street: …}, can't be written back (#336).
+$! set-cell nested.parquet --row 1 --column address --value "{street: Main, city: Oslo, zip: 1}"
+veta-cli: Not a valid struct<street: string, city: string, zip: int32> (write it as JSON, e.g. {"street": "text", "city": "text", "zip": 1}): key must be a string at line 1 column 2
+
+# A struct field alone can't be set.
+$! set-cell nested.parquet --row 1 --column address.city --value Oslo
+veta-cli: no column named "address.city"
+
+# Wrong shapes: messages in the JSON decoder's words (#336).
+$! set-cell nested.parquet --row 1 --column point --value "[1.0]"
+veta-cli: Not a valid fixed_size_list<float64, 2> (write it as JSON, e.g. [1.5]): Json error: whilst decoding field 'v': Incorrect number of elements for FixedSizeList, expected 2 but got 1
+
+$! set-cell nested.parquet --row 1 --column tags --value "a, b"
+veta-cli: Not a valid list<string> (write it as JSON, e.g. ["text"]): expected value at line 1 column 1
+
+$! set-cell nested.parquet --row 1 --column orders --value "[{""item"": ""Ink"", ""qty"": ""one""}]"
+veta-cli: Not a valid list<struct<item: string, qty: int32, price: float64>> (write it as JSON, e.g. [{"item": "text", "qty": 1, "price": 1.5}]): Json error: whilst decoding field 'v': whilst decoding field 'qty': failed to parse "one" as Int32
+
+# A new nested column.
+$ add-column nested.parquet scores --type list<int64> -o more.parquet
+Saved more.parquet
+
+$ set-cell more.parquet --row 1 --column scores --value "[1, 2, 3]"
+Saved more.parquet
+
+$ head more.parquet -n 2
+   id │ address                                  │ tags         │ counts             │ orders                                   │ point                       │ scores
+int64 │ struct<street: string, city: string, zi… │ list<string> │ map<string, int64> │ list<struct<item: string, qty: int32, p… │ fixed_size_list<float64, 2> │ list<int64>
+──────┼──────────────────────────────────────────┼──────────────┼────────────────────┼──────────────────────────────────────────┼─────────────────────────────┼────────────
+    1 │ {street: Calle Mayor 1, city: Madrid, z… │ [new, vip]   │ {a: 1, b: 2}       │ [{item: Pens, qty: 2, price: 1.2}, {ite… │ [40.4, -3.7]                │ [1, 2, 3]
+    2 │ {street: Main St 2, city: Oslo, zip: nu… │ [a, b, null] │ {x: 10, y: null}   │ [{item: Ink, qty: 1, price: 18.5}]       │ [59.9, 10.75]               │ null
+(2 of 6 rows)
+
+$ schema more.parquet
+id: int64
+address: struct
+  street: string
+  city: string
+  zip: int32
+tags: list<string>
+counts: map<string, int64>
+orders: list<struct<item: string, qty: int32, price: float64>>
+point: fixed_size_list<float64, 2>
+scores: list<int64>

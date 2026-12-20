@@ -1,0 +1,127 @@
+# Editing nested cells in the table: typing on a list adds the text as one
+# item (decision 41: nested values aren't typed as JSON); typing on a closed
+# struct goes into its first field (#337); clearing a cell, adding a struct
+# field from the right-click menu, and filtering by a nested value (#337).
+$ open nested.parquet
+
+$ select 2 tags
+
+$ key F2
+
+$ status
+title: nested.parquet — Veta
+rows: 6, columns: 6
+editing: ""
+
+$ key Escape
+
+# Text typed on an empty list: one item.
+$ type [x, y]
+
+$ key Enter
+
+$ select 2 tags
+
+$ cell
+"[1 item]"
+
+$ show 2-2
+row │ id    │ address                                            │ tags         │ counts             │ orders                                                 │ point
+    │ int64 │ struct<street: string, city: string, zip: int32>   │ list<string> │ map<string, int64> │ list<struct<item: string, qty: int32, price: float64>> │ fixed_size_list<float64, 2>
+2   │ 2     │ {street: Rue de Rivoli 5, city: Paris, zip: 75001} │ ▸[1 item]    │ {}                 │ []                                                     │ [2 items]
+(6 rows)
+
+# Typed again: a second item, not a list.
+$ select 2 tags
+
+$ type ["x", "y"]
+
+$ key Enter
+
+$ select 2 tags
+
+$ cell
+"[2 items]"
+
+$ show 2-2
+row │ id    │ address                                            │ tags         │ counts             │ orders                                                 │ point
+    │ int64 │ struct<street: string, city: string, zip: int32>   │ list<string> │ map<string, int64> │ list<struct<item: string, qty: int32, price: float64>> │ fixed_size_list<float64, 2>
+2   │ 2     │ {street: Rue de Rivoli 5, city: Paris, zip: 75001} │ ▸[2 items]   │ {}                 │ []                                                     │ [2 items]
+(6 rows)
+
+$ select 2 address
+
+$ type {"street": "Main St 2", "city": "Oslo", "zip": 150}
+
+$ key Enter
+
+$ select 2 address
+
+$ cell
+"{street: {\"street\": \"Main St 2\", \"city\": \"Oslo\", \"zip\": 150}, city: Paris, zip: 75001}"
+
+$ expand address
+
+$ show 2-2
+row │ id    │ address.street                                       │ address.city │ address.zip │ tags         │ counts             │ orders                                                 │ point
+    │ int64 │ string                                               │ string       │ int32       │ list<string> │ map<string, int64> │ list<struct<item: string, qty: int32, price: float64>> │ fixed_size_list<float64, 2>
+2   │ 2     │ ▸{"street": "Main St 2", "city": "Oslo", "zip": 150} │ Paris        │ 75001       │ [2 items]    │ {}                 │ []                                                     │ [2 items]
+(6 rows)
+
+$ collapse address.street
+
+# Clear a nested cell to null from the menu.
+$ select 1 counts
+
+$ menu ClearCell
+
+$ show 1-1
+row │ id    │ address                                           │ tags         │ counts             │ orders                                                 │ point
+    │ int64 │ struct<street: string, city: string, zip: int32>  │ list<string> │ map<string, int64> │ list<struct<item: string, qty: int32, price: float64>> │ fixed_size_list<float64, 2>
+1   │ 1     │ {street: Calle Mayor 1, city: Madrid, zip: 28013} │ [2 items]    │ ▸null              │ [2 items]                                              │ [2 items]
+(6 rows)
+
+# Add a field to the address struct: the column dialog asks its name (and
+# type, text by default).
+$ select 1 address
+
+$ menu AddField address
+
+$ status
+title: ● nested.parquet — Veta
+rows: 6, columns: 6
+dialog: ColumnDialog
+
+$ fill name country
+
+$ ok
+
+$ status
+title: ● nested.parquet — Veta
+rows: 6, columns: 6
+
+$ show 1-2
+row │ id    │ address                                                                                               │ tags         │ counts             │ orders                                                 │ point
+    │ int64 │ struct<street: string, city: string, zip: int32, country: string>                                     │ list<string> │ map<string, int64> │ list<struct<item: string, qty: int32, price: float64>> │ fixed_size_list<float64, 2>
+1   │ 1     │ ▸{street: Calle Mayor 1, city: Madrid, zip: 28013, country: null}                                     │ [2 items]    │ null               │ [2 items]                                              │ [2 items]
+2   │ 2     │ {street: {"street": "Main St 2", "city": "Oslo", "zip": 150}, city: Paris, zip: 75001, country: null} │ [2 items]    │ {}                 │ []                                                     │ [2 items]
+(6 rows)
+
+$ steps
+1. Edited 4 cells
+2. Added field address.country (string)
+
+# Keep only rows whose tags equal the selected cell's.
+$ select 1 tags
+
+$ menu KeepValue
+
+$ status
+title: ● nested.parquet — Veta
+rows: 6, columns: 6
+filter: showing tags equals "[2 items]"
+
+$ show
+row │ id    │ address                                                           │ tags         │ counts             │ orders                                                 │ point
+    │ int64 │ struct<street: string, city: string, zip: int32, country: string> │ list<string> │ map<string, int64> │ list<struct<item: string, qty: int32, price: float64>> │ fixed_size_list<float64, 2>
+(0 rows)

@@ -1,0 +1,16 @@
+{
+  "format": "veta-recipe",
+  "version": 2,
+  "name": "people rows",
+  "steps": [
+    "reverse",
+    { "drop_rows": { "rows": [0] } },
+    { "keep_rows": { "rows": { "from": 0, "to": 8 } } },
+    { "insert_rows": { "at": 2, "count": 1 } },
+    { "merge_columns": { "columns": ["name", "city"], "separator": " / ", "name": "who" } },
+    { "combine_columns": { "columns": ["age", "score"], "name": "numbers" } },
+    { "move_columns": { "columns": ["active"], "at": 0 } },
+    { "shift_all": { "rows": 1 } },
+    { "fill_null": { "column": "id", "with": "up" } }
+  ]
+}

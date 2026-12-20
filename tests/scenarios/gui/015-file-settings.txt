@@ -1,0 +1,141 @@
+# File metadata and writer settings through their dialogs, saved to a copy
+# and read back: a key added and one changed, column metadata, compression,
+# dictionary and statistics per column, the row group size. Compression
+# without a column number is the default for new columns, so no column here
+# changes to Zstd. Column metadata is named as the file's (#331).
+$ open people.parquet
+
+$ save original.parquet
+
+$ file-info original.parquet
+source = veta test files
+team = qa
+format V2, 3 row groups of up to 5 rows
+id: Snappy, Plain, dictionary true, statistics Chunk, bloom false
+name: Snappy, Plain, dictionary true, statistics Chunk, bloom false
+city: Snappy, Plain, dictionary true, statistics Chunk, bloom false
+age: Snappy, Plain, dictionary true, statistics Chunk, bloom false
+score: Snappy, Plain, dictionary true, statistics Chunk, bloom false
+joined: Snappy, Plain, dictionary true, statistics Chunk, bloom false
+active: Snappy, Plain, dictionary false, statistics Chunk, bloom false
+
+$ click FileMetadata
+
+$ status
+title: original.parquet — Veta
+rows: 12, columns: 7
+dialog: Metadata
+
+$ fill 2 value data team
+
+$ fill add
+
+$ fill 3 key reviewed
+
+$ fill 3 value 2026-12-17
+
+$ ok
+
+$ status
+title: ● original.parquet — Veta
+rows: 12, columns: 7
+
+$ steps
+1. Changed the file's metadata
+
+# Column metadata: scope 2 is the second column (name).
+$ click FileMetadata
+
+$ fill scope 2
+
+$ fill add
+
+$ fill 1 key unit
+
+$ fill 1 value person
+
+$ ok
+
+$ click WriterSettings
+
+$ status
+title: ● original.parquet — Veta
+rows: 12, columns: 7
+dialog: Writer
+
+$ fill row-group 4
+
+$ fill compression Zstd
+
+$ fill 2 compression Gzip
+
+$ fill 2 dictionary no
+
+$ fill 5 statistics Page
+
+$ fill 1 bloom yes
+
+$ ok
+
+$ steps
+1. Changed the file's metadata
+2. Changed the file's metadata
+3. Changed the writer settings
+
+$ save copy.parquet
+
+$ file-info copy.parquet
+source = veta test files
+team = data team
+reviewed = 2026-12-17
+format V2, 3 row groups of up to 4 rows
+id: Snappy, Plain, dictionary true, statistics Chunk, bloom true
+name: Gzip(None), DeltaByteArray, dictionary false, statistics Chunk, bloom false
+  unit = person
+city: Snappy, Plain, dictionary true, statistics Chunk, bloom false
+age: Snappy, Plain, dictionary true, statistics Chunk, bloom false
+score: Snappy, Plain, dictionary true, statistics Page, bloom false
+joined: Snappy, Plain, dictionary true, statistics Chunk, bloom false
+active: Snappy, Plain, dictionary false, statistics Chunk, bloom false
+
+# Bad input: an empty key is left out (but still adds a step, #331); the
+# same key twice and a row group of 0 are refused in the dialog.
+$ click FileMetadata
+
+$ fill add
+
+$ ok
+
+$ steps
+1. Changed the file's metadata
+2. Changed the file's metadata
+3. Changed the writer settings
+4. Changed the file's metadata
+
+$ click FileMetadata
+
+$ fill add
+
+$ fill 4 key team
+
+$ ok
+
+$ status
+title: ● copy.parquet — Veta
+rows: 12, columns: 7
+dialog: Metadata
+dialog error: Metadata key "team" appears twice
+
+$ key Escape
+
+$ click WriterSettings
+
+$ fill row-group 0
+
+$ ok
+
+$ status
+title: ● copy.parquet — Veta
+rows: 12, columns: 7
+dialog: Writer
+dialog error: Rows per row group must be a whole number above 0.

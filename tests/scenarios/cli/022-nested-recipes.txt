@@ -1,0 +1,63 @@
+# Recipes with the nested steps on nested.parquet. order-lines.json turns
+# the orders into one row per line and back into lists per id and city;
+# checked against DuckDB (unnest + list() group by). The float in Lisbon's
+# total is 10 × 4.99 as doubles give it.
+$ apply order-lines.json nested.parquet -o lines.parquet
+Applied 8 steps; saved lines.parquet
+$ schema lines.parquet
+id: int64
+address.city: string
+orders.item: list<string>
+orders.qty: list<int32>
+total: list<float64>
+$ convert lines.parquet lines.json
+Wrote 3 rows to lines.json
+$ cat lines.json
+[{"id":1,"address.city":"Madrid","orders.item":["Pens","Ink"],"orders.qty":[2,1],"total":[2.4,18.5]},{"id":4,"address.city":"Lisbon","orders.item":["Paper"],"orders.qty":[10],"total":[49.900000000000006]},{"id":5,"address.city":"Berlin","orders.item":["Folder","Pens","Stapler"],"orders.qty":[3,null,1],"total":[2.55,null,7.25]}]
+
+# Struct fields added and removed, also inside a list of structs; tags
+# exploded: an empty list and a null list each give one row with null.
+$ apply nested-fields.json nested.parquet -o fields.parquet
+Applied 6 steps; saved fields.parquet
+$ schema fields.parquet
+id: int64
+address: struct
+  street: string
+  city: string
+  country: string
+tags: string
+orders: list<struct<item: string, qty: int32, paid: bool>>
+$ head fields.parquet -n 20
+   id │ address                                  │ tags   │ orders
+int64 │ struct<street: string, city: string, co… │ string │ list<struct<item: string, qty: int32, p…
+──────┼──────────────────────────────────────────┼────────┼─────────────────────────────────────────
+    1 │ {street: Calle Mayor 1, city: Madrid, c… │ new    │ [{item: Pens, qty: 2, paid: null}, {ite…
+    1 │ {street: Calle Mayor 1, city: Madrid, c… │ vip    │ [{item: Pens, qty: 2, paid: null}, {ite…
+    2 │ {street: Rue de Rivoli 5, city: Paris, … │ null   │ []
+    3 │ null                                     │ null   │ null
+    4 │ {street: null, city: Lisbon, country: n… │ vip    │ [{item: Paper, qty: 10, paid: null}]
+    5 │ {street: Unter den Linden 7, city: Berl… │ old    │ [{item: Folder, qty: 3, paid: null}, {i…
+    5 │ {street: Unter den Linden 7, city: Berl… │ new    │ [{item: Folder, qty: 3, paid: null}, {i…
+    5 │ {street: Unter den Linden 7, city: Berl… │ sale   │ [{item: Folder, qty: 3, paid: null}, {i…
+    6 │ {street: Gran Vía 30, city: Madrid, cou… │ sale   │ [{item: null, qty: 1, paid: null}]
+    6 │ {street: Gran Vía 30, city: Madrid, cou… │ null   │ [{item: null, qty: 1, paid: null}]
+$ convert fields.parquet fields.ndjson
+Wrote 10 rows to fields.ndjson
+$ cat fields.ndjson
+{"id":1,"address":{"street":"Calle Mayor 1","city":"Madrid","country":null},"tags":"new","orders":[{"item":"Pens","qty":2,"paid":null},{"item":"Ink","qty":1,"paid":null}]}
+{"id":1,"address":{"street":"Calle Mayor 1","city":"Madrid","country":null},"tags":"vip","orders":[{"item":"Pens","qty":2,"paid":null},{"item":"Ink","qty":1,"paid":null}]}
+{"id":2,"address":{"street":"Rue de Rivoli 5","city":"Paris","country":null},"tags":null,"orders":[]}
+{"id":3,"address":null,"tags":null,"orders":null}
+{"id":4,"address":{"street":null,"city":"Lisbon","country":null},"tags":"vip","orders":[{"item":"Paper","qty":10,"paid":null}]}
+{"id":5,"address":{"street":"Unter den Linden 7","city":"Berlin","country":null},"tags":"old","orders":[{"item":"Folder","qty":3,"paid":null},{"item":"Pens","qty":null,"paid":null},{"item":"Stapler","qty":1,"paid":null}]}
+{"id":5,"address":{"street":"Unter den Linden 7","city":"Berlin","country":null},"tags":"new","orders":[{"item":"Folder","qty":3,"paid":null},{"item":"Pens","qty":null,"paid":null},{"item":"Stapler","qty":1,"paid":null}]}
+{"id":5,"address":{"street":"Unter den Linden 7","city":"Berlin","country":null},"tags":"sale","orders":[{"item":"Folder","qty":3,"paid":null},{"item":"Pens","qty":null,"paid":null},{"item":"Stapler","qty":1,"paid":null}]}
+{"id":6,"address":{"street":"Gran Vía 30","city":"Madrid","country":null},"tags":"sale","orders":[{"item":null,"qty":1,"paid":null}]}
+{"id":6,"address":{"street":"Gran Vía 30","city":"Madrid","country":null},"tags":null,"orders":[{"item":null,"qty":1,"paid":null}]}
+
+# The same recipes again on their own output: the first step that no
+# longer fits is named.
+$! apply nested-fields.json fields.parquet
+veta-cli: Recipe step 1: address already has a field "country"
+$! apply order-lines.json fields.parquet -o again.parquet
+veta-cli: Recipe step 3: no column named "address.zip"

@@ -1,0 +1,21 @@
+[package]
+name = "veta"
+description = "Parquet viewer and editor (desktop app)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+veta-core.workspace = true
+veta-gui.workspace = true
+clap.workspace = true
+mimalloc.workspace = true
+log.workspace = true
+
+[build-dependencies]
+embed-resource.workspace = true
+
+[lints]
+workspace = true

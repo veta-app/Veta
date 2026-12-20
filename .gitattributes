@@ -1,0 +1,6 @@
+# Windows batch files need CRLF.
+*.cmd text eol=crlf
+
+# Scenario files compare text exactly: keep Unix line endings on every OS.
+tests/scenarios/** text eol=lf
+tests/scenarios/**/*.parquet binary
