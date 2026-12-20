@@ -143,3 +143,34 @@ fn file_without_columns() {
         assert_eq!(saved.columns(), ["n"]);
     }
 }
+
+/// The logical type of `column` in the Parquet file at `path`.
+fn logical_type(path: &Path, column: &str) -> Option<parquet::basic::LogicalType> {
+    let reader = parquet::file::reader::SerializedFileReader::new(File::open(path).unwrap());
+    let metadata = parquet::file::reader::FileReader::metadata(&reader.unwrap()).clone();
+    let schema = metadata.file_metadata().schema_descr();
+    (0..schema.num_columns())
+        .map(|i| schema.column(i))
+        .find(|c| c.path().string() == column)
+        .unwrap()
+        .logical_type_ref()
+        .cloned()
+}
+
+#[test]
+fn uuid_columns_stay_uuid_after_an_edit() {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/scenarios/files/from-duckdb.parquet");
+    let uuid = Some(parquet::basic::LogicalType::Uuid);
+    assert_eq!(logical_type(&source, "uid"), uuid);
+    let dir = TempDir::new();
+    for (i, frame) in both(&source).into_iter().enumerate() {
+        let path = dir.join(&format!("{i}.parquet"));
+        let edited = frame.set_text(0, "id", Some("10")).unwrap();
+        let read = save(&edited, &path);
+        assert_eq!(logical_type(&path, "uid"), uuid);
+        let again = dir.join(&format!("{i}-again.parquet"));
+        save(&read, &again);
+        assert_eq!(logical_type(&again, "uid"), uuid, "kept on a second save");
+    }
+}

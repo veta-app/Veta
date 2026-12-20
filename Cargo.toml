@@ -17,7 +17,8 @@ veta-fmt = { path = "crates/veta-fmt" }
 veta-testkit = { path = "crates/veta-testkit" }
 
 arrow = { version = "60", features = ["chrono-tz"] }
-parquet = "60"
+# UUID and JSON logical types kept on save: decision 124.
+parquet = { version = "60", features = ["arrow_canonical_extension_types"] }
 iced = { version = "0.14", features = ["advanced"] }
 rfd = "0.17"
 # The logging facade iced and wgpu already use (decision 123).
