@@ -374,7 +374,7 @@ fn value_as_text<S: serde::Serializer>(
 ) -> std::result::Result<S::Ok, S::Error> {
     let text = value
         .as_ref()
-        .and_then(|a| array_value_to_string(a.as_ref(), 0).ok());
+        .and_then(|a| array_value_to_string(crate::display::durations_as_text(a).as_ref(), 0).ok());
     serializer.serialize_some(&text)
 }
 

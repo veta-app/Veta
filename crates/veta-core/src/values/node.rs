@@ -195,6 +195,7 @@ fn format_value(array: &ArrayRef, index: usize) -> Option<String> {
     if array.is_null(index) {
         return None;
     }
+    let array = crate::display::durations_as_text(array);
     let options = FormatOptions::default().with_null("null");
     let formatter = ArrayFormatter::try_new(array.as_ref(), &options).ok()?;
     Some(formatter.value(index).to_string())

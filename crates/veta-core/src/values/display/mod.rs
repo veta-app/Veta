@@ -9,6 +9,9 @@ use arrow::util::display::{ArrayFormatter, FormatOptions};
 
 use crate::error::Result;
 
+mod duration;
+pub use duration::{duration_text, durations_as_text, parse_duration};
+
 /// How dates and timestamps are written: chrono `strftime` patterns
 /// (`%d/%m/%Y`); `None` keeps ISO 8601. Check a pattern with
 /// [`DateFormats::sample_date`] or [`DateFormats::sample_timestamp`] first.
@@ -75,16 +78,19 @@ pub fn format_batch_with(
 ) -> Result<Vec<Vec<Option<String>>>> {
     // Nulls inside nested values are written out.
     let options = formats.options();
-    let formatters = batch
+    let columns = batch
         .columns()
+        .iter()
+        .map(durations_as_text)
+        .collect::<Vec<_>>();
+    let formatters = columns
         .iter()
         .map(|column| ArrayFormatter::try_new(column.as_ref(), &options))
         .collect::<std::result::Result<Vec<_>, _>>()?;
 
     Ok((0..batch.num_rows())
         .map(|row| {
-            batch
-                .columns()
+            columns
                 .iter()
                 .zip(&formatters)
                 .map(|(column, formatter)| {

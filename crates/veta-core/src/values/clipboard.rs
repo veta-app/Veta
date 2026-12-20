@@ -114,8 +114,9 @@ fn cell_texts(array: &dyn Array) -> Result<Vec<Option<String>>> {
             .map(|r| json.is_valid(r).then(|| json.value(r).to_owned()))
             .collect());
     }
+    let array = crate::display::durations_as_text(&arrow::array::make_array(array.to_data()));
     let options = arrow::util::display::FormatOptions::default().with_null("null");
-    let formatter = arrow::util::display::ArrayFormatter::try_new(array, &options)?;
+    let formatter = arrow::util::display::ArrayFormatter::try_new(array.as_ref(), &options)?;
     Ok((0..array.len())
         .map(|r| array.is_valid(r).then(|| formatter.value(r).to_string()))
         .collect())

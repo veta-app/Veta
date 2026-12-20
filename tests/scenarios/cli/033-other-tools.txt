@@ -43,15 +43,15 @@ took: duration[us]
 price: decimal(38, 2)
 
 $ head from-polars.parquet
-   id │ city   │ tags         │ point                          │ at                           │ took         │          price
-int64 │ string │ list<string> │ struct<x: float64, y: float64> │ timestamp[us, Europe/Madrid] │ duration[us] │ decimal(38, 2)
-──────┼────────┼──────────────┼────────────────────────────────┼──────────────────────────────┼──────────────┼───────────────
-    1 │ Madrid │ [a, b]       │ {x: 1.0, y: 2.0}               │ 2026-01-01T09:30:00+01:00    │ PT300S       │          10.50
-    2 │ Paris  │ []           │ {x: 0.5, y: null}              │ 2026-01-02T09:30:00+01:00    │ PT5400S      │           3.99
-    3 │ Madrid │ null         │ null                           │ 2026-01-03T09:30:00+01:00    │ P0D          │           0.01
-    4 │ null   │ [c]          │ {x: -1.0, y: 3.5}              │ 2026-01-04T09:30:00+01:00    │ PT3660S      │         100.00
-    5 │ Lisbon │ [a]          │ {x: 2.0, y: 0.0}               │ 2026-01-05T09:30:00+01:00    │ PT86400S     │           null
-    6 │ Paris  │ [b, c, d]    │ {x: 9.0, y: 9.0}               │ 2026-01-06T09:30:00+01:00    │ PT120S       │           7.25
+   id │ city   │ tags         │ point                          │ at                           │ took           │          price
+int64 │ string │ list<string> │ struct<x: float64, y: float64> │ timestamp[us, Europe/Madrid] │ duration[us]   │ decimal(38, 2)
+──────┼────────┼──────────────┼────────────────────────────────┼──────────────────────────────┼────────────────┼───────────────
+    1 │ Madrid │ [a, b]       │ {x: 1.0, y: 2.0}               │ 2026-01-01T09:30:00+01:00    │ 00:05:00       │          10.50
+    2 │ Paris  │ []           │ {x: 0.5, y: null}              │ 2026-01-02T09:30:00+01:00    │ 01:30:00       │           3.99
+    3 │ Madrid │ null         │ null                           │ 2026-01-03T09:30:00+01:00    │ 00:00:00       │           0.01
+    4 │ null   │ [c]          │ {x: -1.0, y: 3.5}              │ 2026-01-04T09:30:00+01:00    │ 01:01:00       │         100.00
+    5 │ Lisbon │ [a]          │ {x: 2.0, y: 0.0}               │ 2026-01-05T09:30:00+01:00    │ 1 day 00:00:00 │           null
+    6 │ Paris  │ [b, c, d]    │ {x: 9.0, y: 9.0}               │ 2026-01-06T09:30:00+01:00    │ 00:02:00       │           7.25
 
 $ stats from-polars.parquet --column price
 column │ type           │ count │ nulls │ distinct │ min  │ max    │  mean │ std dev │   q1 │ median │   q3
@@ -76,8 +76,8 @@ $ head polars-edited.parquet -n 2
    id │ city   │ tags         │ point                          │ at                           │ took         │          price
 int64 │ string │ list<string> │ struct<x: float64, y: float64> │ timestamp[us, Europe/Madrid] │ duration[us] │ decimal(38, 2)
 ──────┼────────┼──────────────┼────────────────────────────────┼──────────────────────────────┼──────────────┼───────────────
-   10 │ Madrid │ [a, b]       │ {x: 1.0, y: 2.0}               │ 2026-01-01T09:30:00+01:00    │ PT300S       │          10.50
-    2 │ Paris  │ []           │ {x: 0.5, y: null}              │ 2026-01-02T09:30:00+01:00    │ PT5400S      │           3.99
+   10 │ Madrid │ [a, b]       │ {x: 1.0, y: 2.0}               │ 2026-01-01T09:30:00+01:00    │ 00:05:00     │          10.50
+    2 │ Paris  │ []           │ {x: 0.5, y: null}              │ 2026-01-02T09:30:00+01:00    │ 01:30:00     │           3.99
 (2 of 6 rows)
 
 $ info from-duckdb.parquet
@@ -194,9 +194,9 @@ int32 │ string │ timestamp[us]       │ list<int64>
     3 │ null   │ 1999-12-31T23:59:59 │ []
 
 $ stats legacy.parquet --column seen
-column │ type          │ count │ nulls │ distinct │ min                 │ max                 │                    mean │   std dev │                      q1 │                  median │                      q3
-───────┼───────────────┼───────┼───────┼──────────┼─────────────────────┼─────────────────────┼─────────────────────────┼───────────┼─────────────────────────┼─────────────────────────┼────────────────────────
-seen   │ timestamp[us] │     2 │     1 │        2 │ 1999-12-31T23:59:59 │ 2026-05-01T12:00:00 │ 2013-03-01T17:59:59.500 │ 6800d 14h │ 2006-08-01T08:59:59.250 │ 2013-03-01T17:59:59.500 │ 2019-10-01T02:59:59.750
+column │ type          │ count │ nulls │ distinct │ min                 │ max                 │                    mean │            std dev │                      q1 │                  median │                      q3
+───────┼───────────────┼───────┼───────┼──────────┼─────────────────────┼─────────────────────┼─────────────────────────┼────────────────────┼─────────────────────────┼─────────────────────────┼────────────────────────
+seen   │ timestamp[us] │     2 │     1 │        2 │ 1999-12-31T23:59:59 │ 2026-05-01T12:00:00 │ 2013-03-01T17:59:59.500 │ 6800 days 14:23:15 │ 2006-08-01T08:59:59.250 │ 2013-03-01T17:59:59.500 │ 2019-10-01T02:59:59.750
 
 $ set-cell legacy.parquet --row 3 --column name --value z -o legacy-edited.parquet
 Saved legacy-edited.parquet

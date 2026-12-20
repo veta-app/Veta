@@ -265,7 +265,9 @@ fn text(value: &ArrayRef) -> Option<String> {
     if value.is_null(0) {
         return None;
     }
-    let text = arrow::compute::cast(value, &DataType::Utf8).ok()?;
+    // Durations as cells show them (#311).
+    let value = crate::display::durations_as_text(value);
+    let text = arrow::compute::cast(&value, &DataType::Utf8).ok()?;
     text.as_any()
         .downcast_ref::<StringArray>()
         .map(|s| s.value(0).to_owned())

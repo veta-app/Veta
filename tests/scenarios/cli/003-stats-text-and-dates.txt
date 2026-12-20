@@ -4,9 +4,9 @@
 # Checked against pandas: mean 2022-02-14 04:00, quartiles 2020-03-16 18:00,
 # 2022-02-16 12:00, 2023-05-30 12:00.
 $ stats people.parquet -c name -c city -c active -c joined
-column │ type   │ count │ nulls │ distinct │ min        │ max        │       mean │  std dev │         q1 │     median │         q3
-───────┼────────┼───────┼───────┼──────────┼────────────┼────────────┼────────────┼──────────┼────────────┼────────────┼───────────
-name   │ string │    12 │     0 │       12 │ null       │ null       │       null │     null │       null │       null │       null
-city   │ string │    10 │     2 │        4 │ null       │ null       │       null │     null │       null │       null │       null
-active │ bool   │    11 │     1 │        2 │ null       │ null       │       null │     null │       null │       null │       null
-joined │ date   │    12 │     0 │       12 │ 2018-09-09 │ 2025-11-02 │ 2022-02-14 │ 845d 21h │ 2020-03-17 │ 2022-02-17 │ 2023-05-31
+column │ type   │ count │ nulls │ distinct │ min        │ max        │       mean │           std dev │         q1 │     median │         q3
+───────┼────────┼───────┼───────┼──────────┼────────────┼────────────┼────────────┼───────────────────┼────────────┼────────────┼───────────
+name   │ string │    12 │     0 │       12 │ null       │ null       │       null │              null │       null │       null │       null
+city   │ string │    10 │     2 │        4 │ null       │ null       │       null │              null │       null │       null │       null
+active │ bool   │    11 │     1 │        2 │ null       │ null       │       null │              null │       null │       null │       null
+joined │ date   │    12 │     0 │       12 │ 2018-09-09 │ 2025-11-02 │ 2022-02-14 │ 845 days 21:16:34 │ 2020-03-17 │ 2022-02-17 │ 2023-05-31

@@ -123,7 +123,7 @@ veta-core/src/
                          writer/ (parallel Parquet writer), replace.rs
                          (write beside a file, rename over it), convert/
                          (CSV, JSON, encodings, export)
-  values/                display/ (cell text, types, paths), node (one
+  values/                display/ (cell text, types, paths, durations), node (one
                          value and its children, at any depth), parse/
                          (text to values, nested edits), clipboard
 veta-core/tests/         integration tests through the public API: one

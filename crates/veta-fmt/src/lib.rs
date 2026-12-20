@@ -56,53 +56,34 @@ pub fn format_float(x: f64) -> String {
 }
 
 /// A statistic held as a one-value array (min, max, mean, …) for display:
-/// floats as [`format_float`], durations as [`format_duration`], other
-/// values as Arrow shows them.
+/// floats as [`format_float`], durations as cells show them
+/// (`1 day 02:03:04`), other values as Arrow shows them.
 pub fn format_stat_value(value: &ArrayRef) -> String {
     use veta_core::arrow::array::AsArray;
-    use veta_core::arrow::datatypes::{Float64Type, Int64Type, TimeUnit};
+    use veta_core::arrow::datatypes::Float64Type;
     if value.is_empty() || value.is_null(0) {
         return String::new();
     }
     match value.data_type() {
         DataType::Float64 => format_float(value.as_primitive::<Float64Type>().value(0)),
-        DataType::Duration(unit) => {
-            let per_second = match unit {
-                TimeUnit::Second => 1.0,
-                TimeUnit::Millisecond => 1e3,
-                TimeUnit::Microsecond => 1e6,
-                TimeUnit::Nanosecond => 1e9,
-            };
-            let ints = veta_core::arrow::compute::cast(value, &DataType::Int64);
-            match ints {
-                Ok(ints) => {
-                    format_duration(ints.as_primitive::<Int64Type>().value(0) as f64 / per_second)
-                }
-                Err(_) => array_value_to_string(value.as_ref(), 0).unwrap_or_default(),
-            }
+        DataType::Duration(_) => {
+            let text = veta_core::display::durations_as_text(value);
+            array_value_to_string(text.as_ref(), 0).unwrap_or_default()
         }
         _ => array_value_to_string(value.as_ref(), 0).unwrap_or_default(),
     }
 }
 
-/// A length of time in seconds for display, in its two largest units:
-/// `3d 4h`, `2h 05m`, `1m 30s`, `12.5 s`.
+/// A length of time in seconds for display (a standard deviation), as
+/// cells show durations: `845 days 21:16:34`, `00:00:12.5`. To the second
+/// from a minute up, to the millisecond below.
 pub fn format_duration(seconds: f64) -> String {
-    let sign = if seconds < 0.0 { "-" } else { "" };
-    let s = seconds.abs();
-    let whole = s.round() as u64;
-    let (d, h, m, sec) = (
-        whole / 86_400,
-        whole / 3600 % 24,
-        whole / 60 % 60,
-        whole % 60,
-    );
-    match () {
-        _ if d > 0 => format!("{sign}{d}d {h}h"),
-        _ if h > 0 => format!("{sign}{h}h {m:02}m"),
-        _ if m > 0 => format!("{sign}{m}m {sec:02}s"),
-        _ => format!("{sign}{} s", format_float(s)),
-    }
+    let seconds = match seconds.abs() >= 60.0 {
+        true => seconds.round(),
+        false => seconds,
+    };
+    let millis = (seconds * 1_000.0).round() as i64;
+    veta_core::display::duration_text(millis, veta_core::arrow::datatypes::TimeUnit::Millisecond)
 }
 
 /// The median for display (`~` when estimated from a sample).
@@ -164,10 +145,13 @@ mod tests {
 
     #[test]
     fn durations() {
-        assert_eq!(format_duration(12.5), "12.5 s");
-        assert_eq!(format_duration(90.0), "1m 30s");
-        assert_eq!(format_duration(7500.0), "2h 05m");
-        assert_eq!(format_duration(-3.0 * 86_400.0 - 4.0 * 3600.0), "-3d 4h");
+        assert_eq!(format_duration(12.5), "00:00:12.5");
+        assert_eq!(format_duration(90.0), "00:01:30");
+        assert_eq!(format_duration(7500.0), "02:05:00");
+        assert_eq!(
+            format_duration(-3.0 * 86_400.0 - 4.0 * 3600.0),
+            "-3 days 04:00:00"
+        );
     }
 
     #[test]

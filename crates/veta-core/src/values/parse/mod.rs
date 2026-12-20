@@ -34,6 +34,11 @@ pub fn parse_value(text: Option<&str>, data_type: &DataType) -> Result<ArrayRef>
         return binary;
     }
     check_decimal_places(text, data_type)?;
+    if let DataType::Duration(unit) = data_type {
+        return crate::display::parse_duration(text, *unit)
+            .map(|v| duration_array(v, *unit))
+            .ok_or_else(|| invalid!(InvalidValue, value = text, data_type = type_name(data_type)));
+    }
     let input: ArrayRef = Arc::new(StringArray::from(vec![text]));
     let options = CastOptions {
         safe: false,
@@ -41,6 +46,21 @@ pub fn parse_value(text: Option<&str>, data_type: &DataType) -> Result<ArrayRef>
     };
     cast_with_options(&input, data_type, &options)
         .map_err(|_| invalid!(InvalidValue, value = text, data_type = type_name(data_type)))
+}
+
+/// One duration `value` in `unit`.
+fn duration_array(value: i64, unit: arrow::datatypes::TimeUnit) -> ArrayRef {
+    use arrow::array::{
+        DurationMicrosecondArray, DurationMillisecondArray, DurationNanosecondArray,
+        DurationSecondArray,
+    };
+    use arrow::datatypes::TimeUnit;
+    match unit {
+        TimeUnit::Second => Arc::new(DurationSecondArray::from(vec![value])),
+        TimeUnit::Millisecond => Arc::new(DurationMillisecondArray::from(vec![value])),
+        TimeUnit::Microsecond => Arc::new(DurationMicrosecondArray::from(vec![value])),
+        TimeUnit::Nanosecond => Arc::new(DurationNanosecondArray::from(vec![value])),
+    }
 }
 
 /// Refuses more decimals than a decimal column keeps (#314): they would be
