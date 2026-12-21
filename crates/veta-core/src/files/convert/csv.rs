@@ -172,7 +172,12 @@ pub(super) fn infer_csv(path: &Path, options: &CsvOptions) -> Result<SchemaRef> 
     let mut fields: Vec<Field> = schema
         .fields()
         .iter()
-        .map(|f| Field::new(f.name(), f.data_type().clone(), true))
+        .map(|f| match f.data_type() {
+            // A column with no values at all (or a file with only its
+            // header) is text, as in other tools, not Arrow's null (#330).
+            DataType::Null => Field::new(f.name(), DataType::Utf8, true),
+            t => Field::new(f.name(), t.clone(), true),
+        })
         .collect();
     // Arrow keeps a column as text when one value doesn't fit, and reads
     // neither decimal commas, thousands separators nor dates in another

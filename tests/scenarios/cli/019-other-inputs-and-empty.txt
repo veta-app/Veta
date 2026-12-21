@@ -14,8 +14,8 @@ veta-cli: products.csv is a CSV file and this command works on Parquet files; co
 $! info products.csv
 veta-cli: products.csv is a CSV file and this command works on Parquet files; convert it first: veta-cli convert products.csv products.parquet
 
-# A file with no rows. The set-cell message names row 0, and a CSV with
-# only a header comes back with null columns (#330).
+# A file with no rows: row commands say so, and a CSV with only a header
+# comes back with text columns (#330).
 $ schema empty.parquet
 id: int64
 name: string
@@ -73,7 +73,7 @@ int64 │ string │ date
  null │ null   │ null
 
 $! keep-rows empty.parquet --top 1
-veta-cli: there are only 0 rows
+veta-cli: the file has no rows
 
 $ convert empty.parquet empty.csv
 Wrote 0 rows to empty.csv
@@ -85,9 +85,9 @@ $ convert empty.csv empty-back.parquet
 Saved empty-back.parquet
 
 $ schema empty-back.parquet
-id: null
-name: null
-when: null
+id: string
+name: string
+when: string
 
 $ convert empty.parquet empty.json
 Wrote 0 rows to empty.json

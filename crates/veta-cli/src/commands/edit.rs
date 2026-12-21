@@ -66,6 +66,7 @@ impl RowsArgs {
 fn count(n: usize, num_rows: usize) -> Result<usize, Error> {
     match n {
         0 => Err(Error::Usage("the number of rows must be above 0".into())),
+        _ if num_rows == 0 => Err(Error::Usage("the file has no rows".into())),
         n if n > num_rows => Err(Error::Usage(format!("there are only {num_rows} rows"))),
         n => Ok(n),
     }
