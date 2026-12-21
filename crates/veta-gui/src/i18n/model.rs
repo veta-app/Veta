@@ -299,10 +299,8 @@ pub fn step_name(step: &Op) -> String {
             "ST_STEP_REMOVE_FIELD",
             &[("field", &field(column, path, name))],
         ),
-        Op::Shift { column, rows } => {
-            tr_count("ST_STEP_SHIFT", *rows as i64, &[("column", column)])
-        }
-        Op::ShiftAll { rows } => tr_count("ST_STEP_SHIFT_ALL", *rows as i64, &[]),
+        Op::Shift { column, rows } => tr_count("ST_STEP_SHIFT", *rows, &[("column", column)]),
+        Op::ShiftAll { rows } => tr_count("ST_STEP_SHIFT_ALL", *rows, &[]),
         Op::DropNulls { columns } => {
             tr_with("ST_STEP_DROP_NULLS", &[("columns", &columns_text(columns))])
         }
