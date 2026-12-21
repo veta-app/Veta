@@ -42,12 +42,12 @@ column │ type   │ count │ nulls │ distinct │ min  │ max  │ mean �
 ───────┼────────┼───────┼───────┼──────────┼──────┼──────┼──────┼─────────┼──────┼────────┼──────┼───────────────────┼──────────────
 code.3 │ string │     7 │     2 │        5 │ null │ null │ null │    null │ null │   null │ null │ 2–4 (mean 2.2857) │ ES
 
-# apply takes Parquet only, and says so poorly (#320); convert first.
+# apply takes Parquet only, and says to convert first (#320).
 $ convert messy.parquet messy.csv
 Wrote 10 rows to messy.csv
 
 $! apply clean-messy.json messy.csv -o clean2.parquet
-veta-cli: Parquet error: Parquet error: Invalid Parquet file. Corrupt footer
+veta-cli: messy.csv is a CSV file and this command works on Parquet files; convert it first: veta-cli convert messy.csv messy.parquet
 
 $ convert messy.csv messy2.parquet
 Saved messy2.parquet

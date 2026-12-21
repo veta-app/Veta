@@ -2,8 +2,7 @@
 # an output in a folder that doesn't exist, an extension Veta can't tell,
 # the same file as input and output (allowed: it is rewritten in place), a
 # CSV given where Parquet is wanted. File errors name the file in the same
-# words on every system (#354); a CSV is called a corrupt Parquet file
-# (#320).
+# words on every system (#354); a CSV is told to be converted first (#320).
 $! head nope.parquet
 veta-cli: nope.parquet: no such file or folder
 $! head .
@@ -32,6 +31,6 @@ veta-cli: nope.json: no such file or folder
 $! apply people.parquet people.parquet
 veta-cli: people.parquet: I/O error: stream did not contain valid UTF-8
 $! schema products.csv
-veta-cli: Parquet error: Parquet error: Invalid Parquet file. Corrupt footer
+veta-cli: products.csv is a CSV file and this command works on Parquet files; convert it first: veta-cli convert products.csv products.parquet
 $! meta list products.csv
-veta-cli: Parquet error: Parquet error: Invalid Parquet file. Corrupt footer
+veta-cli: products.csv is a CSV file and this command works on Parquet files; convert it first: veta-cli convert products.csv products.parquet

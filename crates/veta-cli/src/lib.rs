@@ -184,7 +184,7 @@ pub enum Command {
     Apply {
         /// Recipe file (.json).
         recipe: PathBuf,
-        /// The Parquet file.
+        /// The Parquet file (convert CSV or JSON first).
         file: PathBuf,
         #[command(flatten)]
         output: commands::Output,
@@ -361,6 +361,23 @@ pub(crate) fn open(path: &std::path::Path) -> Result<DataFrame, Error> {
     if path.is_dir() {
         let e = std::io::Error::from(std::io::ErrorKind::IsADirectory);
         return Err(Error::File(path.to_path_buf(), e));
+    }
+    // A CSV or JSON file would read as a Parquet file with a corrupt
+    // footer (#320): say what to do instead.
+    use commands::convert::FileFormat;
+    if let Some(format @ (FileFormat::Csv | FileFormat::Json | FileFormat::Ndjson)) =
+        FileFormat::from_path(path)
+    {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+        let kind = match format {
+            FileFormat::Csv => "CSV",
+            _ => "JSON",
+        };
+        return Err(Error::Usage(format!(
+            "{name} is a {kind} file and this command works on Parquet files; \
+             convert it first: veta-cli convert {name} {stem}.parquet"
+        )));
     }
     veta_core::read_parquet(path, true).map_err(|e| file_error(path, e))
 }

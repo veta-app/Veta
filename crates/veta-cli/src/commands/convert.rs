@@ -18,7 +18,7 @@ pub enum FileFormat {
 }
 
 impl FileFormat {
-    fn from_path(path: &Path) -> Option<Self> {
+    pub(crate) fn from_path(path: &Path) -> Option<Self> {
         let ext = path.extension()?.to_str()?.to_ascii_lowercase();
         Some(match ext.as_str() {
             "parquet" | "parq" | "pq" => Self::Parquet,

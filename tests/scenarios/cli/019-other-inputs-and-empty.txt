@@ -1,17 +1,18 @@
 # The reading commands on files that aren't Parquet, and on a Parquet file
 # with no rows. What works, and what each says when it doesn't.
-# Only Parquet is read, and the message doesn't say so (#320).
+# Only Parquet is read; for CSV and JSON the message says to convert
+# first (#320).
 $! head products.csv -n 2
-veta-cli: Parquet error: Parquet error: Invalid Parquet file. Corrupt footer
+veta-cli: products.csv is a CSV file and this command works on Parquet files; convert it first: veta-cli convert products.csv products.parquet
 
 $! schema events.ndjson
-veta-cli: Parquet error: Parquet error: Invalid Parquet file. Corrupt footer
+veta-cli: events.ndjson is a JSON file and this command works on Parquet files; convert it first: veta-cli convert events.ndjson events.parquet
 
 $! stats products.csv -c price
-veta-cli: Parquet error: Parquet error: Invalid Parquet file. Corrupt footer
+veta-cli: products.csv is a CSV file and this command works on Parquet files; convert it first: veta-cli convert products.csv products.parquet
 
 $! info products.csv
-veta-cli: Parquet error: Parquet error: Invalid Parquet file. Corrupt footer
+veta-cli: products.csv is a CSV file and this command works on Parquet files; convert it first: veta-cli convert products.csv products.parquet
 
 # A file with no rows. The set-cell message names row 0, and a CSV with
 # only a header comes back with null columns (#330).
