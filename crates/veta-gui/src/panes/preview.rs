@@ -63,6 +63,9 @@ pub struct Preview {
     shown: Option<Outcome>,
     /// The formula changed since `shown` (and isn't valid yet).
     stale: bool,
+    /// The formula as it stands has an error: what is shown is the last
+    /// valid one's (#319).
+    invalid: bool,
     /// The result is a filter's condition.
     filter: bool,
 }
@@ -103,6 +106,7 @@ impl Preview {
             return;
         }
         self.stale = true;
+        self.invalid = !valid;
         self.generation += 1;
         self.latest.store(self.generation, Ordering::Relaxed);
         self.pending = valid.then(|| formula.to_owned());
@@ -152,9 +156,10 @@ impl Preview {
             } => (columns, rows, *first),
         };
         let range = format!("{}–{}", first + 1, first + rows.len());
-        let title = match source.in_sight {
-            true => tr_with("ST_DLG_PREVIEW_IN_SIGHT", &[("rows", &range)]),
-            false => tr_with("ST_DLG_PREVIEW_BEFORE_STEP", &[("rows", &range)]),
+        let title = match (self.invalid, source.in_sight) {
+            (true, _) => tr("ST_DLG_PREVIEW_LAST_VALID"),
+            (false, true) => tr_with("ST_DLG_PREVIEW_IN_SIGHT", &[("rows", &range)]),
+            (false, false) => tr_with("ST_DLG_PREVIEW_BEFORE_STEP", &[("rows", &range)]),
         };
         let color = match self.stale {
             true => tokens.muted_text,

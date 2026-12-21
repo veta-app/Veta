@@ -315,6 +315,7 @@
   "ST_DLG_PREVIEW_EVERY_ROW": "No preview: the formula uses every row (totals, ranks or running values), so its values are computed when it is applied.",
   "ST_DLG_PREVIEW_IN_SIGHT": "Preview of rows {rows}, the rows in sight",
   "ST_DLG_PREVIEW_KEPT": "Kept",
+  "ST_DLG_PREVIEW_LAST_VALID": "The formula has an error. Below, the result of the last formula that worked.",
   "ST_DLG_PREVIEW_NO_ROWS": "No rows to preview.",
   "ST_DLG_PREVIEW_RESULT": "Result",
   "ST_DLG_PREVIEW_ROW": "Row",
