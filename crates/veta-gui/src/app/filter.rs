@@ -71,14 +71,15 @@ impl App {
             None => (None, self.tab(id).and_then(|t| t.grid.filter().cloned())),
         };
         let nested = nested_columns(&schema);
+        let selected = self
+            .selected_columns(id)
+            .and_then(|c| schema.fields().get(c.start).map(|f| f.name().clone()));
         let dialog = match filter {
-            Some(filter) => FilterDialog::edit(schema, &filter),
-            None => {
-                let selected = self
-                    .selected_columns(id)
-                    .and_then(|c| schema.fields().get(c.start).map(|f| f.name().clone()));
-                FilterDialog::new(schema, selected)
-            }
+            // A step is edited as it is; the filter shown gets a condition
+            // for the selected column.
+            Some(filter) if replace.is_some() => FilterDialog::edit(schema, &filter),
+            Some(filter) => FilterDialog::edit(schema, &filter).with_condition_on(selected),
+            None => FilterDialog::new(schema, selected),
         }
         .with_nested(nested);
         self.open_step_dialog(id, dialog, replace);

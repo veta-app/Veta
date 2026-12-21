@@ -1,5 +1,5 @@
-# Filter details that don't work as they should yet.
-# known: #303, #304
+# Filter details: the value keeps the case it was typed in, and a filter on
+# another column adds a condition for it.
 $ open people.parquet
 
 # The filter bar shows the value as typed (#303).

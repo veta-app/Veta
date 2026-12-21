@@ -4,7 +4,8 @@ use super::*;
 use crate::app::Banner;
 use iced::widget::column;
 
-/// Id of the first condition's value field, focused when the dialog opens.
+/// Id of the value field focused when the dialog opens (the first
+/// condition's, or the one added for the selected column).
 pub const FILTER_VALUE_ID: iced::widget::Id = iced::widget::Id::new("filter-value");
 
 /// Operators that apply to nested (struct, list, map) columns: equality
@@ -33,6 +34,8 @@ pub struct FilterDialog {
     /// Kept from an edited step: remove the matching rows.
     exclude: bool,
     error: Option<String>,
+    /// The condition whose value is focused when the dialog opens.
+    focused: usize,
 }
 
 /// Whether every condition or any of them must hold.
@@ -84,6 +87,7 @@ impl FilterDialog {
             matching: Matching::All,
             exclude: false,
             error: None,
+            focused: 0,
         }
     }
 
@@ -102,7 +106,29 @@ impl FilterDialog {
             },
             exclude: filter.exclude,
             error: None,
+            focused: 0,
         }
+    }
+
+    /// Adds a condition on `column` if none is on it, focused, as
+    /// spreadsheets add a filter per column (#304). A filter of one
+    /// condition then matches both.
+    pub fn with_condition_on(mut self, column: Option<String>) -> Self {
+        let Some(column) = column else { return self };
+        if self.conditions.iter().any(|c| c.column == column) {
+            return self;
+        }
+        if self.conditions.len() == 1 {
+            self.matching = Matching::All;
+        }
+        self.conditions.push(Condition {
+            column,
+            op: FilterOp::Equals,
+            value: String::new(),
+            case_sensitive: false,
+        });
+        self.focused = self.conditions.len() - 1;
+        self
     }
 
     /// Marks the columns with nested types (they offer fewer operators).
@@ -202,7 +228,7 @@ impl FilterDialog {
                 false => "ST_DLG_FILTER_VALUE",
             });
             let mut value = text_input(&placeholder, &c.value).width(Length::Fill);
-            if i == 0 {
+            if i == self.focused {
                 value = value.id(FILTER_VALUE_ID);
             }
             let ops: Vec<Labeled<FilterOp>> = if nested {
