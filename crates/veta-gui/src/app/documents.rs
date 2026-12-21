@@ -29,7 +29,7 @@ impl App {
             }
             Message::Opened(path, result) => {
                 self.opening.retain(|p| p != &path);
-                if !matches!(result, Ok(_)) {
+                if result.is_err() {
                     self.open_order.remove(&path);
                 }
                 match result.map(|loaded| loaded.take()) {
