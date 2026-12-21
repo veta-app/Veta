@@ -201,7 +201,7 @@ $! insert-rows people.parquet --at 14
 veta-cli: row 14 is past the end (12 rows)
 
 $! insert-rows people.parquet --top --count 0
-veta-cli: Nothing to insert
+veta-cli: nothing to insert
 
 $! remove-rows people.parquet --top 2 --rows 5
 error: the argument '--top <N>' cannot be used with '--rows <ROWS>'

@@ -28,8 +28,8 @@ placed_at: timestamp[us, UTC]
 # The recipe, applied a second time to its own result, filters on a column
 # no longer there.
 $! apply last-order.json last.parquet
-veta-cli: Recipe step 1: at character 2: no column named "region"
+veta-cli: recipe step 1: at character 2: no column named "region"
 
 # A spreadsheet habit: ISNULL instead of is_null; no hint (#333).
 $! apply excel-names-recipe.json sales.parquet
-veta-cli: Recipe step 1: at character 5: unknown function ISNULL
+veta-cli: recipe step 1: at character 5: unknown function ISNULL

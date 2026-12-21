@@ -54,11 +54,11 @@ Saved f.parquet
 $! add-column f.parquet extra2 --type words
 veta-cli: unknown type "words"; use e.g. string, int64, float64, bool, date, timestamp[ms], decimal(10, 2)
 $! rename-column f.parquet nope other
-veta-cli: No column named "nope"
+veta-cli: no column named "nope"
 $! rename-column f.parquet qty price
-veta-cli: A column named "price" already exists
+veta-cli: a column named "price" already exists
 $! add-column f.parquet qty --type int32
-veta-cli: A column named "qty" already exists
+veta-cli: a column named "qty" already exists
 $! add-column f.parquet extra --type int64 --at 0
 veta-cli: column positions start at 1
 $! add-column f.parquet extra --type int64 --at 99
@@ -68,7 +68,7 @@ veta-cli: column positions start at 1
 $! move-column f.parquet qty --to 99
 veta-cli: column position 99 is past the end (10 columns)
 $! remove-column f.parquet qty nope
-veta-cli: No column named "nope"
+veta-cli: no column named "nope"
 
 # None of the failed commands changed the file.
 $ schema f.parquet

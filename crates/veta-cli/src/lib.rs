@@ -263,7 +263,8 @@ impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Error::Core(veta_core::Error::Io(e)) => f.write_str(&io_text(e)),
-            Error::Core(e) => e.fmt(f),
+            // After "veta-cli: ", in lower case as the CLI's own (#327).
+            Error::Core(e) => f.write_str(&e.message()),
             Error::Io(e) => f.write_str(&io_text(e)),
             Error::File(path, e) => write!(f, "{}: {}", path.display(), io_text(e)),
             Error::Usage(msg) => f.write_str(msg),

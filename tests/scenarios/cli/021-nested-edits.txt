@@ -30,7 +30,7 @@ $ cat nested.ndjson
 
 # The form the table shows, {street: …}, can't be written back (#336).
 $! set-cell nested.parquet --row 1 --column address --value "{street: Main, city: Oslo, zip: 1}"
-veta-cli: Not a valid struct<street: string, city: string, zip: int32> (write it as JSON, e.g. {"street": "text", "city": "text", "zip": 1}): key must be a string at line 1 column 2
+veta-cli: not a valid struct<street: string, city: string, zip: int32> (write it as JSON, e.g. {"street": "text", "city": "text", "zip": 1}): key must be a string at line 1 column 2
 
 # A struct field alone can't be set.
 $! set-cell nested.parquet --row 1 --column address.city --value Oslo
@@ -38,13 +38,13 @@ veta-cli: no column named "address.city"
 
 # Wrong shapes: messages in the JSON decoder's words (#336).
 $! set-cell nested.parquet --row 1 --column point --value "[1.0]"
-veta-cli: Not a valid fixed_size_list<float64, 2> (write it as JSON, e.g. [1.5]): Json error: whilst decoding field 'v': Incorrect number of elements for FixedSizeList, expected 2 but got 1
+veta-cli: not a valid fixed_size_list<float64, 2> (write it as JSON, e.g. [1.5]): Json error: whilst decoding field 'v': Incorrect number of elements for FixedSizeList, expected 2 but got 1
 
 $! set-cell nested.parquet --row 1 --column tags --value "a, b"
-veta-cli: Not a valid list<string> (write it as JSON, e.g. ["text"]): expected value at line 1 column 1
+veta-cli: not a valid list<string> (write it as JSON, e.g. ["text"]): expected value at line 1 column 1
 
 $! set-cell nested.parquet --row 1 --column orders --value "[{""item"": ""Ink"", ""qty"": ""one""}]"
-veta-cli: Not a valid list<struct<item: string, qty: int32, price: float64>> (write it as JSON, e.g. [{"item": "text", "qty": 1, "price": 1.5}]): Json error: whilst decoding field 'v': whilst decoding field 'qty': failed to parse "one" as Int32
+veta-cli: not a valid list<struct<item: string, qty: int32, price: float64>> (write it as JSON, e.g. [{"item": "text", "qty": 1, "price": 1.5}]): Json error: whilst decoding field 'v': whilst decoding field 'qty': failed to parse "one" as Int32
 
 # A new nested column.
 $ add-column nested.parquet scores --type list<int64> -o more.parquet

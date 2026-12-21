@@ -22,7 +22,7 @@ $! move-column people.parquet name --to 9
 veta-cli: column position 9 is past the end (7 columns)
 
 $! add-column people.parquet name --type string
-veta-cli: A column named "name" already exists
+veta-cli: a column named "name" already exists
 
 $! add-column people.parquet x --type colour
 veta-cli: unknown type "colour"; use e.g. string, int64, float64, bool, date, timestamp[ms], decimal(10, 2)

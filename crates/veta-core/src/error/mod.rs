@@ -67,8 +67,10 @@ macro_rules! invalid {
 pub(crate) use invalid;
 
 impl Error {
-    /// The message in plain English, not capitalised (to compose).
-    fn message(&self) -> String {
+    /// The message in plain English, not capitalised, to follow a prefix
+    /// such as `veta-cli: ` (#327); [`Display`](fmt::Display) gives it as a
+    /// sentence.
+    pub fn message(&self) -> String {
         match self {
             Error::Io(e) => format!("I/O error: {e}"),
             Error::Parquet(e) => format!("Parquet error: {e}"),

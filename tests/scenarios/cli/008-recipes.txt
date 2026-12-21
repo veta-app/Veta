@@ -69,7 +69,7 @@ order_id │ region │ product │              total
 # Applying it twice fails at the step that no longer fits, and names it;
 # the file stays as it was.
 $! apply top-sales.json sales.parquet
-veta-cli: Recipe step 2: at character 1: no column named "qty"
+veta-cli: recipe step 2: at character 1: no column named "qty"
 
 $ head sales.parquet -n 1
 order_id │ region │ product │              total
@@ -81,11 +81,11 @@ order_id │ region │ product │              total
 # A step about a column the file doesn't have: the error names the step and
 # the column.
 $! apply broken-recipe.json people.parquet
-veta-cli: Recipe step 1: no column named "region"
+veta-cli: recipe step 1: no column named "region"
 
 # Not a recipe.
 $! apply products.csv people.parquet
-veta-cli: Recipe: expected value at line 1 column 1
+veta-cli: recipe: expected value at line 1 column 1
 
 # A missing recipe file.
 $! apply nothing.json people.parquet

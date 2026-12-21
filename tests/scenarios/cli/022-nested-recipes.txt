@@ -58,6 +58,6 @@ $ cat fields.ndjson
 # The same recipes again on their own output: the first step that no
 # longer fits is named.
 $! apply nested-fields.json fields.parquet
-veta-cli: Recipe step 1: address already has a field "country"
+veta-cli: recipe step 1: address already has a field "country"
 $! apply order-lines.json fields.parquet -o again.parquet
-veta-cli: Recipe step 3: no column named "address.zip"
+veta-cli: recipe step 3: no column named "address.zip"

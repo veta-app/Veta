@@ -36,7 +36,7 @@ unidades: int64
 
 # With --on-error fail it stops.
 $! convert ventas_es.csv ventas3.parquet --delimiter ; --decimal , --date-format %d/%m/%Y --on-error fail
-veta-cli: Row 4: "x" in column unidades is not a valid int64
+veta-cli: row 4: "x" in column unidades is not a valid int64
 
 # Without the options, day/month/year dates and decimal commas stay text;
 # nothing is lost.

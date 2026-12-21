@@ -81,7 +81,7 @@ active: bool
 
 # A recipe that ends in an error saves nothing.
 $! apply broken-recipe.json sales.parquet -o never.parquet
-veta-cli: Recipe step 2: at character 1: no column named "country"
+veta-cli: recipe step 2: at character 1: no column named "country"
 
 # Only the files written above: no temp files left.
 $ ls

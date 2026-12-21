@@ -69,7 +69,7 @@ Eva Lopez  │    35.0 │ 2026-02-01 │ E      │ 005    │ DE     │ eva@e
 # A formula naming a column renamed by an earlier step; the file is not
 # changed.
 $! apply stale-column-recipe.json messy.parquet
-veta-cli: Recipe step 2: at character 1: no column named "amount_text"
+veta-cli: recipe step 2: at character 1: no column named "amount_text"
 
 $ schema messy.parquet
 raw_name: string
@@ -80,4 +80,4 @@ email: string
 
 # A step written by hand with a mistake (#321).
 $! apply typo-recipe.json messy.parquet
-veta-cli: Recipe step 1 (drop_nulls): columns must be "all" or a list of column names, e.g. ["name"]
+veta-cli: recipe step 1 (drop_nulls): columns must be "all" or a list of column names, e.g. ["name"]
