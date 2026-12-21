@@ -6,7 +6,7 @@
   "steps": [
     {
       "filter": {
-        "condition": "lower([region]) = \"east\""
+        "condition": "lower([region]) = lower(\"East\")"
       }
     },
     {

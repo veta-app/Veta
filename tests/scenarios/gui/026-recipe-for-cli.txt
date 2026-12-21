@@ -39,7 +39,7 @@ $ fill name item
 $ ok
 
 $ steps
-1. Kept rows where region equals "east"
+1. Kept rows where region equals "East"
 2. Added column total = [qty] * [unit_price]
 3. Moved column total
 4. Sorted by total descending

@@ -19,7 +19,7 @@ title: ● people.parquet — Veta
 rows: 4, columns: 7
 
 $ steps
-1. Kept rows where city equals "madrid"
+1. Kept rows where city equals "Madrid"
 
 $ show
 row │ id    │ name   │ city    │ age   │ score   │ joined     │ active
@@ -74,7 +74,7 @@ row │ id    │ full_name │ city   │ age     │ score   │ joined     �
 (4 rows)
 
 $ steps
-1. Kept rows where city equals "madrid"
+1. Kept rows where city equals "Madrid"
 2. Renamed name to full_name
 3. Replaced "Madrid" with "MAD" in city
 4. Changed age to float64

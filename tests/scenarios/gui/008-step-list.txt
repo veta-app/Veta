@@ -28,7 +28,7 @@ $ click KeepRows
 $ steps
 1. Sorted by age descending
 2. Renamed name to who
-3. Kept rows where city equals "madrid"
+3. Kept rows where city equals "Madrid"
 
 $ show
 row │ id    │ who    │ city    │ age   │ score   │ joined     │ active
@@ -79,7 +79,7 @@ $ ok
 $ steps
 1. Sorted by age descending
 2. Renamed name to person
-3. Kept rows where city equals "madrid"
+3. Kept rows where city equals "Madrid"
 
 $ show 1-2
 row │ id    │ person │ city    │ age   │ score   │ joined     │ active
@@ -93,7 +93,7 @@ $ remove-step 1
 
 $ steps
 1. Renamed name to person
-2. Kept rows where city equals "madrid"
+2. Kept rows where city equals "Madrid"
 
 $ show
 row │ id    │ person │ city    │ age   │ score   │ joined     │ active
@@ -108,7 +108,7 @@ row │ id    │ person │ city    │ age   │ score   │ joined     │ ac
 $ move-step 2 1
 
 $ steps
-1. Kept rows where city equals "madrid"
+1. Kept rows where city equals "Madrid"
 2. Renamed name to person
 
 $ show 1-2
@@ -122,7 +122,7 @@ row │ id    │ person │ city    │ age   │ score   │ joined     │ ac
 $ remove-step 2
 
 $ steps
-1. Kept rows where city equals "madrid"
+1. Kept rows where city equals "Madrid"
 
 $ show 1-2
 row │ id    │ name   │ city    │ age   │ score   │ joined     │ active
