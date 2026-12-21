@@ -283,6 +283,7 @@
   "ST_DLG_FILTER_NOTE": "Values are read as the column's type. \"Aa\" matches text case-sensitively.",
   "ST_DLG_FILTER_TITLE": "Filter rows",
   "ST_DLG_FILTER_VALUE": "Value",
+  "ST_DLG_FILTER_VALUE_EXAMPLE": "{error}. Write it as, for example, {example}.",
   "ST_DLG_FORMAT_TITLE": "Format text",
   "ST_DLG_IMPORT_DATE_FORMAT": "Date format",
   "ST_DLG_IMPORT_DONT_FIT": "{n} don't fit",

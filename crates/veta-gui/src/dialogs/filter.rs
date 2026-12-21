@@ -183,7 +183,7 @@ impl FilterDialog {
             FilterMessage::Matching(matching) => self.matching = matching,
             FilterMessage::Cancel => {}
             FilterMessage::Apply => {
-                if let Err(error) = self.check_json() {
+                if let Err(error) = self.check_values() {
                     self.error = Some(error);
                     return None;
                 }
@@ -197,17 +197,39 @@ impl FilterDialog {
         None
     }
 
-    /// Values compared with nested columns must be JSON of their type
-    /// (other text would match no row).
-    fn check_json(&self) -> Result<(), String> {
+    /// Values compared with columns that aren't text must be values of
+    /// their type: JSON for nested columns, a date as dates are written,
+    /// and so on (other text would match no row, #334).
+    fn check_values(&self) -> Result<(), String> {
         for c in &self.conditions {
-            if !self.is_nested(&c.column) || !matches!(c.op, FilterOp::Equals | FilterOp::NotEquals)
-            {
+            let compared = c.op.needs_value()
+                && !matches!(
+                    c.op,
+                    FilterOp::Contains
+                        | FilterOp::NotContains
+                        | FilterOp::StartsWith
+                        | FilterOp::EndsWith
+                );
+            let Ok(field) = self.schema.field_with_name(&c.column) else {
                 continue;
-            }
-            if let Ok(field) = self.schema.field_with_name(&c.column) {
-                veta_core::values::parse_value(Some(&c.value), field.data_type())
-                    .map_err(|e| error_text(&e))?;
+            };
+            if compared && !is_text(field.data_type()) {
+                veta_core::values::parse_value(Some(c.value.trim()), field.data_type()).map_err(
+                    |e| match self.is_nested(&c.column) {
+                        // The error shows a JSON example already.
+                        true => error_text(&e),
+                        false => {
+                            let example = veta_core::values::json_example(field.data_type());
+                            tr_with(
+                                "ST_DLG_FILTER_VALUE_EXAMPLE",
+                                &[
+                                    ("error", &error_text(&e)),
+                                    ("example", &example.trim_matches('"')),
+                                ],
+                            )
+                        }
+                    },
+                )?;
             }
         }
         Ok(())

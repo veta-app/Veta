@@ -171,4 +171,4 @@ $ status
 title: people.parquet — Veta
 rows: 12, columns: 7
 dialog: FilterDialog
-dialog error: Can't compare int32 and string
+dialog error: "thirty" is not a valid int32. Write it as, for example, 1.

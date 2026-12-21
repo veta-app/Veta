@@ -91,7 +91,7 @@ row │ order_id │ day         │ region │ product │ qty   │ unit_price
 1   │ 1005     │ ▸2026-02-05 │ South  │ Pens    │ 3     │ 1.20          │ 0.05           │ Globex   │ 2026-01-03T21:55:00Z
 (12 rows)
 
-# A date typed another way: taken as text, 0 rows and no word why (#334).
+# A date typed another way: refused, with an example of how (#334).
 $ clear-filter
 
 $ click FilterRows
@@ -103,12 +103,14 @@ $ ok
 $ status
 title: sales.parquet — Veta
 rows: 40, columns: 9
-filter: showing day equals "08/01/2026"
+dialog: FilterDialog
+dialog error: "08/01/2026" is not a valid date. Write it as, for example, 2024-01-31.
 
 $ show 1-1
-row │ order_id │ day  │ region │ product │ qty   │ unit_price    │ discount       │ customer │ placed_at
-    │ int64    │ date │ string │ string  │ int32 │ decimal(8, 2) │ decimal(22, 2) │ string   │ timestamp[us, UTC]
-(0 rows)
+row │ order_id │ day         │ region │ product │ qty   │ unit_price    │ discount       │ customer │ placed_at
+    │ int64    │ date        │ string │ string  │ int32 │ decimal(8, 2) │ decimal(22, 2) │ string   │ timestamp[us, UTC]
+1   │ 1001     │ ▸2026-01-08 │ South  │ Stapler │ 5     │ 7.25          │ 0.05           │ Stark    │ 2026-01-01T21:11:00Z
+(40 rows)
 
 # Timestamps: a date alone compares with midnight UTC.
 $ clear-filter
@@ -136,7 +138,7 @@ row │ order_id │ day        │ region │ product │ qty   │ unit_price 
 3   │ 1003     │ 2026-01-22 │ West   │ Folder  │ 4     │ 0.85          │ 0.15           │ Umbrella │ 2026-01-02T21:33:00Z
 (3 rows)
 
-# A number column with text typed in: refused, in technical words (#334).
+# A number column with text typed in: refused, with an example (#334).
 $ clear-filter
 
 $ select 1 qty
@@ -151,7 +153,7 @@ $ status
 title: sales.parquet — Veta
 rows: 40, columns: 9
 dialog: FilterDialog
-dialog error: Can't compare int32 and string
+dialog error: "five" is not a valid int32. Write it as, for example, 1.
 
 $ key Escape
 

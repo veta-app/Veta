@@ -283,6 +283,7 @@
   "ST_DLG_FILTER_NOTE": "Los valores se leen con el tipo de la columna. «Aa» distingue mayúsculas y minúsculas.",
   "ST_DLG_FILTER_TITLE": "Filtrar filas",
   "ST_DLG_FILTER_VALUE": "Valor",
+  "ST_DLG_FILTER_VALUE_EXAMPLE": "{error}. Escríbelo, por ejemplo, como {example}.",
   "ST_DLG_FORMAT_TITLE": "Formato de texto",
   "ST_DLG_IMPORT_DATE_FORMAT": "Formato de fecha",
   "ST_DLG_IMPORT_DONT_FIT": "{n} no encajan",
