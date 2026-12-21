@@ -1,7 +1,7 @@
 # Formula columns: a new column from others, written in the Formula dialog;
 # mistakes are reported in the dialog, which stays open.
-# Notes: each column adds an "Added" and a "Moved" step (#316); errors start
-# with "Recipe step 1:" (#317); decimal products show float noise (#306).
+# Notes: each column adds an "Added" and a "Moved" step (#316); decimal
+# products show float noise (#306).
 $ open sales.parquet
 
 $ click CustomColumn
@@ -117,7 +117,7 @@ $ status
 title: ● sales.parquet — Veta
 rows: 40, columns: 14
 dialog: CustomDialog
-dialog error: Recipe step 1: at character 1: no column named "nope"
+dialog error: At character 1: no column named "nope"
 
 $ fill formula [region] * 2
 
@@ -127,7 +127,7 @@ $ status
 title: ● sales.parquet — Veta
 rows: 40, columns: 14
 dialog: CustomDialog
-dialog error: Recipe step 1: can't do arithmetic on string and int64
+dialog error: Can't do arithmetic on string and int64
 
 $ fill formula ([qty] + 
 
@@ -137,4 +137,4 @@ $ status
 title: ● sales.parquet — Veta
 rows: 40, columns: 14
 dialog: CustomDialog
-dialog error: Recipe step 1: at character 9: the expression is incomplete
+dialog error: At character 9: the expression is incomplete

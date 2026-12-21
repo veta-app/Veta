@@ -406,7 +406,16 @@ impl App {
             _ => Command::AppendSteps(steps),
         };
         let added = matches!(command, Command::AddStep(_));
-        doc.execute(command).map_err(|e| Banner::error(&e))?;
+        // The steps are one change made in a dialog, not a recipe: say
+        // what failed, without "Recipe step 1:" (#317).
+        doc.execute(command).map_err(|e| match &e {
+            veta_core::Error::Invalid(invalid)
+                if invalid.code == veta_core::error::ErrorCode::RecipeStep =>
+            {
+                Banner::error(invalid.cause.as_deref().unwrap_or(&e))
+            }
+            _ => Banner::error(&e),
+        })?;
         if added {
             doc.check_errors();
         }
