@@ -253,6 +253,9 @@ pub struct GridView {
     scroll_x: f32,
     /// The cursor cell: (row, screen column).
     selected: Option<(usize, usize)>,
+    /// The cursor's column when a refresh left no rows: when rows come
+    /// back, the cursor returns to the first row there (#344).
+    lost_column: Option<usize>,
     /// What is selected around the cursor cell.
     span: Span,
     /// First row of `cells`.
@@ -352,6 +355,7 @@ impl GridView {
             body_width: 800.0,
             scroll_x: 0.0,
             selected: None,
+            lost_column: None,
             span: Span::Cell,
             window_start: 0,
             cells: Vec::new(),

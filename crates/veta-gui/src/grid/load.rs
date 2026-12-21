@@ -144,10 +144,20 @@ impl GridView {
         }
         self.num_rows = num_rows;
         let before = self.selected;
-        self.selected = self.selected.and_then(|(r, c)| {
-            (self.num_rows > 0 && !self.columns.is_empty())
-                .then(|| (r.min(self.num_rows - 1), c.min(self.columns.len() - 1)))
-        });
+        let has_cells = self.num_rows > 0 && !self.columns.is_empty();
+        let (rows, columns) = (self.num_rows, self.columns.len());
+        self.selected = match (self.selected, has_cells) {
+            (Some((_, c)), false) => {
+                self.lost_column = Some(c);
+                None
+            }
+            (None, false) => None,
+            (Some((r, c)), true) => {
+                self.lost_column = None;
+                Some((r.min(rows - 1), c.min(columns - 1)))
+            }
+            (None, true) => self.lost_column.take().map(|c| (0, c.min(columns - 1))),
+        };
         if self.selected != before {
             self.set_item(None);
         }
