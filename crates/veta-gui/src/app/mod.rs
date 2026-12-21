@@ -538,7 +538,11 @@ impl App {
                 } else if self.dialog.is_some() {
                     self.dialog = None;
                     self.closing = None;
-                } else if self.edit.take().is_some() {
+                } else {
+                    // A cell edit is dropped; from the formula bar or
+                    // anywhere else, the keyboard goes back to the table,
+                    // as in spreadsheets (#307).
+                    self.edit = None;
                     return iced::widget::operation::focus(GRID_ID);
                 }
             }
