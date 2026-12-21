@@ -263,6 +263,8 @@ impl App {
             show_side_pane: true,
             side_tab: SideTab::default(),
             opening: Vec::new(),
+            open_order: Default::default(),
+            next_order: 0,
             errors: startup.errors,
             ribbon: Ribbon::default(),
             dialog: None,

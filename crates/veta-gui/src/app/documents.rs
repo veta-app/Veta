@@ -29,6 +29,9 @@ impl App {
             }
             Message::Opened(path, result) => {
                 self.opening.retain(|p| p != &path);
+                if !matches!(result, Ok(_)) {
+                    self.open_order.remove(&path);
+                }
                 match result.map(|loaded| loaded.take()) {
                     Ok(Some(document)) => {
                         log::info!("opened {}", file_kind(&path));
@@ -153,7 +156,7 @@ impl App {
             .unwrap_or_default();
         let mut document = Document::untitled(name);
         document.set_initial_writer_settings(self.config.new_files.settings());
-        self.add_tab(document);
+        self.add_tab(document, None);
     }
 
     /// Closes documents, asking about unsaved changes first. With `exit`,
@@ -289,6 +292,8 @@ impl App {
                 continue;
             }
             self.opening.push(path.clone());
+            let order = self.take_order();
+            self.open_order.insert(path.clone(), order);
             let worker_path = path.clone();
             if format == Some(veta_core::convert::ImportFormat::Json) {
                 let label = tr_with("ST_MSG_IMPORTING", &[("name", &file_label(&path))]);
@@ -323,7 +328,8 @@ impl App {
             document.set_initial_writer_settings(self.config.new_files.settings());
         }
         let job = document.memory_job();
-        self.add_tab(document);
+        let order = self.open_order.remove(path);
+        self.add_tab(document, order);
         self.config.add_recent(path);
         self.save_config();
         let focus = iced::widget::operation::focus(GRID_ID);
@@ -343,19 +349,39 @@ impl App {
         Task::batch([focus, task])
     }
 
-    fn add_tab(&mut self, document: Document) {
+    /// Adds a tab at its place in the tab order (`None`: the end), active
+    /// unless a file given after it is open already (#329).
+    fn add_tab(&mut self, document: Document, order: Option<u64>) {
         let mut grid = GridView::new(&document, self.table_text_size());
         // Start on the first cell, at the top left.
         grid.apply(GridEvent::Select { row: 0, column: 0 }, &document);
         // Paged files can be slow to read: scroll without waiting.
         grid.set_background(document.source_mode() == veta_core::source::SourceMode::Paged);
         let id = self.workbook.add(document);
-        self.tabs.push(Tab {
-            id,
-            grid,
-            expanded_steps: Default::default(),
-        });
-        self.active = Some(id);
+        let order = order.unwrap_or_else(|| self.take_order());
+        let at = self
+            .tabs
+            .iter()
+            .position(|t| t.order > order)
+            .unwrap_or(self.tabs.len());
+        self.tabs.insert(
+            at,
+            Tab {
+                id,
+                order,
+                grid,
+                expanded_steps: Default::default(),
+            },
+        );
+        if at == self.tabs.len() - 1 {
+            self.active = Some(id);
+        }
+    }
+
+    /// The next place in the tab order.
+    fn take_order(&mut self) -> u64 {
+        self.next_order += 1;
+        self.next_order
     }
 
     pub(super) fn find_open(&self, path: &Path) -> Option<DocumentId> {

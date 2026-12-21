@@ -48,6 +48,12 @@ pub(crate) struct App {
     pub(crate) side_tab: SideTab,
     /// Files currently being opened in the background.
     pub(crate) opening: Vec<PathBuf>,
+    /// The place in the tab order of each file being opened: files given
+    /// together get their tabs in the order given, whichever is read first
+    /// (#329).
+    pub(crate) open_order: std::collections::HashMap<PathBuf, u64>,
+    /// The next place in the tab order.
+    pub(crate) next_order: u64,
     /// Banners shown, oldest first.
     pub(crate) errors: Vec<Banner>,
     pub(crate) ribbon: Ribbon,
@@ -247,6 +253,8 @@ pub(crate) enum SideTab {
 #[derive(Debug)]
 pub(crate) struct Tab {
     pub(crate) id: DocumentId,
+    /// Its place in the tab order (see [`App::open_order`]).
+    pub(crate) order: u64,
     pub(crate) grid: GridView,
     /// Edit-cells steps whose edits are listed in the steps pane, by index.
     pub(crate) expanded_steps: std::collections::BTreeSet<usize>,

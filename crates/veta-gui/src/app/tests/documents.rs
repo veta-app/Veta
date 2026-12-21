@@ -30,6 +30,37 @@ fn opening_adds_and_focuses_tabs() {
 }
 
 #[test]
+fn files_opened_together_keep_their_order() {
+    let dir = TempDir::new();
+    let a = dir.join("a.parquet");
+    let b = dir.join("b.parquet");
+    fixtures::all_types(&a);
+    fixtures::mixed_settings(&b);
+    let mut app = app();
+    let _ = app.update(Message::FilesPicked(vec![a.clone(), b.clone()]));
+    // b is read first, then a: the tabs are still a, b, with b active.
+    for path in [&b, &a] {
+        let doc = Document::open(path).unwrap();
+        let _ = app.update(Message::Opened(path.clone(), Ok(Loaded::new(doc))));
+    }
+    let titles: Vec<_> = app
+        .tabs
+        .iter()
+        .map(|t| {
+            app.workbook
+                .get(t.id)
+                .unwrap()
+                .path()
+                .unwrap()
+                .to_path_buf()
+        })
+        .collect();
+    assert_eq!(titles, [a, b]);
+    assert_eq!(app.active, Some(app.tabs[1].id));
+    assert!(app.open_order.is_empty());
+}
+
+#[test]
 fn a_recent_file_that_is_gone_leaves_the_list() {
     let dir = TempDir::new();
     let a = dir.join("a.parquet");
