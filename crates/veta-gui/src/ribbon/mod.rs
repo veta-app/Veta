@@ -346,7 +346,7 @@ impl Context {
         use Action as A;
         let column = self.column != ColumnKind::None;
         match action {
-            A::New | A::Open | A::Import | A::LoadRecipe => true,
+            A::New | A::Open | A::Import => true,
             A::Undo => self.can_undo,
             A::Redo => self.can_redo,
             A::Copy => self.has_selection || column,
@@ -389,6 +389,7 @@ impl Context {
             | A::Save
             | A::SaveAs
             | A::Export
+            | A::LoadRecipe
             | A::SaveRecipe
             | A::FilterRows
             | A::WriterSettings

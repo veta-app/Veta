@@ -2,6 +2,9 @@
 # typed and pasted values, a list column, then Save As. Here Ctrl++ adds
 # the first row; in the app it did nothing because the table had no
 # keyboard focus after the dialog (UX 021, #350).
+# With no file open, Load Recipe is greyed out, as Save Recipe (#301).
+$! click LoadRecipe
+LoadRecipe is greyed out
 $ click New
 $ status
 title: Untitled — Veta
