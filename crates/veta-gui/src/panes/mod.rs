@@ -6,7 +6,7 @@ use crate::fonts::{text, text_input};
 use std::path::PathBuf;
 
 use crate::document::{Document, DocumentId, Status};
-use crate::i18n::{tr, tr_with};
+use crate::i18n::{tr, tr_count, tr_with};
 use iced::widget::{button, center, column, container, progress_bar, row, rule, scrollable};
 use iced::{Alignment, Background, Border, Color, Element, Length, Theme};
 use veta_core::source::SourceMode;
@@ -49,7 +49,11 @@ pub fn errors(errors: &[crate::app::Banner], ui: Ui) -> Element<'_, Message> {
         )
         .padding([6, 12])
         .width(Length::Fill)
-        .style(container::danger)
+        .style(if e.warning {
+            container::warning
+        } else {
+            container::danger
+        })
         .into()
     }))
     .into()

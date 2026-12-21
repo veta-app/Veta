@@ -1215,8 +1215,9 @@ fn status(app: &App) -> String {
             let _ = writeln!(out, "editor error: {error}");
         }
     }
-    for error in &app.errors {
-        let _ = writeln!(out, "error: {error}");
+    for banner in &app.errors {
+        let kind = if banner.warning { "warning" } else { "error" };
+        let _ = writeln!(out, "{kind}: {banner}");
     }
     if let Some(notice) = &app.notice {
         let _ = writeln!(out, "notice: {notice}");

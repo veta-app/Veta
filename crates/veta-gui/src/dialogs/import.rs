@@ -395,7 +395,7 @@ impl ImportDialog {
                     };
                     let failed = preview.failures.get(i).copied().unwrap_or(0);
                     let note = if failed > 0 {
-                        text(tr_with("ST_DLG_IMPORT_DONT_FIT", &[("n", &failed)]))
+                        text(tr_count("ST_DLG_IMPORT_DONT_FIT", failed as i64, &[]))
                             .size(11)
                             .style(iced::widget::text::danger)
                     } else {

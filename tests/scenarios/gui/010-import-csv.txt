@@ -34,7 +34,7 @@ import: delimiter ';', decimal ',', header true, dates ISO, types string, string
 dialog: Import
 
 # Tell it the dates are day/month/year; the "x" among the units goes to an
-# errors column, and a banner says how many ("1 values": #315).
+# errors column, and an amber banner says how many (#315).
 $ fill date-format %d/%m/%Y
 
 $ fill 1 type Date
@@ -48,7 +48,7 @@ import: delimiter ';', decimal ',', header true, dates %d/%m/%Y, types date, str
 dialog: Import
 
 $ ok
-1 values didn't fit their column's type and were kept as text in the matching "errors" columns: unidades (1).
+1 value didn't fit its column's type and was kept as text in the matching "errors" column: unidades (1).
 
 $ show
 row │ fecha       │ tienda │ importe │ unidades │ unidades errors
@@ -65,4 +65,4 @@ $ save ventas.parquet
 $ status
 title: ventas.parquet — Veta
 rows: 4, columns: 5
-error: 1 values didn't fit their column's type and were kept as text in the matching "errors" columns: unidades (1).
+warning: 1 value didn't fit its column's type and was kept as text in the matching "errors" column: unidades (1).

@@ -2,7 +2,7 @@
 //! holds no data (decision 123).
 
 use crate::i18n::errors::error_text;
-use crate::i18n::{tr, tr_with};
+use crate::i18n::{tr, tr_count, tr_with};
 use std::fmt::{self, Display};
 
 /// A banner: the text the user reads, and what the log says about it.
@@ -12,6 +12,9 @@ pub(crate) struct Banner {
     pub(crate) text: String,
     /// The message tag, plus a core error's data-free text when there is one.
     pub(crate) log: String,
+    /// Something to know rather than something that failed, such as an
+    /// import's values that didn't fit (#315): shown amber, not red.
+    pub(crate) warning: bool,
 }
 
 impl Banner {
@@ -20,6 +23,7 @@ impl Banner {
         Self {
             text: tr(tag),
             log: tag.to_owned(),
+            warning: false,
         }
     }
 
@@ -28,6 +32,17 @@ impl Banner {
         Self {
             text: tr_with(tag, values),
             log: tag.to_owned(),
+            warning: false,
+        }
+    }
+
+    /// A warning: message `tag` in its one or many form for `n` (see
+    /// [`tr_count`]), with `values`; only the tag is logged.
+    pub(crate) fn warning(tag: &str, n: i64, values: &[(&str, &dyn Display)]) -> Self {
+        Self {
+            text: tr_count(tag, n, values),
+            log: tag.to_owned(),
+            warning: true,
         }
     }
 
@@ -44,6 +59,7 @@ impl Banner {
         Self {
             text: tr_with(tag, &all),
             log: format!("{tag}: {}", error.log_text()),
+            warning: false,
         }
     }
 
@@ -57,6 +73,7 @@ impl Banner {
         Self {
             text: error_text(error),
             log: error.log_text(),
+            warning: false,
         }
     }
 }

@@ -13,7 +13,7 @@ use veta_core::recipe::{FillWith, Op};
 use veta_core::values::node::{Node, NodeKind};
 use veta_core::{Columns, OnError, Order, Rows, SplitBy, TextOp};
 
-use super::{tr, tr_with};
+use super::{tr, tr_count, tr_with};
 
 /// A model enum shown by a translated label.
 pub trait Label: Copy {
@@ -299,8 +299,10 @@ pub fn step_name(step: &Op) -> String {
             "ST_STEP_REMOVE_FIELD",
             &[("field", &field(column, path, name))],
         ),
-        Op::Shift { column, rows } => tr_with("ST_STEP_SHIFT", &[("column", column), ("n", rows)]),
-        Op::ShiftAll { rows } => tr_with("ST_STEP_SHIFT_ALL", &[("n", rows)]),
+        Op::Shift { column, rows } => {
+            tr_count("ST_STEP_SHIFT", *rows as i64, &[("column", column)])
+        }
+        Op::ShiftAll { rows } => tr_count("ST_STEP_SHIFT_ALL", *rows as i64, &[]),
         Op::DropNulls { columns } => {
             tr_with("ST_STEP_DROP_NULLS", &[("columns", &columns_text(columns))])
         }
@@ -392,9 +394,10 @@ pub(crate) fn import_report(report: &ImportReport) -> Option<crate::app::Banner>
         Some(OnError::ErrorColumn) => "ST_IMPORT_REPORT_ERROR_COLUMNS",
         _ => "ST_IMPORT_REPORT_NULL",
     };
-    Some(crate::app::Banner::with(
+    Some(crate::app::Banner::warning(
         tag,
-        &[("n", &total), ("columns", &columns.join(", "))],
+        total as i64,
+        &[("columns", &columns.join(", "))],
     ))
 }
 

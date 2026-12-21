@@ -335,7 +335,7 @@ impl CastDialog {
         } else if p.checked == 0 {
             tr("ST_DLG_CAST_NO_ROWS")
         } else if p.failed == 0 {
-            tr_with("ST_DLG_CAST_ALL_CONVERT", &[("n", &p.checked)])
+            tr_count("ST_DLG_CAST_ALL_CONVERT", p.checked as i64, &[])
         } else {
             let examples: Vec<String> = p.examples.iter().map(|e| format!("{e:?}")).collect();
             tr_with(

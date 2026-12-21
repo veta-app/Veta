@@ -244,8 +244,8 @@ impl RowsDialog {
             RowAction::Insert => {
                 tr_with("ST_DLG_ROWS_INSERT_NOTE", &[("end", &(self.num_rows + 1))])
             }
-            RowAction::Delete => tr_with("ST_DLG_ROWS_REMOVE_NOTE", &[("n", &self.num_rows)]),
-            RowAction::Keep => tr_with("ST_DLG_ROWS_KEEP_NOTE", &[("n", &self.num_rows)]),
+            RowAction::Delete => tr_count("ST_DLG_ROWS_REMOVE_NOTE", self.num_rows as i64, &[]),
+            RowAction::Keep => tr_count("ST_DLG_ROWS_KEEP_NOTE", self.num_rows as i64, &[]),
         };
         body = body.push(text(note).color(tokens.muted_text));
         if let Some(error) = &self.error {

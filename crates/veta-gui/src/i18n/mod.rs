@@ -126,6 +126,21 @@ pub fn tr_with(tag: &str, values: &[(&str, &dyn Display)]) -> String {
     text
 }
 
+/// `tag`'s text for a count `n`, filled in as `{n}` with `values`: the
+/// one form `<tag>_ONE` when `n` is 1 and that text exists (#315), else
+/// `tag` itself: "1 value didn't fit", "3 values didn't fit".
+pub fn tr_count(tag: &str, n: i64, values: &[(&str, &dyn Display)]) -> String {
+    let one = format!("{tag}_ONE");
+    let tag = if n.abs() == 1 && Translations::global().has(&one) {
+        &one
+    } else {
+        tag
+    };
+    let mut all = values.to_vec();
+    all.push(("n", &n));
+    tr_with(tag, &all)
+}
+
 /// The supported language closest to `locale` (e.g. a system locale such as
 /// `es_MX.UTF-8`): the same language, else English.
 pub fn closest_language(locale: &str) -> &'static str {
@@ -170,6 +185,18 @@ mod tests {
                 "{tag}"
             );
         }
+    }
+
+    #[test]
+    fn counts_pick_the_one_form() {
+        assert_eq!(tr_count("ST_STATUS_ROWS", 1, &[]), "1 row");
+        assert_eq!(tr_count("ST_STATUS_ROWS", 3, &[]), "3 rows");
+        assert_eq!(
+            tr_count("ST_STEP_SHIFT_ALL", -1, &[]),
+            "Shifted all columns by -1 row"
+        );
+        // Without a one form, the tag's own text.
+        assert_eq!(tr_count("ST_GRID_MORE", 1, &[]), "… 1 more");
     }
 
     #[test]

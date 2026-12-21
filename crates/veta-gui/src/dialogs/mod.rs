@@ -10,7 +10,7 @@ use crate::document::{Command, Condition, Filter, FilterOp};
 use crate::fonts::{checkbox, pick_list, text, text_input};
 use crate::i18n::errors::error_text;
 use crate::i18n::model::Labeled;
-use crate::i18n::{tr, tr_with};
+use crate::i18n::{tr, tr_count, tr_with};
 use iced::widget::{Space, button, container, row, scrollable};
 use iced::{Alignment, Border, Element, Length, Theme};
 use veta_core::arrow::array::ArrayRef;
