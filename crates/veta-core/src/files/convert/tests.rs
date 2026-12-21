@@ -413,3 +413,33 @@ fn utf16_split_across_chunks() {
     let joined = String::from_utf8([first, second].concat()).unwrap();
     assert_eq!(joined, text);
 }
+
+#[test]
+fn guess_follows_most_values_and_separators() {
+    let dir = TempDir::new();
+    let path = dir.join("es.csv");
+    std::fs::write(
+        &path,
+        "amount;units;mixed;code\n1.234,50;3;1;A1\n99,95;1;2,5;B2\n12,00;x;3;C3\n7;4;4;4\n",
+    )
+    .unwrap();
+    let options = CsvOptions {
+        delimiter: b';',
+        decimal: ',',
+        thousands: Some('.'),
+        ..CsvOptions::default()
+    };
+    let schema = preview_csv(&path, &options, 10).unwrap().schema;
+    let types: Vec<&DataType> = schema.fields().iter().map(|f| f.data_type()).collect();
+    // Thousands dots read; three in four whole numbers is enough; floats
+    // fit more values than whole numbers; one number in four isn't enough.
+    assert_eq!(
+        types,
+        [
+            &DataType::Float64,
+            &DataType::Int64,
+            &DataType::Float64,
+            &DataType::Utf8,
+        ]
+    );
+}

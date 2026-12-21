@@ -71,6 +71,10 @@ pub struct ConvertArgs {
     /// CSV decimal separator.
     #[arg(long, default_value = ".")]
     pub decimal: char,
+    /// CSV thousands separator, or "none" (default: "." with a "," decimal
+    /// separator, otherwise none).
+    #[arg(long, value_name = "CHAR")]
+    pub thousands: Option<String>,
     /// Format of CSV dates and timestamps, e.g. "%d/%m/%Y" (default: ISO 8601).
     #[arg(long, value_name = "FORMAT")]
     pub date_format: Option<String>,
@@ -83,6 +87,22 @@ pub struct ConvertArgs {
     /// CSV values that don't fit their column's type.
     #[arg(long, value_enum, default_value = "column")]
     pub on_error: OnErrorArg,
+}
+
+/// The thousands separator: as given, or "." with a decimal comma.
+fn thousands(given: Option<&str>, decimal: char) -> Result<Option<char>, Error> {
+    let mut chars = match given {
+        None => return Ok((decimal == ',').then_some('.')),
+        Some("none") => return Ok(None),
+        Some(text) => text.chars(),
+    };
+    match (chars.next(), chars.next()) {
+        (Some(c), None) if c != decimal => Ok(Some(c)),
+        _ => Err(Error::Usage(format!(
+            "--thousands takes one character other than the decimal separator, or \"none\" (got \"{}\")",
+            given.unwrap_or_default()
+        ))),
+    }
 }
 
 /// Converts a file between formats.
@@ -166,6 +186,7 @@ pub fn convert(args: ConvertArgs, out: &mut impl Write) -> Result<(), Error> {
                     InputEncoding::Utf16be => TextEncoding::Utf16Be,
                 },
                 decimal: args.decimal,
+                thousands: thousands(args.thousands.as_deref(), args.decimal)?,
                 date_format: args.date_format.clone(),
                 on_error: match args.on_error {
                     OnErrorArg::Column => veta_core::OnError::ErrorColumn,

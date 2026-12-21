@@ -220,6 +220,8 @@ impl ImportDialog {
             header: self.header,
             encoding: self.encoding,
             decimal: self.decimal.char(),
+            // As usual with a decimal comma (#302).
+            thousands: (self.decimal.char() == ',').then_some('.'),
             types: (!self.types.is_empty()).then(|| self.types.clone()),
             date_format: Some(self.date_format.trim().to_owned()).filter(|f| !f.is_empty()),
             on_error: self.on_error,

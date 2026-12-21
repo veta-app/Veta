@@ -51,7 +51,7 @@ fn convert_column(
         to: field.data_type().clone(),
         options: CastOptions {
             decimal: options.decimal,
-            thousands: None,
+            thousands: options.thousands,
             format: options.date_format.clone().filter(|_| {
                 matches!(
                     field.data_type(),
@@ -174,40 +174,51 @@ pub(super) fn infer_csv(path: &Path, options: &CsvOptions) -> Result<SchemaRef> 
         .iter()
         .map(|f| Field::new(f.name(), f.data_type().clone(), true))
         .collect();
-    // With a decimal comma, numbers look like text to arrow, and so do
-    // dates in another format than ISO: check the sample ourselves.
-    let mut guesses = Vec::new();
-    if options.decimal != '.' {
-        guesses.push((DataType::Float64, None));
-    }
+    // Arrow keeps a column as text when one value doesn't fit, and reads
+    // neither decimal commas, thousands separators nor dates in another
+    // format than ISO: check the sample ourselves (#302).
+    let mut guesses = vec![(DataType::Int64, None), (DataType::Float64, None)];
     if let Some(format) = &options.date_format {
         guesses.push((date_type(format), Some(format.clone())));
     }
-    if !guesses.is_empty() && fields.iter().any(|f| f.data_type() == &DataType::Utf8) {
+    if fields.iter().any(|f| f.data_type() == &DataType::Utf8) {
         let sample = read_csv_text(path, options, &text_schema(&schema), INFER_ROWS)?;
         for (i, field) in fields.iter_mut().enumerate() {
             let column = sample.column(i);
             if field.data_type() != &DataType::Utf8 || column.len() == column.null_count() {
                 continue;
             }
+            // The type most values fit; the first of a tie.
+            let values = column.len() - column.null_count();
+            let mut best: Option<(&DataType, usize)> = None;
             for (to, format) in &guesses {
                 let cast = Cast {
                     column: field.name().clone(),
                     to: to.clone(),
                     options: CastOptions {
                         decimal: options.decimal,
+                        thousands: options.thousands,
                         format: format.clone(),
                         ..CastOptions::default()
                     },
                 };
-                if cast.preview(column).failed == 0 {
-                    *field = Field::new(field.name(), to.clone(), true);
-                    break;
+                let preview = cast.preview(column);
+                if mostly_fit(&preview, values) && best.is_none_or(|(_, f)| preview.failed < f) {
+                    best = Some((to, preview.failed));
                 }
+            }
+            if let Some((to, _)) = best {
+                *field = Field::new(field.name(), to.clone(), true);
             }
         }
     }
     Ok(Arc::new(Schema::new(fields)))
+}
+
+/// Whether a type fits a column: at least three in four of its `values`
+/// (not empty) convert. The others follow the import's `on_error`.
+fn mostly_fit(preview: &crate::transforms::cast::CastPreview, values: usize) -> bool {
+    values > 0 && preview.failed < values && preview.failed * 4 <= values
 }
 
 /// The type of values written with date `format`: a timestamp when it

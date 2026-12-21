@@ -55,6 +55,9 @@ pub struct CsvOptions {
     pub encoding: TextEncoding,
     /// Decimal separator in numbers.
     pub decimal: char,
+    /// Thousands separator in numbers, left out when reading them
+    /// (`1.234,50`); `None` for none.
+    pub thousands: Option<char>,
     /// Column types; `None` guesses them from the first rows.
     pub types: Option<Vec<DataType>>,
     /// Format of date and timestamp columns (`%d/%m/%Y`, …, as in Change
@@ -72,6 +75,7 @@ impl Default for CsvOptions {
             header: true,
             encoding: TextEncoding::Utf8,
             decimal: '.',
+            thousands: None,
             types: None,
             date_format: None,
             on_error: OnError::ErrorColumn,

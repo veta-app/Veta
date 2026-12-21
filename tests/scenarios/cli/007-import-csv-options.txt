@@ -1,9 +1,10 @@
 # A Spanish CSV: ";" separator, "," decimals, "." thousands, day/month/year
-# dates. Expected once #302 is fixed (the exact design is the owner's): the
-# options take part in the type guess, and "x" among numbers is a value
-# that doesn't fit, handled by --on-error.
-# known: #302
+# dates. The options take part in the type guess: a column is a number or a
+# date when at least three in four values fit, and "x" among numbers is a
+# value that doesn't fit, handled by --on-error. With a "," decimal
+# separator the thousands one is "." unless --thousands says otherwise.
 $ convert ventas_es.csv ventas.parquet --delimiter ; --decimal , --date-format %d/%m/%Y
+1 values didn't fit their column's type and were kept as text in the matching "errors" columns: unidades (1).
 Saved ventas.parquet
 
 $ schema ventas.parquet
@@ -15,15 +16,16 @@ unidades errors: string
 
 $ head ventas.parquet
 fecha      │ tienda │ importe │ unidades │ unidades errors
-date       │ string │ float64 │ int64    │ string
+date       │ string │ float64 │    int64 │ string
 ───────────┼────────┼─────────┼──────────┼────────────────
-2026-02-01 │ Centro │ 1234.5  │        3 │ null
-2026-02-02 │ Norte  │ 99.95   │        1 │ null
-2026-02-03 │ Centro │ null    │        2 │ null
-2026-02-04 │ Sur    │ 12.0    │ null     │ x
+2026-02-01 │ Centro │  1234.5 │        3 │ null
+2026-02-02 │ Norte  │   99.95 │        1 │ null
+2026-02-03 │ Centro │    null │        2 │ null
+2026-02-04 │ Sur    │    12.0 │     null │ x
 
 # With --on-error null: "x" becomes null, no extra column.
 $ convert ventas_es.csv ventas2.parquet --delimiter ; --decimal , --date-format %d/%m/%Y --on-error null
+1 values didn't fit their column's type and were imported as null: unidades (1).
 Saved ventas2.parquet
 
 $ schema ventas2.parquet
@@ -34,13 +36,17 @@ unidades: int64
 
 # With --on-error fail it stops.
 $! convert ventas_es.csv ventas3.parquet --delimiter ; --decimal , --date-format %d/%m/%Y --on-error fail
+veta-cli: Row 4: "x" in column unidades is not a valid int64
 
-# Without the options the columns stay text; nothing is lost.
+# Without the options, day/month/year dates and decimal commas stay text;
+# nothing is lost.
 $ convert ventas_es.csv raw.parquet --delimiter ;
+1 values didn't fit their column's type and were kept as text in the matching "errors" columns: unidades (1).
 Saved raw.parquet
 
 $ schema raw.parquet
 fecha: string
 tienda: string
 importe: string
-unidades: string
+unidades: int64
+unidades errors: string
