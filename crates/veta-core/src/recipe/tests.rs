@@ -322,7 +322,7 @@ fn errors() {
         code(Recipe::from_json(
             r#"{"format": "veta-recipe", "version": 2, "steps": [{"frobnicate": {}}]}"#
         )),
-        ErrorCode::Recipe
+        ErrorCode::RecipeStepText
     );
     // The step that fails is named, with why.
     let recipe = Recipe::new(
