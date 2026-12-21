@@ -95,7 +95,8 @@ Wrote 0 rows to empty.json
 $ cat empty.json
 []
 
-# A folder, a missing file and a CSV file named .parquet (#296, #305).
+# A folder, a missing file and a CSV file named .parquet: each named, the
+# last as not a Parquet file (#296, #305).
 $! head .
 veta-cli: .: a folder, not a file
 
@@ -106,4 +107,4 @@ $ convert products.csv fake.parquet --format csv
 Wrote 5 rows to fake.parquet
 
 $! head fake.parquet
-veta-cli: Parquet error: Parquet error: Invalid Parquet file. Corrupt footer
+veta-cli: fake.parquet: not a Parquet file

@@ -119,6 +119,10 @@ impl Recipe {
             #[serde(default)]
             version: u32,
         }
+        // Not JSON from the start (a CSV, say): not a recipe at all (#305).
+        if !text.trim_start().starts_with('{') {
+            return Err(invalid!(NotARecipe));
+        }
         let header: Header = serde_json::from_str(text).map_err(|e| invalid!(Recipe, error = e))?;
         if header.format != FORMAT {
             return Err(invalid!(NotARecipe));

@@ -55,8 +55,19 @@ pub fn error_tag(code: ErrorCode) -> String {
 /// The message, not capitalised (to compose with others).
 fn message(error: &Error) -> String {
     match error {
-        Error::Io(e) => tr_with("ERR_IO", &[("error", e)]),
-        Error::Parquet(e) => tr_with("ERR_PARQUET", &[("error", e)]),
+        // The common kinds in words of our own, the same on every system
+        // and translated (#305); the system's text for the rest.
+        Error::Io(e) => match e.kind() {
+            std::io::ErrorKind::NotFound => tr("ERR_IO_NOT_FOUND"),
+            std::io::ErrorKind::PermissionDenied => tr("ERR_IO_ACCESS_DENIED"),
+            std::io::ErrorKind::IsADirectory => tr("ERR_IO_IS_FOLDER"),
+            std::io::ErrorKind::AlreadyExists => tr("ERR_IO_EXISTS"),
+            _ => tr_with("ERR_IO", &[("error", e)]),
+        },
+        Error::Parquet(e) => tr_with(
+            "ERR_PARQUET",
+            &[("error", &veta_core::error::parquet_text(e))],
+        ),
         Error::Arrow(e) => tr_with("ERR_ARROW", &[("error", e)]),
         Error::Cancelled => tr("ERR_CANCELLED"),
         Error::Invalid(invalid) => {
@@ -83,6 +94,12 @@ fn message(error: &Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn file_errors_in_plain_words() {
+        let missing = Error::from(std::io::Error::from(std::io::ErrorKind::NotFound));
+        assert_eq!(error_text(&missing), "No such file or folder");
+    }
 
     #[test]
     fn column_names_keep_their_case() {

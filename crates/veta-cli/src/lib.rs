@@ -286,13 +286,23 @@ fn io_text(e: &std::io::Error) -> String {
     }
 }
 
-/// `e`, naming `path` when it is an I/O error.
+/// `e`, naming `path` when it is an I/O error or the file isn't of its
+/// kind.
 pub(crate) fn file_error(path: &std::path::Path, e: veta_core::Error) -> Error {
     match e {
         veta_core::Error::Io(io) => Error::File(
             path.to_path_buf(),
             std::io::Error::new(io.kind(), io.to_string()),
         ),
+        // Which file isn't what it should be (#305).
+        veta_core::Error::Invalid(ref invalid)
+            if matches!(
+                invalid.code,
+                veta_core::error::ErrorCode::NotParquet | veta_core::error::ErrorCode::NotARecipe
+            ) =>
+        {
+            Error::Usage(format!("{}: {}", path.display(), e.message()))
+        }
         other => Error::Core(other),
     }
 }

@@ -136,6 +136,7 @@ error_codes! {
     NoStep => "there is no step {step}",
     NoValueAt => "{column} has no value at {path}",
     NotARecipe => "this is not a Veta recipe",
+    NotParquet => "not a Parquet file",
     NotListColumn => "{column} is not a list column",
     NotListOrMapAt => "{column} at {path} is not a list or map",
     NotListOrMapColumn => "{column} is not a list or map column",

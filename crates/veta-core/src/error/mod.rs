@@ -66,6 +66,16 @@ macro_rules! invalid {
 }
 pub(crate) use invalid;
 
+/// A Parquet error's own text, without the "Parquet error: " some of its
+/// kinds start with (#296).
+pub fn parquet_text(e: &ParquetError) -> String {
+    let text = e.to_string();
+    match text.strip_prefix("Parquet error: ") {
+        Some(rest) => rest.to_owned(),
+        None => text,
+    }
+}
+
 impl Error {
     /// The message in plain English, not capitalised, to follow a prefix
     /// such as `veta-cli: ` (#327); [`Display`](fmt::Display) gives it as a
@@ -73,7 +83,7 @@ impl Error {
     pub fn message(&self) -> String {
         match self {
             Error::Io(e) => format!("I/O error: {e}"),
-            Error::Parquet(e) => format!("Parquet error: {e}"),
+            Error::Parquet(e) => format!("Parquet error: {}", parquet_text(e)),
             Error::Arrow(e) => format!("Arrow error: {e}"),
             Error::Invalid(invalid) => {
                 let mut text = invalid.code.english().to_owned();
@@ -213,6 +223,8 @@ mod tests {
             "\"…\" in column name is not a valid date (CastValue)"
         );
         assert!(e.to_string().contains("Ana López"));
+        let parquet = Error::from(ParquetError::General("bad page".into()));
+        assert_eq!(parquet.to_string(), "Parquet error: bad page");
         let arrow = Error::from(ArrowError::ComputeError("secret 42".into()));
         assert_eq!(arrow.log_text(), "Arrow error: …");
         let changed = invalid!(FileChanged, file = "/home/ana/salaries.parquet");

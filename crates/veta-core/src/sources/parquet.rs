@@ -22,6 +22,23 @@ pub(crate) struct ReadParquet {
     pub(crate) path: PathBuf,
 }
 
+/// A Parquet file starts with `PAR1` and ends with `PAR1` (`PARE` when its
+/// footer is encrypted); anything else isn't one (#296).
+fn check_magic(mut file: &File, size: u64) -> Result<()> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut head = [0u8; 4];
+    let mut tail = [0u8; 4];
+    let readable = size >= 12
+        && file.read_exact(&mut head).is_ok()
+        && file.seek(SeekFrom::End(-4)).is_ok()
+        && file.read_exact(&mut tail).is_ok();
+    file.seek(SeekFrom::Start(0))?;
+    match readable && &head == b"PAR1" && (&tail == b"PAR1" || &tail == b"PARE") {
+        true => Ok(()),
+        false => Err(crate::error::invalid!(NotParquet)),
+    }
+}
+
 impl Step for ReadParquet {
     fn op(&self) -> Result<Op> {
         Ok(Op::ReadParquet {
@@ -35,6 +52,7 @@ impl Step for ReadParquet {
     fn plan(&self, _input: &Arc<Node>, context: &Context) -> Result<Planned> {
         let file = File::open(&self.path)?;
         let file_size = file.metadata()?.len();
+        check_magic(&file, file_size)?;
         let options = ArrowReaderOptions::new().with_page_index_policy(PageIndexPolicy::Optional);
         let metadata = ArrowReaderMetadata::load(&file, options.clone())?;
         let metadata = int96_as_micros(metadata, options)?;

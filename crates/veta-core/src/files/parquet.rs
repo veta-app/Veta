@@ -590,10 +590,14 @@ mod tests {
     }
 
     #[test]
-    fn non_parquet_file_is_a_parquet_error() {
+    fn non_parquet_file_is_not_parquet() {
         let dir = TempDir::new();
         let path = dir.join("bad.parquet");
         std::fs::write(&path, b"definitely not parquet").unwrap();
+        let err = crate::read_parquet(&path, true).unwrap_err();
+        assert_eq!(err.code(), Some(crate::error::ErrorCode::NotParquet));
+        // Starting and ending as one, but broken inside: Parquet's error.
+        std::fs::write(&path, b"PAR1 not really PAR1").unwrap();
         let err = crate::read_parquet(&path, true);
         assert!(matches!(err, Err(crate::Error::Parquet(_))));
     }
