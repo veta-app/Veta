@@ -4,7 +4,7 @@
 //! app does on other threads (steps, statistics, saving) is run in place
 //! after each command. See `veta_testkit::scenario` for the file format.
 //!
-//! Commands (rows count from 1, as on screen; columns by name):
+//! Commands (rows and steps count from 0, as on screen; columns by name):
 //! - `open FILE…`: open files as tabs, as from the file manager (Parquet,
 //!   or JSON and JSON lines, imported; CSV goes through `import`).
 //! - `show [FIRST-LAST]`: the table of the active tab (rows in sight, at
@@ -29,8 +29,8 @@
 //!   which also runs the import (values that didn't fit are its output).
 //! - `clear-filter`: the filter bar's Clear.
 //! - `remove-step N`, `move-step N M`, `edit-step N`: the Steps pane's
-//!   buttons (steps from 1); `preview-step N`: click step N to see the data
-//!   after it (0: the source); `confirm yes|no`: answer its question.
+//!   buttons; `preview-step N|source`: click step N to see the data
+//!   after it, or the source; `confirm yes|no`: answer its question.
 //! - `expand COLUMN`, `collapse COLUMN`: show a struct's fields as
 //!   sub-columns (view only), or fold them back (COLUMN: a sub-column).
 //! - `cell`: the selected cell's text, as the formula bar shows it.
@@ -223,7 +223,7 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
                 .map(|(i, op)| {
                     // As the Steps pane names them.
                     let name = crate::i18n::model::step_name_in(doc, i, op);
-                    format!("{}. {name}\n", i + 1)
+                    format!("{i}. {name}\n")
                 })
                 .collect())
         }
@@ -321,7 +321,10 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
         }
         "preview-step" => {
             let id = app.active.ok_or("no file open")?;
-            let level = arg(1)?.parse::<usize>().map_err(|e| e.to_string())?;
+            let level = match arg(1)? {
+                "source" => 0,
+                n => number(n)? + 1,
+            };
             let _ = app.update(Message::PreviewStep(id, level));
             Ok(String::new())
         }
@@ -604,15 +607,15 @@ fn grid(app: &mut App, event: GridEvent) -> Result<String, String> {
     Ok(String::new())
 }
 
-/// A row number from 1, as an index.
+/// A row or step number (from 0).
 fn number(text: &str) -> Result<usize, String> {
     match text.parse::<usize>() {
-        Ok(n) if n > 0 => Ok(n - 1),
-        _ => Err(format!("not a row number: {text}")),
+        Ok(n) => Ok(n),
+        Err(_) => Err(format!("not a row number: {text}")),
     }
 }
 
-/// `5` or `2-7` (from 1, both included) as indices.
+/// `5` or `2-7` (both included) as indices.
 fn rows(text: &str) -> Result<std::ops::Range<usize>, String> {
     match text.split_once('-') {
         Some((a, b)) => Ok(number(a)?..number(b)? + 1),
@@ -1095,7 +1098,7 @@ fn show(app: &App, range: Option<std::ops::Range<usize>>) -> Result<String, Stri
             .collect(),
     ];
     for r in range.start..range.end.min(num_rows) {
-        let mut line = vec![(r + 1).to_string()];
+        let mut line = vec![r.to_string()];
         for c in 0..columns.len() {
             let text = match tab.grid.value(r, c) {
                 Some(Some(t)) => t.to_string(),

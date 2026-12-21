@@ -19,7 +19,7 @@ rows: 1, columns: 1
 $ menu AddRow blank
 $ menu AddRow blank
 $ menu AddRow blank
-$ select 1 name
+$ select 0 name
 $ type Ana
 $ key Enter
 $ type Bo
@@ -30,7 +30,7 @@ $ menu AddColumn blank
 $ fill name age
 $ fill type Integer
 $ ok
-$ select 1 age
+$ select 0 age
 $ type abc
 $ key Enter
 $ status
@@ -50,11 +50,11 @@ $ ok
 # Typing into a list cell edits its items one by one: Enter goes on to a
 # new item, Enter on an empty one ends. Text that looks like a list is
 # one item.
-$ select 1 tags
+$ select 0 tags
 $ type ["red", "blue"]
 $ key Enter
 $ key Enter
-$ select 2 tags
+$ select 1 tags
 $ type red
 $ key Enter
 $ type blue
@@ -63,31 +63,31 @@ $ key Enter
 $ status
 title: ● Untitled — Veta
 rows: 4, columns: 3
-$ select 1 tags
+$ select 0 tags
 $ cell
 "[1 item]"
-$ select 2 tags
+$ select 1 tags
 $ cell
 "[2 items]"
 $ show
 row │ name   │ age   │ tags
     │ string │ int64 │ list<string>
-1   │ Ana    │ 34    │ [1 item]
-2   │ Bo     │ 28    │ ▸[2 items]
-3   │ Cy     │ 41    │ null
-4   │ null   │ null  │ null
+0   │ Ana    │ 34    │ [1 item]
+1   │ Bo     │ 28    │ ▸[2 items]
+2   │ Cy     │ 41    │ null
+3   │ null   │ null  │ null
 (4 rows)
 $ steps
-1. Added column name (string)
+0. Added column name (string)
+1. Inserted 1 row
 2. Inserted 1 row
 3. Inserted 1 row
 4. Inserted 1 row
-5. Inserted 1 row
-6. Edited 3 cells
-7. Added column age (int64)
-8. Edited 3 cells
-9. Added column tags (list<string>)
-10. Edited 3 cells
+5. Edited 3 cells
+6. Added column age (int64)
+7. Edited 3 cells
+8. Added column tags (list<string>)
+9. Edited 3 cells
 $ save from-scratch.parquet
 $ status
 title: from-scratch.parquet — Veta

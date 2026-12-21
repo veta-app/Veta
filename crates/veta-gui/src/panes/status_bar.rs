@@ -25,10 +25,7 @@ pub fn status_bar(
                 .get(c)
                 .map(|f| format!(", {}", f.name()))
                 .unwrap_or_default();
-            parts.push(format!(
-                "{}{name}",
-                tr_with("ST_STATUS_ROW", &[("n", &(r + 1))])
-            ));
+            parts.push(format!("{}{name}", tr_with("ST_STATUS_ROW", &[("n", &r)])));
         }
         parts.push(tr(if doc.is_modified() {
             "ST_STATUS_UNSAVED"
@@ -37,10 +34,10 @@ pub fn status_bar(
         }));
         match doc.status() {
             Status::Broken { step, .. } => {
-                parts.push(tr_with("ST_STATUS_STEP_ERROR", &[("n", &(step + 1))]));
+                parts.push(tr_with("ST_STATUS_STEP_ERROR", &[("n", &step)]));
             }
             Status::Computing { step } => {
-                parts.push(tr_with("ST_STATUS_COMPUTING_STEP", &[("n", &(step + 1))]));
+                parts.push(tr_with("ST_STATUS_COMPUTING_STEP", &[("n", &step)]));
             }
             Status::Ready => {}
         }

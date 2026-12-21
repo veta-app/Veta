@@ -86,7 +86,7 @@ fn rows_step(
                 Place::At(at) => {
                     return Err(invalid(
                         ErrorCode::RowPastEndUse,
-                        vec![("row", at.to_string()), ("end", (num_rows + 1).to_string())],
+                        vec![("row", at.to_string()), ("end", num_rows.to_string())],
                     ));
                 }
             };
@@ -110,7 +110,7 @@ pub struct RowsDialog {
     num_rows: usize,
     count: String,
     place: RowPlace,
-    /// Row number (from 1) for [`RowPlace::At`].
+    /// Row number (from 0) for [`RowPlace::At`].
     at: String,
     error: Option<String>,
 }
@@ -134,9 +134,9 @@ impl RowsDialog {
         selected: Option<std::ops::Range<usize>>,
     ) -> Self {
         let (count, place, at) = match selected {
-            Some(rows) => (rows.len(), RowPlace::At, rows.start + 1),
-            None if action == RowAction::Insert => (1, RowPlace::Bottom, num_rows + 1),
-            None => (1, RowPlace::Top, 1),
+            Some(rows) => (rows.len(), RowPlace::At, rows.start),
+            None if action == RowAction::Insert => (1, RowPlace::Bottom, num_rows),
+            None => (1, RowPlace::Top, 0),
         };
         Self {
             action,
@@ -171,9 +171,8 @@ impl RowsDialog {
                     .trim()
                     .parse()
                     .ok()
-                    .filter(|&n| n >= 1)
-                    .ok_or_else(|| tr("ST_DLG_ROWS_START_AT_1"))?;
-                Place::At(at - 1)
+                    .ok_or_else(|| tr("ST_DLG_ROWS_AT_INVALID"))?;
+                Place::At(at)
             }
         };
         rows_step(self.action, place, count, self.num_rows)
@@ -226,7 +225,7 @@ impl RowsDialog {
             body = body.push(
                 row![
                     text(tr("ST_DLG_ROWS_ROW_NUMBER")).width(90),
-                    text_input("1", &self.at)
+                    text_input("0", &self.at)
                         .on_input(RowsMessage::At)
                         .on_submit(RowsMessage::Apply),
                 ]
@@ -235,9 +234,7 @@ impl RowsDialog {
             );
         }
         let note = match self.action {
-            RowAction::Insert => {
-                tr_with("ST_DLG_ROWS_INSERT_NOTE", &[("end", &(self.num_rows + 1))])
-            }
+            RowAction::Insert => tr_with("ST_DLG_ROWS_INSERT_NOTE", &[("end", &self.num_rows)]),
             RowAction::Delete => tr_count("ST_DLG_ROWS_REMOVE_NOTE", self.num_rows as i64, &[]),
             RowAction::Keep => tr_count("ST_DLG_ROWS_KEEP_NOTE", self.num_rows as i64, &[]),
         };

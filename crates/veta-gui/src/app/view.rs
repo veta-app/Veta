@@ -7,7 +7,7 @@ use iced::widget::{column, text_input};
 pub(crate) fn computing_label(doc: &Document, c: &Computing) -> String {
     match (c.target, doc.steps().get(c.step)) {
         (Target::Document, Some(step)) => {
-            format!("{}. {}", c.step + 1, crate::i18n::model::step_name(step))
+            format!("{}. {}", c.step, crate::i18n::model::step_name(step))
         }
         (Target::Check, _) => tr("ST_MSG_CHECKING_CAST"),
         _ => tr("ST_MSG_FILTERING_ROWS"),

@@ -121,7 +121,7 @@ fn invalid_values_are_reported() {
     assert_eq!(report.failures.len(), 2);
 
     let err = run(OnError::Fail).unwrap_err().to_string();
-    assert!(err.contains("ow 2") && err.contains("\"x\""), "{err}");
+    assert!(err.contains("ow 1") && err.contains("\"x\""), "{err}");
 
     // Nothing failed: no error columns.
     let fine = dir.join("fine.csv");

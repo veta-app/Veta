@@ -31,7 +31,7 @@ column │ type   │     count │ nulls │ distinct │ min    │ max      �
 note   │ string │ 150000000 │     0 │     1000 │ note 0 │ note 999 │ null │    null │ null │   null │ null
 
 # The last row, edited into a copy; the original is left as it was.
-$ set-cell big.parquet --row 150000000 --column note --value last -o edited.parquet --memory 256M
+$ set-cell big.parquet --row 149999999 --column note --value last -o edited.parquet --memory 256M
 Saved edited.parquet
 
 $ keep-rows edited.parquet --bottom 2 -o tail.parquet --memory 256M
@@ -47,7 +47,7 @@ $ head tail.parquet
 $ rm edited.parquet tail.parquet
 
 # In place: the file is replaced only once the new one is written.
-$ remove-rows big.parquet --rows 1-1000000 --memory 256M
+$ remove-rows big.parquet --rows 0-999999 --memory 256M
 Saved big.parquet
 
 $ head big.parquet -n 2
@@ -58,7 +58,7 @@ $ head big.parquet -n 2
 1000001 │ South  │ 2023-03-25 │   79.19 │ note 31
 (2 of 149000000 rows)
 
-# Rows 1000001 on are left.
+# Rows 1000000 on are left.
 $ stats big.parquet --column id --memory 256M
 column │ type  │     count │ nulls │  distinct │ min     │ max       │       mean │       std dev │          q1 │     median │           q3
 ───────┼───────┼───────────┼───────┼───────────┼─────────┼───────────┼────────────┼───────────────┼─────────────┼────────────┼─────────────

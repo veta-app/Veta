@@ -16,11 +16,11 @@ rows: 5, columns: 5
 $ show
 row │ id    │ product        │ price   │ in_stock │ added
     │ int64 │ string         │ float64 │ bool     │ date
-1   │ ▸1    │ Pens           │ 1.2     │ true     │ 2026-01-05
-2   │ 2     │ Paper          │ 4.99    │ true     │ 2026-01-07
-3   │ 3     │ Ink            │ 18.5    │ false    │ 2026-02-01
-4   │ 4     │ Stapler, heavy │ 7.25    │ true     │ null
-5   │ 5     │ Folder         │ 0.85    │ null     │ 2026-03-10
+0   │ ▸1    │ Pens           │ 1.2     │ true     │ 2026-01-05
+1   │ 2     │ Paper          │ 4.99    │ true     │ 2026-01-07
+2   │ 3     │ Ink            │ 18.5    │ false    │ 2026-02-01
+3   │ 4     │ Stapler, heavy │ 7.25    │ true     │ null
+4   │ 5     │ Folder         │ 0.85    │ null     │ 2026-03-10
 (5 rows)
 
 # A Spanish CSV: the dialog sees ";" and assumes decimal commas (and dot
@@ -53,10 +53,10 @@ $ ok
 $ show
 row │ fecha       │ tienda │ importe │ unidades │ unidades errors
     │ date        │ string │ float64 │ int64    │ string
-1   │ ▸2026-02-01 │ Centro │ 1234.5  │ 3        │ null
-2   │ 2026-02-02  │ Norte  │ 99.95   │ 1        │ null
-3   │ 2026-02-03  │ Centro │ null    │ 2        │ null
-4   │ 2026-02-04  │ Sur    │ 12.0    │ null     │ x
+0   │ ▸2026-02-01 │ Centro │ 1234.5  │ 3        │ null
+1   │ 2026-02-02  │ Norte  │ 99.95   │ 1        │ null
+2   │ 2026-02-03  │ Centro │ null    │ 2        │ null
+3   │ 2026-02-04  │ Sur    │ 12.0    │ null     │ x
 (4 rows)
 
 # The imported file is new: Save asks where (Save As here).

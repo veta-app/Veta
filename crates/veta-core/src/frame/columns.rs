@@ -209,7 +209,7 @@ impl DataFrame {
     }
 
     /// Splits the text of `column` as [`split`](Self::split) does but keeps
-    /// only part `part` (from 1), named `<column>.<part>`, in its place.
+    /// only part `part` (from 0), named `<column>.<part>`, in its place.
     pub fn split_part(&self, column: &str, by: SplitBy, part: usize) -> Result<Self> {
         self.then(Split {
             column: column.to_owned(),

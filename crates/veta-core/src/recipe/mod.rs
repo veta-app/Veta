@@ -59,13 +59,13 @@ pub struct Recipe {
 }
 
 /// `df` with `steps` added in order; the first that fails stops it, naming
-/// the step (from 1).
+/// the step (from 0).
 pub fn apply_steps(df: &DataFrame, steps: &[Op]) -> Result<DataFrame> {
     let mut df = df.clone();
     for (i, op) in steps.iter().enumerate() {
         df = op
             .apply(&df)
-            .map_err(|e| invalid!(RecipeStep, step = i + 1; cause = e))?;
+            .map_err(|e| invalid!(RecipeStep, step = i; cause = e))?;
     }
     Ok(df)
 }
@@ -102,7 +102,7 @@ impl Recipe {
     }
 
     /// `df` with the steps added in order; the first that fails stops it,
-    /// naming the step (from 1).
+    /// naming the step (from 0).
     pub fn apply(&self, df: &DataFrame) -> Result<DataFrame> {
         apply_steps(df, &self.steps)
     }
@@ -151,8 +151,8 @@ impl Recipe {
                     _ => None,
                 };
                 serde_json::from_value(step).map_err(|e| match op {
-                    Some(op) => invalid!(RecipeStepText, step = i + 1, op = op, error = e),
-                    None => invalid!(RecipeStepShape, step = i + 1),
+                    Some(op) => invalid!(RecipeStepText, step = i, op = op, error = e),
+                    None => invalid!(RecipeStepShape, step = i),
                 })
             })
             .collect::<Result<_>>()?;

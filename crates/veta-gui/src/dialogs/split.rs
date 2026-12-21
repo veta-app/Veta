@@ -46,7 +46,7 @@ pub struct SplitDialog {
     parts: String,
     positions: String,
     keep: SplitKeep,
-    /// The column to keep (from 1) when `keep` is [`SplitKeep::One`].
+    /// The column to keep (from 0) when `keep` is [`SplitKeep::One`].
     part: String,
     error: Option<String>,
 }
@@ -74,7 +74,7 @@ impl SplitDialog {
             parts: String::new(),
             positions: String::new(),
             keep: SplitKeep::All,
-            part: "1".into(),
+            part: "0".into(),
             error: None,
         };
         if let Some(part) = split.and_then(|s| s.keep) {
@@ -232,7 +232,7 @@ impl SplitDialog {
         .align_y(Alignment::Center);
         if self.keep == SplitKeep::One {
             keep = keep.push(
-                text_input("1", &self.part)
+                text_input("0", &self.part)
                     .on_input(SplitMessage::Part)
                     .on_submit(SplitMessage::Apply)
                     .width(80),

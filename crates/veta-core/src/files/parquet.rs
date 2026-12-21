@@ -33,7 +33,7 @@ use crate::model::{
 pub(crate) fn check_row_counts(metadata: &ParquetMetaData) -> Result<()> {
     let mut total: usize = 0;
     for (row_group, rg) in metadata.row_groups().iter().enumerate() {
-        let wrong = || invalid!(FileRowCounts, row_group = row_group + 1);
+        let wrong = || invalid!(FileRowCounts, row_group = row_group);
         let rows = usize::try_from(rg.num_rows()).map_err(|_| wrong())?;
         if rg.columns().iter().any(|c| c.num_values() < rg.num_rows()) {
             return Err(wrong());

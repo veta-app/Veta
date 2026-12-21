@@ -200,7 +200,7 @@ fn items_follow_their_row() {
     let cast = list::map(list::of([col("s")]), element().cast(DataType::Int64));
     assert_eq!(row_of(cast), Some("100".into()));
     // row() is the list's row.
-    assert_eq!(row(list::map(ab(), math::row())), ["101", "101"]);
+    assert_eq!(row(list::map(ab(), math::row())), ["100", "100"]);
     // Draws differ between a row's items, and don't depend on how rows
     // are read.
     let draws = list::map(ab(), stats::rand(stats::normal(0.0, 1.0), 7));

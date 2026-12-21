@@ -521,7 +521,7 @@ impl<Message> Grid<'_, Message> {
             };
             frame.texts.draw(
                 renderer,
-                &(row + 1).to_string(),
+                &row.to_string(),
                 cell,
                 true,
                 m.text_size,

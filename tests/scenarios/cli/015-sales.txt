@@ -62,7 +62,7 @@ $ cat first.ndjson
 {"order_id":1003,"day":"2026-01-22","region":"West","product":"Folder","qty":4,"unit_price":0.85,"discount":0.15,"customer":"Umbrella","placed_at":"2026-01-02T21:33:00Z"}
 
 # Remove two ranges of rows at once.
-$ remove-rows sales.parquet --rows 1-10,31-40
+$ remove-rows sales.parquet --rows 0-9,30-39
 Saved sales.parquet
 
 $ head sales.parquet -n 2

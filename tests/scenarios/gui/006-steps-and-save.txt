@@ -2,7 +2,7 @@
 # dialogs (rename, replace values, data type), save a copy and open it.
 $ open people.parquet
 
-$ select 1 city
+$ select 0 city
 
 $ click FilterRows
 
@@ -19,19 +19,19 @@ title: ● people.parquet — Veta
 rows: 4, columns: 7
 
 $ steps
-1. Kept rows where city equals "Madrid"
+0. Kept rows where city equals "Madrid"
 
 $ show
 row │ id    │ name   │ city    │ age   │ score   │ joined     │ active
     │ int64 │ string │ string  │ int32 │ float64 │ date       │ bool
-1   │ 1     │ Ana    │ ▸Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
-2   │ 3     │ Carla  │ Madrid  │ 45    │ 9.25    │ 2020-01-31 │ true
-3   │ 7     │ Gina   │ Madrid  │ 27    │ 7.0     │ 2024-02-29 │ null
-4   │ 12    │ Luis   │ Madrid  │ 36    │ 8.5     │ 2020-04-01 │ false
+0   │ 1     │ Ana    │ ▸Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
+1   │ 3     │ Carla  │ Madrid  │ 45    │ 9.25    │ 2020-01-31 │ true
+2   │ 7     │ Gina   │ Madrid  │ 27    │ 7.0     │ 2024-02-29 │ null
+3   │ 12    │ Luis   │ Madrid  │ 36    │ 8.5     │ 2020-04-01 │ false
 (4 rows)
 
 # Rename from the ribbon: the dialog starts with the current name.
-$ select 1 name
+$ select 0 name
 
 $ click RenameColumn
 
@@ -45,7 +45,7 @@ $ fill name full_name
 $ ok
 
 # Replace Values on the selected column.
-$ select 1 city
+$ select 0 city
 
 $ click ReplaceValues
 
@@ -56,7 +56,7 @@ $ fill with MAD
 $ ok
 
 # Data Type: whole numbers to decimals.
-$ select 1 age
+$ select 0 age
 
 $ click DataType
 
@@ -67,17 +67,17 @@ $ ok
 $ show
 row │ id    │ full_name │ city   │ age     │ score   │ joined     │ active
     │ int64 │ string    │ string │ float64 │ float64 │ date       │ bool
-1   │ 1     │ Ana       │ MAD    │ ▸34.0   │ 7.5     │ 2021-03-14 │ true
-2   │ 3     │ Carla     │ MAD    │ 45.0    │ 9.25    │ 2020-01-31 │ true
-3   │ 7     │ Gina      │ MAD    │ 27.0    │ 7.0     │ 2024-02-29 │ null
-4   │ 12    │ Luis      │ MAD    │ 36.0    │ 8.5     │ 2020-04-01 │ false
+0   │ 1     │ Ana       │ MAD    │ ▸34.0   │ 7.5     │ 2021-03-14 │ true
+1   │ 3     │ Carla     │ MAD    │ 45.0    │ 9.25    │ 2020-01-31 │ true
+2   │ 7     │ Gina      │ MAD    │ 27.0    │ 7.0     │ 2024-02-29 │ null
+3   │ 12    │ Luis      │ MAD    │ 36.0    │ 8.5     │ 2020-04-01 │ false
 (4 rows)
 
 $ steps
-1. Kept rows where city equals "Madrid"
-2. Renamed name to full_name
-3. Replaced "Madrid" with "MAD" in city
-4. Changed age to float64
+0. Kept rows where city equals "Madrid"
+1. Renamed name to full_name
+2. Replaced "Madrid" with "MAD" in city
+3. Changed age to float64
 
 # Save As a copy: the copy has the changes; the tab now shows the copy.
 $ save madrid.parquet
@@ -94,10 +94,10 @@ $ open madrid.parquet
 $ show
 row │ id    │ full_name │ city   │ age     │ score   │ joined     │ active
     │ int64 │ string    │ string │ float64 │ float64 │ date       │ bool
-1   │ ▸1    │ Ana       │ MAD    │ 34.0    │ 7.5     │ 2021-03-14 │ true
-2   │ 3     │ Carla     │ MAD    │ 45.0    │ 9.25    │ 2020-01-31 │ true
-3   │ 7     │ Gina      │ MAD    │ 27.0    │ 7.0     │ 2024-02-29 │ null
-4   │ 12    │ Luis      │ MAD    │ 36.0    │ 8.5     │ 2020-04-01 │ false
+0   │ ▸1    │ Ana       │ MAD    │ 34.0    │ 7.5     │ 2021-03-14 │ true
+1   │ 3     │ Carla     │ MAD    │ 45.0    │ 9.25    │ 2020-01-31 │ true
+2   │ 7     │ Gina      │ MAD    │ 27.0    │ 7.0     │ 2024-02-29 │ null
+3   │ 12    │ Luis      │ MAD    │ 36.0    │ 8.5     │ 2020-04-01 │ false
 (4 rows)
 
 $ steps

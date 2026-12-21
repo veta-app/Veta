@@ -121,13 +121,13 @@ fn column_steps_round_trip() {
             },
         )
         .unwrap()
-        .merge_columns(["label.1", "label.2"], "-", "joined")
+        .merge_columns(["label.0", "label.1"], "-", "joined")
         .unwrap()
         .combine_columns(["joined", "net"], "pair")
         .unwrap()
         .unnest("point")
         .unwrap()
-        .split_part("amount", SplitBy::Positions(vec![1]), 2)
+        .split_part("amount", SplitBy::Positions(vec![1]), 1)
         .unwrap()
         .drop_columns(["note"])
         .unwrap();
@@ -338,7 +338,7 @@ fn errors() {
     let crate::Error::Invalid(e) = &error else {
         panic!("{error:?}")
     };
-    assert_eq!((e.code, e.arg("step")), (ErrorCode::RecipeStep, Some("2")));
+    assert_eq!((e.code, e.arg("step")), (ErrorCode::RecipeStep, Some("1")));
     assert_eq!(
         Op::Data.apply(&frame(1)).unwrap_err().code(),
         Some(ErrorCode::DataNotSaved)
@@ -358,12 +358,12 @@ fn mistakes_name_their_step() {
     };
     assert_eq!(
         recipe(r#""reverse", {"drop_nulls": {"columns": "raw_name"}}"#),
-        "Recipe step 2 (drop_nulls): columns must be \"all\" or a list of column names, \
+        "Recipe step 1 (drop_nulls): columns must be \"all\" or a list of column names, \
          e.g. [\"name\"]"
     );
     assert!(
         recipe(r#"{"rename": {"columns": ["a"]}}"#)
-            .starts_with("Recipe step 1 (rename): unknown field `columns`")
+            .starts_with("Recipe step 0 (rename): unknown field `columns`")
     );
-    assert!(recipe("[1]").starts_with("Recipe step 1 must be an object with one key"));
+    assert!(recipe("[1]").starts_with("Recipe step 0 must be an object with one key"));
 }

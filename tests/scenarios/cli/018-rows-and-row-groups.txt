@@ -26,7 +26,7 @@ score  │ snappy      │ plain    │ yes        │ chunk      │ no
 joined │ snappy      │ plain    │ yes        │ chunk      │ no
 active │ snappy      │ plain    │ no         │ chunk      │ no
 
-$ keep-rows people.parquet --rows 4-7 -o middle.parquet
+$ keep-rows people.parquet --rows 3-6 -o middle.parquet
 Saved middle.parquet
 
 $ head middle.parquet
@@ -64,7 +64,7 @@ joined │ snappy      │ plain    │ yes        │ chunk      │ no
 active │ snappy      │ plain    │ no         │ chunk      │ no
 
 # Remove the last group's rows, and one row from each of the others.
-$ remove-rows people.parquet --rows 3,8,11-12 -o fewer.parquet
+$ remove-rows people.parquet --rows 2,7,10-11 -o fewer.parquet
 Saved fewer.parquet
 
 $ head fewer.parquet -n 10
@@ -105,12 +105,12 @@ score  │ snappy      │ plain    │ yes        │ chunk      │ no
 joined │ snappy      │ plain    │ yes        │ chunk      │ no
 active │ snappy      │ plain    │ no         │ chunk      │ no
 
-# Insert two rows where the second group starts (before row 6), and one
-# right after the last row (13 = the row count + 1).
-$ insert-rows people.parquet --at 6 --count 2 -o more.parquet
+# Insert two rows where the second group starts (before row 5), and one
+# right after the last row (14 = the row count).
+$ insert-rows people.parquet --at 5 --count 2 -o more.parquet
 Saved more.parquet
 
-$ insert-rows more.parquet --at 15
+$ insert-rows more.parquet --at 14
 Saved more.parquet
 
 $ head more.parquet -n 15
@@ -159,7 +159,7 @@ joined │ snappy      │ plain    │ yes        │ chunk      │ no
 active │ snappy      │ plain    │ no         │ chunk      │ no
 
 # A cell set in the last group, the others unchanged.
-$ set-cell more.parquet --row 15 --column name --value Zoe
+$ set-cell more.parquet --row 14 --column name --value Zoe
 Saved more.parquet
 
 $ head more.parquet -n 15
@@ -183,7 +183,7 @@ int64 │ string │ string │ int32 │ float64 │ date       │ bool
  null │ Zoe    │ null   │  null │    null │ null       │ null
 
 # Edits with too little memory still work, reading the file in pieces.
-$ remove-rows people.parquet --rows 2-11 --memory 1K -o tiny.parquet
+$ remove-rows people.parquet --rows 1-10 --memory 1K -o tiny.parquet
 Saved tiny.parquet
 
 $ head tiny.parquet
@@ -194,16 +194,22 @@ int64 │ string │ string │ int32 │ float64 │ date       │ bool
    12 │ Luis   │ Madrid │    36 │     8.5 │ 2020-04-01 │ false
 
 # Mistakes: nothing to do, two ways at once, and rows past the end.
-$! insert-rows people.parquet --at 0
-veta-cli: row numbers start at 1
+$! insert-rows people.parquet --at -1
+error: unexpected argument '-1' found
 
-$! insert-rows people.parquet --at 14
-veta-cli: row 14 is past the end (12 rows)
+  tip: to pass '-1' as a value, use '-- -1'
+
+Usage: veta-cli insert-rows [OPTIONS] <--top|--bottom|--at <AT>> <FILE>
+
+For more information, try '--help'.
+
+$! insert-rows people.parquet --at 13
+veta-cli: row 13 is past the end (12 rows)
 
 $! insert-rows people.parquet --top --count 0
 veta-cli: nothing to insert
 
-$! remove-rows people.parquet --top 2 --rows 5
+$! remove-rows people.parquet --top 2 --rows 4
 error: the argument '--top <N>' cannot be used with '--rows <ROWS>'
 
 Usage: veta-cli remove-rows <--top <N>|--bottom <N>|--rows <ROWS>> <FILE>
@@ -218,8 +224,8 @@ Usage: veta-cli remove-rows <--top <N>|--bottom <N>|--rows <ROWS>> <FILE>
 
 For more information, try '--help'.
 
-$! remove-rows people.parquet --rows 5-3
-veta-cli: invalid row range "5-3"; use e.g. 5 or 10-20
+$! remove-rows people.parquet --rows 4-2
+veta-cli: invalid row range "4-2"; use e.g. 5 or 10-20
 
 $! keep-rows people.parquet --top 0
 veta-cli: the number of rows must be above 0

@@ -6,19 +6,19 @@
 
 $ open people.parquet
 
-$ select 1 name
+$ select 0 name
 
 $ type Ann
 
 $ key Enter
 
-$ select 2 name
+$ select 1 name
 
 $ type Bob
 
 $ key Enter
 
-$ select 1 age
+$ select 0 age
 
 $ click SortAscending
 
@@ -33,47 +33,47 @@ $ fill formula [age] * 2
 $ ok
 
 $ steps
-1. Edited 2 cells
-2. Sorted by age ascending
-3. Removed column city
-4. Added column double_age = [age] * 2
-5. Moved column double_age
+0. Edited 2 cells
+1. Sorted by age ascending
+2. Removed column city
+3. Added column double_age = [age] * 2
+4. Moved column double_age
 
-$ show 1-3
+$ show 0-2
 row │ id    │ name   │ age   │ double_age │ score   │ joined     │ active
     │ int64 │ string │ int32 │ int64      │ float64 │ date       │ bool
-1   │ 4     │ Dan    │ ▸19   │ 38         │ null    │ 2025-11-02 │ true
-2   │ 9     │ Inés   │ 23    │ 46         │ 9.5     │ 2025-06-15 │ false
-3   │ 7     │ Gina   │ 27    │ 54         │ 7.0     │ 2024-02-29 │ null
+0   │ 4     │ Dan    │ ▸19   │ 38         │ null    │ 2025-11-02 │ true
+1   │ 9     │ Inés   │ 23    │ 46         │ 9.5     │ 2025-06-15 │ false
+2   │ 7     │ Gina   │ 27    │ 54         │ 7.0     │ 2024-02-29 │ null
 (12 rows)
 
 $ key Ctrl+Z
 
 $ steps
-1. Edited 2 cells
-2. Sorted by age ascending
-3. Removed column city
+0. Edited 2 cells
+1. Sorted by age ascending
+2. Removed column city
 
 $ key Ctrl+Z
 
 $ key Ctrl+Z
 
 $ steps
-1. Edited 2 cells
+0. Edited 2 cells
 
-$ show 1-3
+$ show 0-2
 row │ id    │ name   │ city    │ age   │ score   │ joined     │ active
     │ int64 │ string │ string  │ int32 │ float64 │ date       │ bool
-1   │ 1     │ Ann    │ ▸Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
-2   │ 2     │ Bob    │ Paris   │ 28    │ 6.0     │ 2022-07-01 │ false
-3   │ 3     │ Carla  │ Madrid  │ 45    │ 9.25    │ 2020-01-31 │ true
+0   │ 1     │ Ann    │ ▸Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
+1   │ 2     │ Bob    │ Paris   │ 28    │ 6.0     │ 2022-07-01 │ false
+2   │ 3     │ Carla  │ Madrid  │ 45    │ 9.25    │ 2020-01-31 │ true
 (12 rows)
 
 # The first cell edit is still there; then that one too.
 $ key Ctrl+Z
 
 $ steps
-1. Edited 1 cell
+0. Edited 1 cell
 
 $ key Ctrl+Z
 
@@ -99,11 +99,11 @@ $ key Ctrl+Y
 $ key Ctrl+Y
 
 $ steps
-1. Edited 2 cells
-2. Sorted by age ascending
-3. Removed column city
-4. Added column double_age = [age] * 2
-5. Moved column double_age
+0. Edited 2 cells
+1. Sorted by age ascending
+2. Removed column city
+3. Added column double_age = [age] * 2
+4. Moved column double_age
 
 $! click Redo
 Redo is greyed out
@@ -113,14 +113,14 @@ $ key Ctrl+Z
 
 $ key Ctrl+Z
 
-$ select 1 score
+$ select 0 score
 
 $ click SortDescending
 
 $ steps
-1. Edited 2 cells
-2. Sorted by age ascending
-3. Sorted by score descending
+0. Edited 2 cells
+1. Sorted by age ascending
+2. Sorted by score descending
 
 $! click Redo
 Redo is greyed out
@@ -139,8 +139,8 @@ title: ● people.parquet — Veta
 rows: 12, columns: 7
 
 $ steps
-1. Edited 2 cells
-2. Sorted by age ascending
+0. Edited 2 cells
+1. Sorted by age ascending
 
 $ save
 
@@ -150,10 +150,10 @@ $ open people.parquet
 
 $ steps
 
-$ show 1-3
+$ show 0-2
 row │ id    │ name   │ city   │ age   │ score   │ joined     │ active
     │ int64 │ string │ string │ int32 │ float64 │ date       │ bool
-1   │ ▸4    │ Dan    │ null   │ 19    │ null    │ 2025-11-02 │ true
-2   │ 9     │ Inés   │ Lisbon │ 23    │ 9.5     │ 2025-06-15 │ false
-3   │ 7     │ Gina   │ Madrid │ 27    │ 7.0     │ 2024-02-29 │ null
+0   │ ▸4    │ Dan    │ null   │ 19    │ null    │ 2025-11-02 │ true
+1   │ 9     │ Inés   │ Lisbon │ 23    │ 9.5     │ 2025-06-15 │ false
+2   │ 7     │ Gina   │ Madrid │ 27    │ 7.0     │ 2024-02-29 │ null
 (12 rows)

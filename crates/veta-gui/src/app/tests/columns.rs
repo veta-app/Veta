@@ -545,7 +545,7 @@ fn split_and_merge_columns() {
         "-".into(),
     ))));
     let _ = app.update(Message::Step(StepMessage::Split(SplitMessage::Apply)));
-    assert_eq!(names(&app), ["key.1", "key.2", "score", "flag"]);
+    assert_eq!(names(&app), ["key.0", "key.1", "score", "flag"]);
 
     // Edit the split: by position.
     let _ = app.update(Message::EditStep(1));
@@ -556,7 +556,7 @@ fn split_and_merge_columns() {
         "1, 2".into(),
     ))));
     let _ = app.update(Message::Step(StepMessage::Split(SplitMessage::Apply)));
-    assert_eq!(names(&app), ["key.1", "key.2", "key.3", "score", "flag"]);
+    assert_eq!(names(&app), ["key.0", "key.1", "key.2", "score", "flag"]);
 }
 
 #[test]

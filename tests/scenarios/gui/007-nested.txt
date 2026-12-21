@@ -5,22 +5,22 @@ $ open nested.parquet
 $ show
 row │ id    │ address                                                │ tags         │ counts             │ orders                                                 │ point
     │ int64 │ struct<street: string, city: string, zip: int32>       │ list<string> │ map<string, int64> │ list<struct<item: string, qty: int32, price: float64>> │ fixed_size_list<float64, 2>
-1   │ ▸1    │ {street: Calle Mayor 1, city: Madrid, zip: 28013}      │ [2 items]    │ {2 entries}        │ [2 items]                                              │ [2 items]
-2   │ 2     │ {street: Rue de Rivoli 5, city: Paris, zip: 75001}     │ []           │ {}                 │ []                                                     │ [2 items]
-3   │ 3     │ null                                                   │ null         │ null               │ null                                                   │ null
-4   │ 4     │ {street: null, city: Lisbon, zip: 1100}                │ [1 item]     │ {1 entry}          │ [1 item]                                               │ [2 items]
-5   │ 5     │ {street: Unter den Linden 7, city: Berlin, zip: 10117} │ [3 items]    │ {2 entries}        │ [3 items]                                              │ [2 items]
-6   │ 6     │ {street: Gran Vía 30, city: Madrid, zip: null}         │ [2 items]    │ {1 entry}          │ [1 item]                                               │ [2 items]
+0   │ ▸1    │ {street: Calle Mayor 1, city: Madrid, zip: 28013}      │ [2 items]    │ {2 entries}        │ [2 items]                                              │ [2 items]
+1   │ 2     │ {street: Rue de Rivoli 5, city: Paris, zip: 75001}     │ []           │ {}                 │ []                                                     │ [2 items]
+2   │ 3     │ null                                                   │ null         │ null               │ null                                                   │ null
+3   │ 4     │ {street: null, city: Lisbon, zip: 1100}                │ [1 item]     │ {1 entry}          │ [1 item]                                               │ [2 items]
+4   │ 5     │ {street: Unter den Linden 7, city: Berlin, zip: 10117} │ [3 items]    │ {2 entries}        │ [3 items]                                              │ [2 items]
+5   │ 6     │ {street: Gran Vía 30, city: Madrid, zip: null}         │ [2 items]    │ {1 entry}          │ [1 item]                                               │ [2 items]
 (6 rows)
 
 # Expand shows the struct's fields as columns; nothing changes in the file.
 $ expand address
 
-$ show 1-2
+$ show 0-1
 row │ id    │ address.street  │ address.city │ address.zip │ tags         │ counts             │ orders                                                 │ point
     │ int64 │ string          │ string       │ int32       │ list<string> │ map<string, int64> │ list<struct<item: string, qty: int32, price: float64>> │ fixed_size_list<float64, 2>
-1   │ 1     │ ▸Calle Mayor 1  │ Madrid       │ 28013       │ [2 items]    │ {2 entries}        │ [2 items]                                              │ [2 items]
-2   │ 2     │ Rue de Rivoli 5 │ Paris        │ 75001       │ []           │ {}                 │ []                                                     │ [2 items]
+0   │ 1     │ ▸Calle Mayor 1  │ Madrid       │ 28013       │ [2 items]    │ {2 entries}        │ [2 items]                                              │ [2 items]
+1   │ 2     │ Rue de Rivoli 5 │ Paris        │ 75001       │ []           │ {}                 │ []                                                     │ [2 items]
 (6 rows)
 
 $ status
@@ -29,22 +29,22 @@ rows: 6, columns: 6
 
 $ collapse address.street
 
-$ show 1-1
+$ show 0-0
 row │ id    │ address                                            │ tags         │ counts             │ orders                                                 │ point
     │ int64 │ struct<street: string, city: string, zip: int32>   │ list<string> │ map<string, int64> │ list<struct<item: string, qty: int32, price: float64>> │ fixed_size_list<float64, 2>
-1   │ 1     │ ▸{street: Calle Mayor 1, city: Madrid, zip: 28013} │ [2 items]    │ {2 entries}        │ [2 items]                                              │ [2 items]
+0   │ 1     │ ▸{street: Calle Mayor 1, city: Madrid, zip: 28013} │ [2 items]    │ {2 entries}        │ [2 items]                                              │ [2 items]
 (6 rows)
 
 # Struct → Columns: the fields become columns, as a step.
-$ select 1 address
+$ select 0 address
 
 $ click ExpandStruct
 
-$ show 1-2
+$ show 0-1
 row │ id    │ address.street  │ address.city │ address.zip │ tags         │ counts             │ orders                                                 │ point
     │ int64 │ string          │ string       │ int32       │ list<string> │ map<string, int64> │ list<struct<item: string, qty: int32, price: float64>> │ fixed_size_list<float64, 2>
-1   │ 1     │ ▸Calle Mayor 1  │ Madrid       │ 28013       │ [2 items]    │ {2 entries}        │ [2 items]                                              │ [2 items]
-2   │ 2     │ Rue de Rivoli 5 │ Paris        │ 75001       │ []           │ {}                 │ []                                                     │ [2 items]
+0   │ 1     │ ▸Calle Mayor 1  │ Madrid       │ 28013       │ [2 items]    │ {2 entries}        │ [2 items]                                              │ [2 items]
+1   │ 2     │ Rue de Rivoli 5 │ Paris        │ 75001       │ []           │ {}                 │ []                                                     │ [2 items]
 (6 rows)
 
 $ status
@@ -52,31 +52,31 @@ title: ● nested.parquet — Veta
 rows: 6, columns: 8
 
 $ steps
-1. Flattened address into columns
+0. Flattened address into columns
 
 # List → Rows: one row per item; empty and null lists keep one row.
-$ select 1 tags
+$ select 0 tags
 
 $ click ExplodeList
 
-$ show 1-12
+$ show 0-11
 row │ id    │ address.street     │ address.city │ address.zip │ tags   │ counts             │ orders                                                 │ point
     │ int64 │ string             │ string       │ int32       │ string │ map<string, int64> │ list<struct<item: string, qty: int32, price: float64>> │ fixed_size_list<float64, 2>
-1   │ 1     │ Calle Mayor 1      │ Madrid       │ 28013       │ ▸new   │ {2 entries}        │ [2 items]                                              │ [2 items]
-2   │ 1     │ Calle Mayor 1      │ Madrid       │ 28013       │ vip    │ {2 entries}        │ [2 items]                                              │ [2 items]
-3   │ 2     │ Rue de Rivoli 5    │ Paris        │ 75001       │ null   │ {}                 │ []                                                     │ [2 items]
-4   │ 3     │ null               │ null         │ null        │ null   │ null               │ null                                                   │ null
-5   │ 4     │ null               │ Lisbon       │ 1100        │ vip    │ {1 entry}          │ [1 item]                                               │ [2 items]
-6   │ 5     │ Unter den Linden 7 │ Berlin       │ 10117       │ old    │ {2 entries}        │ [3 items]                                              │ [2 items]
-7   │ 5     │ Unter den Linden 7 │ Berlin       │ 10117       │ new    │ {2 entries}        │ [3 items]                                              │ [2 items]
-8   │ 5     │ Unter den Linden 7 │ Berlin       │ 10117       │ sale   │ {2 entries}        │ [3 items]                                              │ [2 items]
-9   │ 6     │ Gran Vía 30        │ Madrid       │ null        │ sale   │ {1 entry}          │ [1 item]                                               │ [2 items]
-10  │ 6     │ Gran Vía 30        │ Madrid       │ null        │ null   │ {1 entry}          │ [1 item]                                               │ [2 items]
+0   │ 1     │ Calle Mayor 1      │ Madrid       │ 28013       │ ▸new   │ {2 entries}        │ [2 items]                                              │ [2 items]
+1   │ 1     │ Calle Mayor 1      │ Madrid       │ 28013       │ vip    │ {2 entries}        │ [2 items]                                              │ [2 items]
+2   │ 2     │ Rue de Rivoli 5    │ Paris        │ 75001       │ null   │ {}                 │ []                                                     │ [2 items]
+3   │ 3     │ null               │ null         │ null        │ null   │ null               │ null                                                   │ null
+4   │ 4     │ null               │ Lisbon       │ 1100        │ vip    │ {1 entry}          │ [1 item]                                               │ [2 items]
+5   │ 5     │ Unter den Linden 7 │ Berlin       │ 10117       │ old    │ {2 entries}        │ [3 items]                                              │ [2 items]
+6   │ 5     │ Unter den Linden 7 │ Berlin       │ 10117       │ new    │ {2 entries}        │ [3 items]                                              │ [2 items]
+7   │ 5     │ Unter den Linden 7 │ Berlin       │ 10117       │ sale   │ {2 entries}        │ [3 items]                                              │ [2 items]
+8   │ 6     │ Gran Vía 30        │ Madrid       │ null        │ sale   │ {1 entry}          │ [1 item]                                               │ [2 items]
+9   │ 6     │ Gran Vía 30        │ Madrid       │ null        │ null   │ {1 entry}          │ [1 item]                                               │ [2 items]
 (10 rows)
 
 $ steps
-1. Flattened address into columns
-2. Flattened tags into rows
+0. Flattened address into columns
+1. Flattened tags into rows
 
 # Undo both; the file is as it was.
 $ key Ctrl+Z
@@ -90,25 +90,25 @@ rows: 6, columns: 6
 $ steps
 
 # Expanding a list of structs: List → Rows first, then Struct → Columns.
-$ select 1 orders
+$ select 0 orders
 
 $ click ExplodeList
 
-$ select 1 orders
+$ select 0 orders
 
 $ click ExpandStruct
 
-$ show 1-6
+$ show 0-5
 row │ id    │ address                                                │ tags         │ counts             │ orders.item │ orders.qty │ orders.price │ point
     │ int64 │ struct<street: string, city: string, zip: int32>       │ list<string> │ map<string, int64> │ string      │ int32      │ float64      │ fixed_size_list<float64, 2>
-1   │ 1     │ {street: Calle Mayor 1, city: Madrid, zip: 28013}      │ [2 items]    │ {2 entries}        │ ▸Pens       │ 2          │ 1.2          │ [2 items]
-2   │ 1     │ {street: Calle Mayor 1, city: Madrid, zip: 28013}      │ [2 items]    │ {2 entries}        │ Ink         │ 1          │ 18.5         │ [2 items]
-3   │ 2     │ {street: Rue de Rivoli 5, city: Paris, zip: 75001}     │ []           │ {}                 │ null        │ null       │ null         │ [2 items]
-4   │ 3     │ null                                                   │ null         │ null               │ null        │ null       │ null         │ null
-5   │ 4     │ {street: null, city: Lisbon, zip: 1100}                │ [1 item]     │ {1 entry}          │ Paper       │ 10         │ 4.99         │ [2 items]
-6   │ 5     │ {street: Unter den Linden 7, city: Berlin, zip: 10117} │ [3 items]    │ {2 entries}        │ Folder      │ 3          │ 0.85         │ [2 items]
+0   │ 1     │ {street: Calle Mayor 1, city: Madrid, zip: 28013}      │ [2 items]    │ {2 entries}        │ ▸Pens       │ 2          │ 1.2          │ [2 items]
+1   │ 1     │ {street: Calle Mayor 1, city: Madrid, zip: 28013}      │ [2 items]    │ {2 entries}        │ Ink         │ 1          │ 18.5         │ [2 items]
+2   │ 2     │ {street: Rue de Rivoli 5, city: Paris, zip: 75001}     │ []           │ {}                 │ null        │ null       │ null         │ [2 items]
+3   │ 3     │ null                                                   │ null         │ null               │ null        │ null       │ null         │ null
+4   │ 4     │ {street: null, city: Lisbon, zip: 1100}                │ [1 item]     │ {1 entry}          │ Paper       │ 10         │ 4.99         │ [2 items]
+5   │ 5     │ {street: Unter den Linden 7, city: Berlin, zip: 10117} │ [3 items]    │ {2 entries}        │ Folder      │ 3          │ 0.85         │ [2 items]
 (9 rows)
 
 $ steps
-1. Flattened orders into rows
-2. Flattened orders into columns
+0. Flattened orders into rows
+1. Flattened orders into columns

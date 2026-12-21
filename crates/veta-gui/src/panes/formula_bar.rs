@@ -58,7 +58,7 @@ pub fn formula_bar<'a>(
                     format!("{name} · ")
                 })
                 .unwrap_or_default();
-            format!("{name}{}", tr_with("ST_FORMULA_ROW", &[("n", &(row + 1))]))
+            format!("{name}{}", tr_with("ST_FORMULA_ROW", &[("n", &row)]))
         }
         None => String::new(),
     };

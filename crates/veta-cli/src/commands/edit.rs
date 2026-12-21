@@ -23,7 +23,7 @@ pub struct RowsArgs {
     /// The last N rows.
     #[arg(long, value_name = "N")]
     bottom: Option<usize>,
-    /// Row numbers and ranges, from 1, e.g. 5 or 10-20.
+    /// Row numbers and ranges, from 0, e.g. 5 or 10-20.
     #[arg(long)]
     rows: Vec<String>,
 }
@@ -72,15 +72,14 @@ fn count(n: usize, num_rows: usize) -> Result<usize, Error> {
     }
 }
 
-/// Column position `at` (from 1, at most `last`), 0-based; `columns` is
-/// the column count, for the message.
+/// Column position `at` (from 0, at most `last`); `columns` is the column
+/// count, for the message.
 fn column_position(at: usize, last: usize, columns: usize) -> Result<usize, Error> {
     match at {
-        0 => Err(Error::Usage("column positions start at 1".into())),
         at if at > last => Err(Error::Usage(format!(
             "column position {at} is past the end ({columns} columns)"
         ))),
-        at => Ok(at - 1),
+        at => Ok(at),
     }
 }
 
@@ -96,14 +95,12 @@ pub(crate) fn run(command: crate::Command, out: &mut impl Write) -> Result<(), E
             null,
             output,
         } => {
-            let typed = row;
-            let row = row_index(row)?;
             let value = if null { None } else { value };
             edit(&file, &output, out, |df| {
                 let rows = df.num_rows()?;
                 if row >= rows {
                     return Err(Error::Usage(format!(
-                        "row {typed} is past the end ({rows} rows)"
+                        "row {row} is past the end ({rows} rows)"
                     )));
                 }
                 let schema = df.schema();
@@ -126,7 +123,7 @@ pub(crate) fn run(command: crate::Command, out: &mut impl Write) -> Result<(), E
             let at = match (top, bottom, at) {
                 (true, _, _) => 0,
                 (_, true, _) => rows,
-                (_, _, Some(at)) if row_index(at)? <= rows => row_index(at)?,
+                (_, _, Some(at)) if at <= rows => at,
                 (_, _, Some(at)) => {
                     return Err(Error::Usage(format!(
                         "row {at} is past the end ({rows} rows)"
@@ -155,7 +152,7 @@ pub(crate) fn run(command: crate::Command, out: &mut impl Write) -> Result<(), E
             edit(&file, &output, out, |df| {
                 let columns = df.num_columns();
                 let at = match at {
-                    Some(at) => column_position(at, columns + 1, columns)?,
+                    Some(at) => column_position(at, columns, columns)?,
                     None => columns,
                 };
                 Ok(df.insert_column(&name, data_type, at)?)
@@ -192,7 +189,7 @@ pub(crate) fn run(command: crate::Command, out: &mut impl Write) -> Result<(), E
             output,
         } => edit(&file, &output, out, |df| {
             let columns = df.num_columns();
-            let to = column_position(to, columns, columns)?;
+            let to = column_position(to, columns.saturating_sub(1), columns)?;
             Ok(df.move_column(&name, to)?)
         }),
         _ => Err(Error::Usage("not an editing command".into())),

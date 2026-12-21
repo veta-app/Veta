@@ -525,7 +525,7 @@ pub fn pi() -> Expr {
     Expr::from(PI)
 }
 
-/// The row's number, counted from 1.
+/// The row's number, counted from 0.
 pub fn row() -> Expr {
     call(Row, vec![])
 }
@@ -548,7 +548,7 @@ impl Function for Row {
 
     fn eval(&self, _args: &[ArrayRef], at: &Eval) -> Result<ArrayRef> {
         Ok(Arc::new(Int64Array::from_iter_values(
-            (0..at.rows).map(|i| at.row(i) as i64 + 1),
+            (0..at.rows).map(|i| at.row(i) as i64),
         )))
     }
 }

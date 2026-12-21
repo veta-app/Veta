@@ -354,7 +354,7 @@ impl Document {
             Status::Computing { .. } => Err(invalid(ErrorCode::StepsComputing, vec![])),
             Status::Broken { step, error } => Err(Error::Invalid(Invalid {
                 code: ErrorCode::StepHasError,
-                args: vec![("step", (step + 1).to_string())],
+                args: vec![("step", step.to_string())],
                 cause: Some(std::sync::Arc::new(error)),
             })),
         }

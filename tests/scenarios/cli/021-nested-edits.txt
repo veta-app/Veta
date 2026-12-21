@@ -2,19 +2,19 @@
 # (lists, structs, maps, lists of structs, fixed-size lists), nulls inside
 # them, a new nested column; and what happens with the shown form.
 # (In these files a value in "…" is one argument; "" inside is a quote.)
-$ set-cell nested.parquet --row 2 --column tags --value "[""a"", ""b"", null]"
+$ set-cell nested.parquet --row 1 --column tags --value "[""a"", ""b"", null]"
 Saved nested.parquet
 
-$ set-cell nested.parquet --row 2 --column address --value "{""street"": ""Main St 2"", ""city"": ""Oslo"", ""zip"": null}"
+$ set-cell nested.parquet --row 1 --column address --value "{""street"": ""Main St 2"", ""city"": ""Oslo"", ""zip"": null}"
 Saved nested.parquet
 
-$ set-cell nested.parquet --row 2 --column counts --value "{""x"": 10, ""y"": null}"
+$ set-cell nested.parquet --row 1 --column counts --value "{""x"": 10, ""y"": null}"
 Saved nested.parquet
 
-$ set-cell nested.parquet --row 2 --column orders --value "[{""item"": ""Ink"", ""qty"": 1, ""price"": 18.5}]"
+$ set-cell nested.parquet --row 1 --column orders --value "[{""item"": ""Ink"", ""qty"": 1, ""price"": 18.5}]"
 Saved nested.parquet
 
-$ set-cell nested.parquet --row 2 --column point --value "[59.9, 10.75]"
+$ set-cell nested.parquet --row 1 --column point --value "[59.9, 10.75]"
 Saved nested.parquet
 
 $ convert nested.parquet nested.ndjson
@@ -29,28 +29,28 @@ $ cat nested.ndjson
 {"id":6,"address":{"street":"Gran Vía 30","city":"Madrid","zip":null},"tags":["sale",null],"counts":{"b":7},"orders":[{"item":null,"qty":1,"price":null}],"point":[40.4,-3.7]}
 
 # The form the table shows, {street: …}, can't be written back (#336).
-$! set-cell nested.parquet --row 1 --column address --value "{street: Main, city: Oslo, zip: 1}"
+$! set-cell nested.parquet --row 0 --column address --value "{street: Main, city: Oslo, zip: 1}"
 veta-cli: not a valid struct<street: string, city: string, zip: int32> (write it as JSON, e.g. {"street": "text", "city": "text", "zip": 1}): key must be a string at line 1 column 2
 
 # A struct field alone can't be set.
-$! set-cell nested.parquet --row 1 --column address.city --value Oslo
+$! set-cell nested.parquet --row 0 --column address.city --value Oslo
 veta-cli: no column named "address.city"
 
 # Wrong shapes: messages in the JSON decoder's words (#336).
-$! set-cell nested.parquet --row 1 --column point --value "[1.0]"
+$! set-cell nested.parquet --row 0 --column point --value "[1.0]"
 veta-cli: not a valid fixed_size_list<float64, 2> (write it as JSON, e.g. [1.5]): Json error: whilst decoding field 'v': Incorrect number of elements for FixedSizeList, expected 2 but got 1
 
-$! set-cell nested.parquet --row 1 --column tags --value "a, b"
+$! set-cell nested.parquet --row 0 --column tags --value "a, b"
 veta-cli: not a valid list<string> (write it as JSON, e.g. ["text"]): expected value at line 1 column 1
 
-$! set-cell nested.parquet --row 1 --column orders --value "[{""item"": ""Ink"", ""qty"": ""one""}]"
+$! set-cell nested.parquet --row 0 --column orders --value "[{""item"": ""Ink"", ""qty"": ""one""}]"
 veta-cli: not a valid list<struct<item: string, qty: int32, price: float64>> (write it as JSON, e.g. [{"item": "text", "qty": 1, "price": 1.5}]): Json error: whilst decoding field 'v': whilst decoding field 'qty': failed to parse "one" as Int32
 
 # A new nested column.
 $ add-column nested.parquet scores --type list<int64> -o more.parquet
 Saved more.parquet
 
-$ set-cell more.parquet --row 1 --column scores --value "[1, 2, 3]"
+$ set-cell more.parquet --row 0 --column scores --value "[1, 2, 3]"
 Saved more.parquet
 
 $ head more.parquet -n 2

@@ -20,11 +20,11 @@ $ fill name where_what
 
 $ ok
 
-$ show 1-2
+$ show 0-1
 row │ order_id │ day        │ where_what       │ qty   │ unit_price    │ discount       │ customer │ placed_at
     │ int64    │ date       │ string           │ int32 │ decimal(8, 2) │ decimal(22, 2) │ string   │ timestamp[us, UTC]
-1   │ 1001     │ 2026-01-08 │ ▸South / Stapler │ 5     │ 7.25          │ 0.05           │ Stark    │ 2026-01-01T21:11:00Z
-2   │ 1002     │ 2026-01-15 │ East / Paper     │ 9     │ 4.99          │ 0.10           │ Hooli    │ 2026-01-02T09:22:00Z
+0   │ 1001     │ 2026-01-08 │ ▸South / Stapler │ 5     │ 7.25          │ 0.05           │ Stark    │ 2026-01-01T21:11:00Z
+1   │ 1002     │ 2026-01-15 │ East / Paper     │ 9     │ 4.99          │ 0.10           │ Hooli    │ 2026-01-02T09:22:00Z
 (40 rows)
 
 # Combine qty and unit_price into one struct column.
@@ -36,17 +36,17 @@ $ fill name line
 
 $ ok
 
-$ show 1-2
+$ show 0-1
 row │ order_id │ day        │ where_what      │ line                                          │ discount       │ customer │ placed_at
     │ int64    │ date       │ string          │ struct<qty: int32, unit_price: decimal(8, 2)> │ decimal(22, 2) │ string   │ timestamp[us, UTC]
-1   │ 1001     │ 2026-01-08 │ South / Stapler │ ▸{qty: 5, unit_price: 7.25}                   │ 0.05           │ Stark    │ 2026-01-01T21:11:00Z
-2   │ 1002     │ 2026-01-15 │ East / Paper    │ {qty: 9, unit_price: 4.99}                    │ 0.10           │ Hooli    │ 2026-01-02T09:22:00Z
+0   │ 1001     │ 2026-01-08 │ South / Stapler │ ▸{qty: 5, unit_price: 7.25}                   │ 0.05           │ Stark    │ 2026-01-01T21:11:00Z
+1   │ 1002     │ 2026-01-15 │ East / Paper    │ {qty: 9, unit_price: 4.99}                    │ 0.10           │ Hooli    │ 2026-01-02T09:22:00Z
 (40 rows)
 
 # Collect the line column into lists, one row per customer: the selected
 # columns are collected, the checked ones are keys, the rest are dropped
 # (the dialog says which).
-$ select 1 line
+$ select 0 line
 
 $ click CollectList
 
@@ -61,21 +61,21 @@ rows: 6, columns: 2
 $ show
 row │ line                                                │ customer
     │ list<struct<qty: int32, unit_price: decimal(8, 2)>> │ string
-1   │ [6 items]                                           │ ▸Acme
-2   │ [6 items]                                           │ Globex
-3   │ [7 items]                                           │ Hooli
-4   │ [7 items]                                           │ Initech
-5   │ [7 items]                                           │ Stark
-6   │ [7 items]                                           │ Umbrella
+0   │ [6 items]                                           │ ▸Acme
+1   │ [6 items]                                           │ Globex
+2   │ [7 items]                                           │ Hooli
+3   │ [7 items]                                           │ Initech
+4   │ [7 items]                                           │ Stark
+5   │ [7 items]                                           │ Umbrella
 (6 rows)
 
 $ steps
-1. Merged region, product into where_what
-2. Combined qty, unit_price into struct line
-3. Collected line into lists by customer
+0. Merged region, product into where_what
+1. Combined qty, unit_price into struct line
+2. Collected line into lists by customer
 
 # Expand All flattens structs inside structs; on a list it is greyed out.
-$ select 1 line
+$ select 0 line
 
 $! click ExpandAll
 ExpandAll is greyed out
@@ -93,28 +93,28 @@ $ key Ctrl+z
 
 $ steps
 
-$ select 1 order_id
+$ select 0 order_id
 
 $ click IndexColumn
 
-$ select 1 discount
+$ select 0 discount
 
 $ click DuplicateColumn
 
-$ select 1 discount
+$ select 0 discount
 
 $ click FillDown
 
-$ show 5-7
+$ show 4-6
 row │ order_id │ day        │ region │ product │ qty   │ unit_price    │ discount       │ discount - Copy │ customer │ placed_at            │ Index
     │ int64    │ date       │ string │ string  │ int32 │ decimal(8, 2) │ decimal(22, 2) │ decimal(22, 2)  │ string   │ timestamp[us, UTC]   │ int64
-5   │ 1005     │ 2026-02-05 │ South  │ Pens    │ 3     │ 1.20          │ 0.05           │ 0.05            │ Globex   │ 2026-01-03T21:55:00Z │ 5
-6   │ 1006     │ 2026-02-12 │ East   │ Stapler │ 7     │ 7.25          │ 0.05           │ null            │ Acme     │ 2026-01-04T10:06:00Z │ 6
-7   │ 1007     │ 2026-02-19 │ West   │ Paper   │ 2     │ 4.99          │ 0.15           │ 0.15            │ Stark    │ 2026-01-04T22:17:00Z │ 7
+4   │ 1005     │ 2026-02-05 │ South  │ Pens    │ 3     │ 1.20          │ 0.05           │ 0.05            │ Globex   │ 2026-01-03T21:55:00Z │ 4
+5   │ 1006     │ 2026-02-12 │ East   │ Stapler │ 7     │ 7.25          │ 0.05           │ null            │ Acme     │ 2026-01-04T10:06:00Z │ 5
+6   │ 1007     │ 2026-02-19 │ West   │ Paper   │ 2     │ 4.99          │ 0.15           │ 0.15            │ Stark    │ 2026-01-04T22:17:00Z │ 6
 (40 rows)
 
 $ steps
-1. Added column Index = row()
-2. Added column discount - Copy = [discount]
-3. Moved column discount - Copy
-4. Filled down discount
+0. Added column Index = row()
+1. Added column discount - Copy = [discount]
+2. Moved column discount - Copy
+3. Filled down discount

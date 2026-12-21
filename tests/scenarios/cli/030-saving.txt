@@ -16,7 +16,7 @@ discount   │ zstd        │ plain    │ no         │ chunk      │ no
 customer   │ zstd        │ plain    │ yes        │ chunk      │ yes
 placed_at  │ zstd        │ plain    │ no         │ chunk      │ no
 
-$ set-cell sales.parquet --row 1 --column region --value Far
+$ set-cell sales.parquet --row 0 --column region --value Far
 Saved sales.parquet
 
 $ head sales.parquet -n 1
@@ -41,10 +41,10 @@ customer   │ zstd        │ plain    │ yes        │ chunk      │ yes
 placed_at  │ zstd        │ plain    │ no         │ chunk      │ no
 
 # Into a copy, then the copy edited again into itself (-o naming the input).
-$ set-cell sales.parquet --row 2 --column region --value Near -o copy.parquet
+$ set-cell sales.parquet --row 1 --column region --value Near -o copy.parquet
 Saved copy.parquet
 
-$ set-cell copy.parquet --row 3 --column region --value Mid -o copy.parquet
+$ set-cell copy.parquet --row 2 --column region --value Mid -o copy.parquet
 Saved copy.parquet
 
 $ head copy.parquet -n 3
@@ -81,7 +81,7 @@ active: bool
 
 # A recipe that ends in an error saves nothing.
 $! apply broken-recipe.json sales.parquet -o never.parquet
-veta-cli: recipe step 2: at character 1: no column named "country"
+veta-cli: recipe step 1: at character 0: no column named "country"
 
 # Only the files written above: no temp files left.
 $ ls

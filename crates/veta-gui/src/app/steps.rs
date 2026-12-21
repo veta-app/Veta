@@ -440,7 +440,7 @@ impl App {
                 .unwrap_or_default();
             self.errors.push(Banner::failed(
                 "ST_MSG_STOPPED_AT_STEP",
-                &[("n", &(step + 1)), ("step", &label)],
+                &[("n", &step), ("step", &label)],
                 &error,
             ));
         }

@@ -144,7 +144,7 @@ fn cell_and_row_edits() {
             "set-cell",
             s(&path),
             "--row",
-            "2",
+            "1",
             "--column",
             "name",
             "--value",
@@ -157,7 +157,7 @@ fn cell_and_row_edits() {
         "set-cell",
         s(&path),
         "--row",
-        "2",
+        "1",
         "--column",
         "name",
         "--null",
@@ -167,16 +167,16 @@ fn cell_and_row_edits() {
     ok(&["insert-rows", s(&path), "--top", "--count", "2"]);
     assert_eq!(open(&path).num_rows().unwrap(), 1002);
     assert_eq!(cell(&path, 0, 0), None, "inserted rows are empty");
-    ok(&["insert-rows", s(&path), "--at", "1003"]);
+    ok(&["insert-rows", s(&path), "--at", "1002"]);
     assert_eq!(open(&path).num_rows().unwrap(), 1003);
-    ok(&["remove-rows", s(&path), "--rows", "1-2,1003"]);
+    ok(&["remove-rows", s(&path), "--rows", "0-1,1002"]);
     assert_eq!(open(&path).num_rows().unwrap(), 1000);
     ok(&["delete-rows", s(&path), "--bottom", "100"]);
     assert_eq!(open(&path).num_rows().unwrap(), 900);
 
     // --output leaves the file as it is.
     let kept = dir.join("kept.parquet");
-    ok(&["keep-rows", s(&path), "--rows", "5-9", "-o", s(&kept)]);
+    ok(&["keep-rows", s(&path), "--rows", "4-8", "-o", s(&kept)]);
     assert_eq!(open(&kept).num_rows().unwrap(), 5);
     assert_eq!(cell(&kept, 0, 0).as_deref(), Some("4"));
     assert_eq!(open(&path).num_rows().unwrap(), 900);
@@ -206,7 +206,7 @@ fn cell_and_row_edits() {
         ])
         .contains("id")
     );
-    assert!(fails(&["remove-rows", s(&path), "--rows", "0"]).contains("row"));
+    assert!(fails(&["remove-rows", s(&path), "--rows", "900"]).contains("row"));
     assert_eq!(open(&path).num_rows().unwrap(), 900);
 }
 
@@ -221,11 +221,11 @@ fn column_edits() {
         "--type",
         "int64",
         "--at",
-        "2",
+        "1",
     ]);
     assert_eq!(names(&path), ["id", "extra", "name", "score", "flag"]);
     ok(&["rename-column", s(&path), "extra", "more"]);
-    ok(&["move-column", s(&path), "more", "--to", "5"]);
+    ok(&["move-column", s(&path), "more", "--to", "4"]);
     assert_eq!(names(&path), ["id", "name", "score", "flag", "more"]);
     ok(&["remove-column", s(&path), "more", "flag"]);
     assert_eq!(names(&path), ["id", "name", "score"]);

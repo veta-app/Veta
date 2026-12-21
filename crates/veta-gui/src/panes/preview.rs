@@ -155,7 +155,7 @@ impl Preview {
                 rows,
             } => (columns, rows, *first),
         };
-        let range = format!("{}–{}", first + 1, first + rows.len());
+        let range = format!("{}–{}", first, first + rows.len() - 1);
         let title = match (self.invalid, source.in_sight) {
             (true, _) => tr("ST_DLG_PREVIEW_LAST_VALID"),
             (false, true) => tr_with("ST_DLG_PREVIEW_IN_SIGHT", &[("rows", &range)]),
@@ -197,7 +197,7 @@ impl Preview {
         };
         let mut table = column![line(header.collect(), true)].spacing(2);
         for (i, values) in rows.iter().enumerate() {
-            let cells = std::iter::once((first + i + 1).to_string())
+            let cells = std::iter::once((first + i).to_string())
                 .chain(
                     values
                         .iter()

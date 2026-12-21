@@ -81,8 +81,7 @@ fn message(error: &Error) -> String {
                 false => invalid.code.english().to_owned(),
             };
             for (name, value) in &invalid.args {
-                let value = veta_core::error::shown_value(name, value);
-                text = text.replace(&format!("{{{name}}}"), &value);
+                text = text.replace(&format!("{{{name}}}"), value);
             }
             if let Some(cause) = &invalid.cause {
                 text = text.replace("{cause}", &message(cause));

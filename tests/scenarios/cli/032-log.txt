@@ -4,7 +4,7 @@
 # (SECRET-42) must not show up anywhere, not even when the command fails
 # because of it.
 
-$ log set-cell people.parquet --row 2 --column name --value SECRET-42
+$ log set-cell people.parquet --row 1 --column name --value SECRET-42
 INFO  veta_core::logging: veta-cli started on […]
 INFO  veta_cli: SetCell started
 INFO  veta_core::frame: step ReadParquet
@@ -33,7 +33,7 @@ INFO  veta_core::frame::write: exported a .csv file in N s
 INFO  veta_cli: Convert done in N s
 
 # Failures: the error is logged, without the value.
-$! log set-cell people.parquet --row 2 --column age --value SECRET-42
+$! log set-cell people.parquet --row 1 --column age --value SECRET-42
 INFO  veta_core::logging: veta-cli started on […]
 INFO  veta_cli: SetCell started
 INFO  veta_core::frame: step ReadParquet
@@ -44,4 +44,4 @@ INFO  veta_core::logging: veta-cli started on […]
 INFO  veta_cli: Apply started
 INFO  veta_core::frame: step ReadParquet
 INFO  veta_core::frame: step Rename
-WARN  veta_cli: Apply failed after N s: recipe step 1: no column named "region" (ColumnNotFound) (RecipeStep)
+WARN  veta_cli: Apply failed after N s: recipe step 0: no column named "region" (ColumnNotFound) (RecipeStep)

@@ -111,7 +111,7 @@ pub enum Op {
     Split {
         column: String,
         by: SplitBy,
-        /// Only this part (from 1).
+        /// Only this part (from 0).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         keep: Option<usize>,
     },

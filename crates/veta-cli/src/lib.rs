@@ -46,7 +46,7 @@ pub enum Command {
         #[arg(short = 'n', long, default_value_t = 10)]
         rows: usize,
     },
-    /// Set one cell. Rows are numbered from 1.
+    /// Set one cell. Rows are numbered from 0.
     SetCell {
         /// The Parquet file.
         file: PathBuf,
@@ -68,8 +68,8 @@ pub enum Command {
         #[command(flatten)]
         output: commands::Output,
     },
-    /// Insert empty rows at the top, at the bottom, or before row AT (the
-    /// row count + 1 also appends).
+    /// Insert empty rows at the top, at the bottom, or before row AT, from 0
+    /// (the row count also appends).
     #[command(group(clap::ArgGroup::new("place").required(true).args(["top", "bottom", "at"])))]
     InsertRows {
         /// The Parquet file.
@@ -112,7 +112,7 @@ pub enum Command {
         /// Type, e.g. string, int64, float64, bool, date, timestamp[ms].
         #[arg(long = "type", value_name = "TYPE")]
         data_type: String,
-        /// Position, from 1 (default: last).
+        /// Position, from 0 (default: last).
         #[arg(long)]
         at: Option<usize>,
         #[command(flatten)]
@@ -139,13 +139,13 @@ pub enum Command {
         #[command(flatten)]
         output: commands::Output,
     },
-    /// Move a column to a position, from 1.
+    /// Move a column to a position, from 0.
     MoveColumn {
         /// The Parquet file.
         file: PathBuf,
         /// The column.
         name: String,
-        /// The new position, from 1.
+        /// The new position, from 0.
         #[arg(long)]
         to: usize,
         #[command(flatten)]

@@ -451,7 +451,7 @@ veta-cli convert <in> <out> [--from F] [--format parquet|csv|json|ndjson]
 veta-cli apply <recipe.json> <file>        # run steps saved from the GUI
 ```
 
-Rows and positions are numbered from 1, as in the GUI. Commands that modify
+Rows and positions are numbered from 0, as in the GUI (decision 131). Commands that modify
 write in place unless `-o FILE` is given. Every command takes `--memory SIZE`
 (`4G`, `512M`, `25%`; half of RAM by default).
 The CLI runs on `DataFrame` (#221): it reads Parquet files lazily, adds the

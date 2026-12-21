@@ -7,27 +7,27 @@ $ open messy.parquet
 # Decimal comma, thousands dot: "1.000.000,25" and "3,5" convert, and
 # "1,234.50" reads as 1.2345 and "12.5" as 125, as asked. With "stop with
 # an error", the step checks every value and shows as broken.
-$ select 1 amount_text
+$ select 0 amount_text
 $ click DataType
 $ fill type Float64
 $ fill decimal Comma
 $ fill thousands Dot
 $ fill on-error Fail
 $! ok
-Stopped at step 1 (Changed amount_text to float64): "" in column amount_text is not a valid float64
+Stopped at step 0 (Changed amount_text to float64): "" in column amount_text is not a valid float64
 $ status
 title: ● messy.parquet — Veta
 rows: 10, columns: 5
 broken: "" in column amount_text is not a valid float64
-error: Stopped at step 1 (Changed amount_text to float64): "" in column amount_text is not a valid float64
-$ show 1-2
+error: Stopped at step 0 (Changed amount_text to float64): "" in column amount_text is not a valid float64
+$ show 0-1
 row │ raw_name      │ amount_text │ date_text  │ code     │ email
     │ string        │ string      │ string     │ string   │ string
-1   │   ana garcía  │ ▸1,234.50   │ 03/01/2026 │ A-001-ES │ ana@example.com
-2   │ BEN  SMITH    │ 12.5        │ 31/12/2025 │ B-002-FR │ BEN@EXAMPLE.COM
+0   │   ana garcía  │ ▸1,234.50   │ 03/01/2026 │ A-001-ES │ ana@example.com
+1   │ BEN  SMITH    │ 12.5        │ 31/12/2025 │ B-002-FR │ BEN@EXAMPLE.COM
 (10 rows)
 $ steps
-1. Changed amount_text to float64
+0. Changed amount_text to float64
 $ key Ctrl+Z
 
 # The same, keeping what doesn't convert in an error column: "abc" and
@@ -43,19 +43,19 @@ Some values couldn't be converted (2). They're kept in column amount_text errors
 $ show
 row │ raw_name       │ amount_text │ amount_text errors │ date_text  │ code       │ email
     │ string         │ float64     │ string             │ string     │ string     │ string
-1   │   ana garcía   │ ▸1.2345     │ null               │ 03/01/2026 │ A-001-ES   │ ana@example.com
-2   │ BEN  SMITH     │ 125.0       │ null               │ 31/12/2025 │ B-002-FR   │ BEN@EXAMPLE.COM
-3   │ Carla Ruiz     │ -7.0        │ null               │ 29/02/2024 │ C-003      │ carla@example
-4   │                │ null        │                    │ 29/02/2025 │ D-004-PT-X │ null
-5   │ null           │ null        │ null               │            │ null       │
-6   │ dan o'neil     │ 1000000.25  │ null               │ null       │            │ dan@example.org
-7   │  Eva  Lopez    │ 3.5         │ null               │ 1/2/2026   │ E-005-DE   │ eva@example.com
-8   │ félix   martín │ null        │ abc                │ 2026-01-15 │ F-006-ES   │ felix@example.es
-9   │ GINA           │ 42.0        │ null               │ 15.03.2026 │ G-7-IT     │ gina@
-10  │ hugo b.        │ 1.0         │ null               │ 07/07/2007 │ H-008-ES   │ hugo@example.com
+0   │   ana garcía   │ ▸1.2345     │ null               │ 03/01/2026 │ A-001-ES   │ ana@example.com
+1   │ BEN  SMITH     │ 125.0       │ null               │ 31/12/2025 │ B-002-FR   │ BEN@EXAMPLE.COM
+2   │ Carla Ruiz     │ -7.0        │ null               │ 29/02/2024 │ C-003      │ carla@example
+3   │                │ null        │                    │ 29/02/2025 │ D-004-PT-X │ null
+4   │ null           │ null        │ null               │            │ null       │
+5   │ dan o'neil     │ 1000000.25  │ null               │ null       │            │ dan@example.org
+6   │  Eva  Lopez    │ 3.5         │ null               │ 1/2/2026   │ E-005-DE   │ eva@example.com
+7   │ félix   martín │ null        │ abc                │ 2026-01-15 │ F-006-ES   │ felix@example.es
+8   │ GINA           │ 42.0        │ null               │ 15.03.2026 │ G-7-IT     │ gina@
+9   │ hugo b.        │ 1.0         │ null               │ 07/07/2007 │ H-008-ES   │ hugo@example.com
 (10 rows)
 $ steps
-1. Changed amount_text to float64
+0. Changed amount_text to float64
 $ key Ctrl+Z
 
 # With the dot as decimal and set to null.
@@ -66,16 +66,16 @@ $ ok
 $ show
 row │ raw_name       │ amount_text │ date_text  │ code       │ email
     │ string         │ float64     │ string     │ string     │ string
-1   │   ana garcía   │ ▸null       │ 03/01/2026 │ A-001-ES   │ ana@example.com
-2   │ BEN  SMITH     │ 12.5        │ 31/12/2025 │ B-002-FR   │ BEN@EXAMPLE.COM
-3   │ Carla Ruiz     │ -7.0        │ 29/02/2024 │ C-003      │ carla@example
-4   │                │ null        │ 29/02/2025 │ D-004-PT-X │ null
-5   │ null           │ null        │            │ null       │
-6   │ dan o'neil     │ null        │ null       │            │ dan@example.org
-7   │  Eva  Lopez    │ null        │ 1/2/2026   │ E-005-DE   │ eva@example.com
-8   │ félix   martín │ null        │ 2026-01-15 │ F-006-ES   │ felix@example.es
-9   │ GINA           │ 42.0        │ 15.03.2026 │ G-7-IT     │ gina@
-10  │ hugo b.        │ 0.001       │ 07/07/2007 │ H-008-ES   │ hugo@example.com
+0   │   ana garcía   │ ▸null       │ 03/01/2026 │ A-001-ES   │ ana@example.com
+1   │ BEN  SMITH     │ 12.5        │ 31/12/2025 │ B-002-FR   │ BEN@EXAMPLE.COM
+2   │ Carla Ruiz     │ -7.0        │ 29/02/2024 │ C-003      │ carla@example
+3   │                │ null        │ 29/02/2025 │ D-004-PT-X │ null
+4   │ null           │ null        │            │ null       │
+5   │ dan o'neil     │ null        │ null       │            │ dan@example.org
+6   │  Eva  Lopez    │ null        │ 1/2/2026   │ E-005-DE   │ eva@example.com
+7   │ félix   martín │ null        │ 2026-01-15 │ F-006-ES   │ felix@example.es
+8   │ GINA           │ 42.0        │ 15.03.2026 │ G-7-IT     │ gina@
+9   │ hugo b.        │ 0.001       │ 07/07/2007 │ H-008-ES   │ hugo@example.com
 (10 rows)
 
 # The numbers back to text, with a decimal comma.
@@ -86,16 +86,16 @@ $ ok
 $ show
 row │ raw_name       │ amount_text │ date_text  │ code       │ email
     │ string         │ string      │ string     │ string     │ string
-1   │   ana garcía   │ ▸null       │ 03/01/2026 │ A-001-ES   │ ana@example.com
-2   │ BEN  SMITH     │ 12,5        │ 31/12/2025 │ B-002-FR   │ BEN@EXAMPLE.COM
-3   │ Carla Ruiz     │ -7,0        │ 29/02/2024 │ C-003      │ carla@example
-4   │                │ null        │ 29/02/2025 │ D-004-PT-X │ null
-5   │ null           │ null        │            │ null       │
-6   │ dan o'neil     │ null        │ null       │            │ dan@example.org
-7   │  Eva  Lopez    │ null        │ 1/2/2026   │ E-005-DE   │ eva@example.com
-8   │ félix   martín │ null        │ 2026-01-15 │ F-006-ES   │ felix@example.es
-9   │ GINA           │ 42,0        │ 15.03.2026 │ G-7-IT     │ gina@
-10  │ hugo b.        │ 0,001       │ 07/07/2007 │ H-008-ES   │ hugo@example.com
+0   │   ana garcía   │ ▸null       │ 03/01/2026 │ A-001-ES   │ ana@example.com
+1   │ BEN  SMITH     │ 12,5        │ 31/12/2025 │ B-002-FR   │ BEN@EXAMPLE.COM
+2   │ Carla Ruiz     │ -7,0        │ 29/02/2024 │ C-003      │ carla@example
+3   │                │ null        │ 29/02/2025 │ D-004-PT-X │ null
+4   │ null           │ null        │            │ null       │
+5   │ dan o'neil     │ null        │ null       │            │ dan@example.org
+6   │  Eva  Lopez    │ null        │ 1/2/2026   │ E-005-DE   │ eva@example.com
+7   │ félix   martín │ null        │ 2026-01-15 │ F-006-ES   │ felix@example.es
+8   │ GINA           │ 42,0        │ 15.03.2026 │ G-7-IT     │ gina@
+9   │ hugo b.        │ 0,001       │ 07/07/2007 │ H-008-ES   │ hugo@example.com
 (10 rows)
 
 # A type by name: decimal(10, 2), then one Veta doesn't know: OK does
@@ -109,16 +109,16 @@ $ ok
 $ show
 row │ raw_name       │ amount_text    │ date_text  │ code       │ email
     │ string         │ decimal(10, 2) │ string     │ string     │ string
-1   │   ana garcía   │ ▸null          │ 03/01/2026 │ A-001-ES   │ ana@example.com
-2   │ BEN  SMITH     │ 12.50          │ 31/12/2025 │ B-002-FR   │ BEN@EXAMPLE.COM
-3   │ Carla Ruiz     │ -7.00          │ 29/02/2024 │ C-003      │ carla@example
-4   │                │ null           │ 29/02/2025 │ D-004-PT-X │ null
-5   │ null           │ null           │            │ null       │
-6   │ dan o'neil     │ null           │ null       │            │ dan@example.org
-7   │  Eva  Lopez    │ null           │ 1/2/2026   │ E-005-DE   │ eva@example.com
-8   │ félix   martín │ null           │ 2026-01-15 │ F-006-ES   │ felix@example.es
-9   │ GINA           │ 42.00          │ 15.03.2026 │ G-7-IT     │ gina@
-10  │ hugo b.        │ 0.00           │ 07/07/2007 │ H-008-ES   │ hugo@example.com
+0   │   ana garcía   │ ▸null          │ 03/01/2026 │ A-001-ES   │ ana@example.com
+1   │ BEN  SMITH     │ 12.50          │ 31/12/2025 │ B-002-FR   │ BEN@EXAMPLE.COM
+2   │ Carla Ruiz     │ -7.00          │ 29/02/2024 │ C-003      │ carla@example
+3   │                │ null           │ 29/02/2025 │ D-004-PT-X │ null
+4   │ null           │ null           │            │ null       │
+5   │ dan o'neil     │ null           │ null       │            │ dan@example.org
+6   │  Eva  Lopez    │ null           │ 1/2/2026   │ E-005-DE   │ eva@example.com
+7   │ félix   martín │ null           │ 2026-01-15 │ F-006-ES   │ felix@example.es
+8   │ GINA           │ 42.00          │ 15.03.2026 │ G-7-IT     │ gina@
+9   │ hugo b.        │ 0.00           │ 07/07/2007 │ H-008-ES   │ hugo@example.com
 (10 rows)
 $ click DataType
 $ fill type Other
@@ -128,10 +128,10 @@ $ status
 title: ● messy.parquet — Veta
 rows: 10, columns: 5
 dialog: CastDialog
-error: Stopped at step 1 (Changed amount_text to float64): "" in column amount_text is not a valid float64
+error: Stopped at step 0 (Changed amount_text to float64): "" in column amount_text is not a valid float64
 error: Some values couldn't be converted (2). They're kept in column amount_text errors.
 $ key Escape
 $ steps
-1. Changed amount_text to float64
-2. Changed amount_text to decimal(10, 2)
+0. Changed amount_text to float64
+1. Changed amount_text to decimal(10, 2)
 

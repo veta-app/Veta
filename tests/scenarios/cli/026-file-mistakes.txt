@@ -24,7 +24,7 @@ int64 │ string │ string │ int32 │ float64 │ date       │ bool
     1 │ Ana    │ Madrid │    34 │     7.5 │ 2021-03-14 │ true
     2 │ Ben    │ Paris  │    28 │     6.0 │ 2022-07-01 │ false
 (2 of 12 rows)
-$! set-cell people.parquet --row 1 --column name --value Ann -o missing/out.parquet
+$! set-cell people.parquet --row 0 --column name --value Ann -o missing/out.parquet
 veta-cli: missing/out.parquet: no such file or folder
 $! apply nope.json people.parquet
 veta-cli: nope.json: no such file or folder

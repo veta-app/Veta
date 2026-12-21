@@ -7,26 +7,26 @@ $ status
 title: ● sales.parquet — Veta
 rows: 40, columns: 9
 $ steps
-1. Sorted by day ascending, then order_id ascending
-2. Added column month = format(start_of([day], "month"), "%Y-%m")
-3. Added column weekday = weekday([day])
-4. Added column due = [day] + days(30)
-5. Added column net = round([qty] * [unit_price] * (1 - fill_null([discount], 0)), 2)
-6. Added column running = cum_sum([net])
-7. Added column size = ifs([qty] >= 8, "large", [qty] >= 4, "medium", "small")
-8. Added column ref = concat_with("-", upper(left([customer], 3)), pad_start(cast([order_id] - 1000, "string"), 3, "0"))
-9. Kept 9 columns
-$ show 1-4
+0. Sorted by day ascending, then order_id ascending
+1. Added column month = format(start_of([day], "month"), "%Y-%m")
+2. Added column weekday = weekday([day])
+3. Added column due = [day] + days(30)
+4. Added column net = round([qty] * [unit_price] * (1 - fill_null([discount], 0)), 2)
+5. Added column running = cum_sum([net])
+6. Added column size = ifs([qty] >= 8, "large", [qty] >= 4, "medium", "small")
+7. Added column ref = concat_with("-", upper(left([customer], 3)), pad_start(cast([order_id] - 1000, "string"), 3, "0"))
+8. Kept 9 columns
+$ show 0-3
 row │ ref      │ day        │ month   │ weekday │ due        │ qty   │ size   │ net     │ running
     │ string   │ date       │ string  │ int64   │ date       │ int32 │ string │ float64 │ float64
-1   │ ▸STA-013 │ 2026-01-02 │ 2026-01 │ 5       │ 2026-02-01 │ 8     │ large  │ 6.46    │ 6.46
-2   │ HOO-026  │ 2026-01-03 │ 2026-01 │ 6       │ 2026-02-02 │ 6     │ medium │ 39.15   │ 45.61
-3   │ UMB-039  │ 2026-01-04 │ 2026-01 │ 7       │ 2026-02-03 │ 4     │ medium │ 62.9    │ 108.50999999999999
-4   │ STA-001  │ 2026-01-08 │ 2026-01 │ 4       │ 2026-02-07 │ 5     │ medium │ 34.44   │ 142.95
+0   │ ▸STA-013 │ 2026-01-02 │ 2026-01 │ 5       │ 2026-02-01 │ 8     │ large  │ 6.46    │ 6.46
+1   │ HOO-026  │ 2026-01-03 │ 2026-01 │ 6       │ 2026-02-02 │ 6     │ medium │ 39.15   │ 45.61
+2   │ UMB-039  │ 2026-01-04 │ 2026-01 │ 7       │ 2026-02-03 │ 4     │ medium │ 62.9    │ 108.50999999999999
+3   │ STA-001  │ 2026-01-08 │ 2026-01 │ 4       │ 2026-02-07 │ 5     │ medium │ 34.44   │ 142.95
 (40 rows)
 
 # Net without the discount: the running total, computed from net, follows.
-$ edit-step 5
+$ edit-step 4
 $ status
 title: ● sales.parquet — Veta
 rows: 40, columns: 9
@@ -34,22 +34,22 @@ dialog: CustomDialog
 $ fill formula round([qty] * [unit_price], 2)
 $ ok
 $ steps
-1. Sorted by day ascending, then order_id ascending
-2. Added column month = format(start_of([day], "month"), "%Y-%m")
-3. Added column weekday = weekday([day])
-4. Added column due = [day] + days(30)
-5. Added column net = round([qty] * [unit_price], 2)
-6. Added column running = cum_sum([net])
-7. Added column size = ifs([qty] >= 8, "large", [qty] >= 4, "medium", "small")
-8. Added column ref = concat_with("-", upper(left([customer], 3)), pad_start(cast([order_id] - 1000, "string"), 3, "0"))
-9. Kept 9 columns
-$ show 1-4
+0. Sorted by day ascending, then order_id ascending
+1. Added column month = format(start_of([day], "month"), "%Y-%m")
+2. Added column weekday = weekday([day])
+3. Added column due = [day] + days(30)
+4. Added column net = round([qty] * [unit_price], 2)
+5. Added column running = cum_sum([net])
+6. Added column size = ifs([qty] >= 8, "large", [qty] >= 4, "medium", "small")
+7. Added column ref = concat_with("-", upper(left([customer], 3)), pad_start(cast([order_id] - 1000, "string"), 3, "0"))
+8. Kept 9 columns
+$ show 0-3
 row │ ref      │ day        │ month   │ weekday │ due        │ qty   │ size   │ net     │ running
     │ string   │ date       │ string  │ int64   │ date       │ int32 │ string │ float64 │ float64
-1   │ ▸STA-013 │ 2026-01-02 │ 2026-01 │ 5       │ 2026-02-01 │ 8     │ large  │ 6.8     │ 6.8
-2   │ HOO-026  │ 2026-01-03 │ 2026-01 │ 6       │ 2026-02-02 │ 6     │ medium │ 43.5    │ 50.3
-3   │ UMB-039  │ 2026-01-04 │ 2026-01 │ 7       │ 2026-02-03 │ 4     │ medium │ 74.0    │ 124.3
-4   │ STA-001  │ 2026-01-08 │ 2026-01 │ 4       │ 2026-02-07 │ 5     │ medium │ 36.25   │ 160.55
+0   │ ▸STA-013 │ 2026-01-02 │ 2026-01 │ 5       │ 2026-02-01 │ 8     │ large  │ 6.8     │ 6.8
+1   │ HOO-026  │ 2026-01-03 │ 2026-01 │ 6       │ 2026-02-02 │ 6     │ medium │ 43.5    │ 50.3
+2   │ UMB-039  │ 2026-01-04 │ 2026-01 │ 7       │ 2026-02-03 │ 4     │ medium │ 74.0    │ 124.3
+3   │ STA-001  │ 2026-01-08 │ 2026-01 │ 4       │ 2026-02-07 │ 5     │ medium │ 36.25   │ 160.55
 (40 rows)
 
 # Saved as a copy and read back.

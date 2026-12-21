@@ -260,7 +260,7 @@ fn apply_runs_a_recipe() {
     // A step that doesn't apply stops before saving, naming the step.
     write(r#""reverse", {"drop_columns": {"columns": ["nope"]}}"#);
     let err = apply(None).unwrap_err();
-    assert!(err.contains("step 2") && err.contains("nope"), "{err}");
+    assert!(err.contains("step 1") && err.contains("nope"), "{err}");
     // Old recipes are refused.
     std::fs::write(&recipe, r#"{"format": "veta-recipe", "version": 1}"#).unwrap();
     assert!(apply(None).unwrap_err().contains("version 1"));
@@ -275,15 +275,15 @@ fn edit_commands_change_the_file() {
     let f = file.to_str().unwrap();
 
     run_args(&[
-        "veta", "set-cell", f, "--row", "1", "--column", "name", "--value", "first",
+        "veta", "set-cell", f, "--row", "0", "--column", "name", "--value", "first",
     ])
     .unwrap();
     run_args(&[
-        "veta", "set-cell", f, "--row", "2", "--column", "score", "--null",
+        "veta", "set-cell", f, "--row", "1", "--column", "score", "--null",
     ])
     .unwrap();
-    run_args(&["veta", "insert-rows", f, "--at", "1001", "--count", "2"]).unwrap();
-    run_args(&["veta", "delete-rows", f, "--rows", "3-4,10"]).unwrap();
+    run_args(&["veta", "insert-rows", f, "--at", "1000", "--count", "2"]).unwrap();
+    run_args(&["veta", "delete-rows", f, "--rows", "2-3,9"]).unwrap();
     run_args(&[
         "veta",
         "add-column",
@@ -292,11 +292,11 @@ fn edit_commands_change_the_file() {
         "--type",
         "string",
         "--at",
-        "1",
+        "0",
     ])
     .unwrap();
     run_args(&["veta", "rename-column", f, "flag", "ok"]).unwrap();
-    run_args(&["veta", "move-column", f, "ok", "--to", "2"]).unwrap();
+    run_args(&["veta", "move-column", f, "ok", "--to", "1"]).unwrap();
     run_args(&["veta", "remove-column", f, "score"]).unwrap();
 
     let doc = read(&file);
@@ -335,7 +335,7 @@ fn rows_at_top_bottom_and_ranges() {
     assert_eq!((rows(), first_id().as_deref()), (1001, Some("0")));
     run_args(&["veta", "remove-rows", f, "--bottom", "1"]).unwrap();
     assert_eq!(rows(), 1000);
-    run_args(&["veta", "keep-rows", f, "--rows", "11-20,31-40"]).unwrap();
+    run_args(&["veta", "keep-rows", f, "--rows", "10-19,30-39"]).unwrap();
     assert_eq!((rows(), first_id().as_deref()), (20, Some("10")));
     run_args(&["veta", "keep-rows", f, "--bottom", "5"]).unwrap();
     assert_eq!((rows(), first_id().as_deref()), (5, Some("35")));
@@ -472,13 +472,13 @@ fn edit_errors_are_reported() {
     fixtures::mixed_settings(&file);
     let f = file.to_str().unwrap();
     let err = run_args(&[
-        "veta", "set-cell", f, "--row", "1", "--column", "score", "--value", "abc",
+        "veta", "set-cell", f, "--row", "0", "--column", "score", "--value", "abc",
     ])
     .unwrap_err();
     assert!(err.contains("not a valid float64"), "{err}");
     assert!(
         run_args(&[
-            "veta", "set-cell", f, "--row", "0", "--column", "id", "--value", "1"
+            "veta", "set-cell", f, "--row", "1000", "--column", "id", "--value", "1"
         ])
         .is_err()
     );
@@ -512,8 +512,8 @@ fn missing_file_error_names_the_file() {
 #[test]
 fn row_specs() {
     let specs = vec!["5".to_owned(), "10-12, 1".to_owned()];
-    assert_eq!(parse_rows(&specs).unwrap(), vec![4..5, 9..12, 0..1]);
-    assert!(parse_rows(&["0".to_owned()]).is_err());
+    assert_eq!(parse_rows(&specs).unwrap(), vec![5..6, 10..13, 1..2]);
+    assert_eq!(parse_rows(&["0".to_owned()]).unwrap(), vec![0..1]);
     assert!(parse_rows(&["5-3".to_owned()]).is_err());
     assert!(parse_rows(&["x".to_owned()]).is_err());
 }

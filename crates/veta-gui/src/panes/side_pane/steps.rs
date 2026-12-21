@@ -132,7 +132,7 @@ pub(super) fn steps_pane<'a>(tab: &'a Tab, doc: &'a Document, ui: Ui) -> Element
         let name = crate::i18n::model::step_name_in(doc, i, step);
         list.push(item(
             Some(i),
-            format!("{}. {name}", i + 1),
+            format!("{i}. {name}"),
             note,
             edits.map(|_| open),
         ));
@@ -188,7 +188,7 @@ fn edit_lines<'a>(edits: &[Cell], ui: Ui) -> Element<'a, Message> {
                 "ST_STEPS_EDIT_LINE",
                 &[
                     ("column", &cell.column),
-                    ("n", &(cell.row + 1)),
+                    ("n", &cell.row),
                     ("value", &abbreviate(value, 40)),
                 ],
             ))

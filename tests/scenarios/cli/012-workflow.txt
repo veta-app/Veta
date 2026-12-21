@@ -14,7 +14,7 @@ int64 │ string         │ float64 │ bool     │ date
     4 │ Stapler, heavy │    7.25 │ true     │ null
     5 │ Folder         │    0.85 │ null     │ 2026-03-10
 
-$ keep-rows stock.parquet --rows 1-2,4
+$ keep-rows stock.parquet --rows 0-1,3
 Saved stock.parquet
 
 $ rename-column stock.parquet product name
@@ -23,7 +23,7 @@ Saved stock.parquet
 $ add-column stock.parquet supplier --type string
 Saved stock.parquet
 
-$ set-cell stock.parquet --row 3 --column supplier --value "Acme, S.L."
+$ set-cell stock.parquet --row 2 --column supplier --value "Acme, S.L."
 Saved stock.parquet
 
 $ head stock.parquet
@@ -94,5 +94,5 @@ string   │ string      │ string     │ string   │ string
 GINA     │  42         │ 15.03.2026 │ G-7-IT   │ gina@
 hugo b.  │ 0.001       │ 07/07/2007 │ H-008-ES │ hugo@example.com
 
-$! keep-rows messy.parquet --rows 9-12
+$! keep-rows messy.parquet --rows 8-11
 veta-cli: row 12 is past the end (10 rows)

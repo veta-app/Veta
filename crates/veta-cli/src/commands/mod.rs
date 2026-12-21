@@ -41,13 +41,7 @@ pub fn edit(
     Ok(())
 }
 
-/// Converts a 1-based row number to an index.
-pub fn row_index(row: usize) -> Result<usize, Error> {
-    row.checked_sub(1)
-        .ok_or_else(|| Error::Usage("row numbers start at 1".into()))
-}
-
-/// Parses `5`, `10-20` (inclusive, 1-based) into 0-based ranges.
+/// Parses `5`, `10-20` (inclusive, from 0) into ranges.
 pub fn parse_rows(specs: &[String]) -> Result<Vec<Range<usize>>, Error> {
     specs
         .iter()
@@ -65,10 +59,10 @@ pub fn parse_rows(specs: &[String]) -> Result<Vec<Range<usize>>, Error> {
                     (n, n)
                 }
             };
-            if first == 0 || last < first {
+            if last < first {
                 return Err(bad());
             }
-            Ok(first - 1..last)
+            Ok(first..last + 1)
         })
         .collect()
 }

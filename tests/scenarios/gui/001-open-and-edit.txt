@@ -6,30 +6,30 @@ $ status
 title: people.parquet — Veta
 rows: 12, columns: 7
 
-$ show 1-4
+$ show 0-3
 row │ id    │ name   │ city   │ age   │ score   │ joined     │ active
     │ int64 │ string │ string │ int32 │ float64 │ date       │ bool
-1   │ ▸1    │ Ana    │ Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
-2   │ 2     │ Ben    │ Paris  │ 28    │ 6.0     │ 2022-07-01 │ false
-3   │ 3     │ Carla  │ Madrid │ 45    │ 9.25    │ 2020-01-31 │ true
-4   │ 4     │ Dan    │ null   │ 19    │ null    │ 2025-11-02 │ true
+0   │ ▸1    │ Ana    │ Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
+1   │ 2     │ Ben    │ Paris  │ 28    │ 6.0     │ 2022-07-01 │ false
+2   │ 3     │ Carla  │ Madrid │ 45    │ 9.25    │ 2020-01-31 │ true
+3   │ 4     │ Dan    │ null   │ 19    │ null    │ 2025-11-02 │ true
 (12 rows)
 
-# Type a new name in row 2 and press Enter: the edit applies and the
+# Type a new name in row 1 and press Enter: the edit applies and the
 # selection moves down, as in a spreadsheet.
-$ select 2 name
+$ select 1 name
 
 $ type Bob
 
 $ key Enter
 
-$ show 1-4
+$ show 0-3
 row │ id    │ name   │ city   │ age   │ score   │ joined     │ active
     │ int64 │ string │ string │ int32 │ float64 │ date       │ bool
-1   │ 1     │ Ana    │ Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
-2   │ 2     │ Bob    │ Paris  │ 28    │ 6.0     │ 2022-07-01 │ false
-3   │ 3     │ ▸Carla │ Madrid │ 45    │ 9.25    │ 2020-01-31 │ true
-4   │ 4     │ Dan    │ null   │ 19    │ null    │ 2025-11-02 │ true
+0   │ 1     │ Ana    │ Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
+1   │ 2     │ Bob    │ Paris  │ 28    │ 6.0     │ 2022-07-01 │ false
+2   │ 3     │ ▸Carla │ Madrid │ 45    │ 9.25    │ 2020-01-31 │ true
+3   │ 4     │ Dan    │ null   │ 19    │ null    │ 2025-11-02 │ true
 (12 rows)
 
 $ status
@@ -37,21 +37,21 @@ title: ● people.parquet — Veta
 rows: 12, columns: 7
 
 $ steps
-1. Edited 1 cell
+0. Edited 1 cell
 
 # Undo puts Ben back; redo brings Bob again.
 $ key Ctrl+Z
 
-$ show 2
+$ show 1
 row │ id    │ name   │ city   │ age   │ score   │ joined     │ active
     │ int64 │ string │ string │ int32 │ float64 │ date       │ bool
-2   │ 2     │ Ben    │ Paris  │ 28    │ 6.0     │ 2022-07-01 │ false
+1   │ 2     │ Ben    │ Paris  │ 28    │ 6.0     │ 2022-07-01 │ false
 (12 rows)
 
 $ key Ctrl+Y
 
-$ show 2
+$ show 1
 row │ id    │ name   │ city   │ age   │ score   │ joined     │ active
     │ int64 │ string │ string │ int32 │ float64 │ date       │ bool
-2   │ 2     │ Bob    │ Paris  │ 28    │ 6.0     │ 2022-07-01 │ false
+1   │ 2     │ Bob    │ Paris  │ 28    │ 6.0     │ 2022-07-01 │ false
 (12 rows)

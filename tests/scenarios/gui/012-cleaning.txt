@@ -23,15 +23,15 @@ $ fill op Title
 
 $ ok
 
-$ show 1-6
+$ show 0-5
 row │ raw_name    │ amount_text  │ date_text  │ code       │ email
     │ string      │ string       │ string     │ string     │ string
-1   │ ▸Ana García │ 1,234.50     │ 03/01/2026 │ A-001-ES   │ ana@example.com
-2   │ Ben  Smith  │ 12.5         │ 31/12/2025 │ B-002-FR   │ BEN@EXAMPLE.COM
-3   │ Carla Ruiz  │ -7           │ 29/02/2024 │ C-003      │ carla@example
-4   │             │              │ 29/02/2025 │ D-004-PT-X │ null
-5   │ null        │ null         │            │ null       │
-6   │ Dan O'Neil  │ 1.000.000,25 │ null       │            │ dan@example.org
+0   │ ▸Ana García │ 1,234.50     │ 03/01/2026 │ A-001-ES   │ ana@example.com
+1   │ Ben  Smith  │ 12.5         │ 31/12/2025 │ B-002-FR   │ BEN@EXAMPLE.COM
+2   │ Carla Ruiz  │ -7           │ 29/02/2024 │ C-003      │ carla@example
+3   │             │              │ 29/02/2025 │ D-004-PT-X │ null
+4   │ null        │ null         │            │ null       │
+5   │ Dan O'Neil  │ 1.000.000,25 │ null       │            │ dan@example.org
 (10 rows)
 
 $ click ReplaceValues
@@ -42,21 +42,21 @@ $ fill with \s
 
 $ ok
 
-$ show 1-8
+$ show 0-7
 row │ raw_name      │ amount_text  │ date_text  │ code       │ email
     │ string        │ string       │ string     │ string     │ string
-1   │ ▸Ana García   │ 1,234.50     │ 03/01/2026 │ A-001-ES   │ ana@example.com
-2   │ Ben Smith     │ 12.5         │ 31/12/2025 │ B-002-FR   │ BEN@EXAMPLE.COM
-3   │ Carla Ruiz    │ -7           │ 29/02/2024 │ C-003      │ carla@example
-4   │               │              │ 29/02/2025 │ D-004-PT-X │ null
-5   │ null          │ null         │            │ null       │
-6   │ Dan O'Neil    │ 1.000.000,25 │ null       │            │ dan@example.org
-7   │ Eva Lopez     │ 3,5          │ 1/2/2026   │ E-005-DE   │ eva@example.com
-8   │ Félix  Martín │ abc          │ 2026-01-15 │ F-006-ES   │ felix@example.es
+0   │ ▸Ana García   │ 1,234.50     │ 03/01/2026 │ A-001-ES   │ ana@example.com
+1   │ Ben Smith     │ 12.5         │ 31/12/2025 │ B-002-FR   │ BEN@EXAMPLE.COM
+2   │ Carla Ruiz    │ -7           │ 29/02/2024 │ C-003      │ carla@example
+3   │               │              │ 29/02/2025 │ D-004-PT-X │ null
+4   │ null          │ null         │            │ null       │
+5   │ Dan O'Neil    │ 1.000.000,25 │ null       │            │ dan@example.org
+6   │ Eva Lopez     │ 3,5          │ 1/2/2026   │ E-005-DE   │ eva@example.com
+7   │ Félix  Martín │ abc          │ 2026-01-15 │ F-006-ES   │ felix@example.es
 (10 rows)
 
 # Amounts with a thousands comma; what doesn't fit becomes null.
-$ select 1 amount_text
+$ select 0 amount_text
 
 $ click DataType
 
@@ -66,7 +66,7 @@ $ fill thousands Comma
 
 $ ok
 
-$ select 1 date_text
+$ select 0 date_text
 
 $ click DataType
 
@@ -78,7 +78,7 @@ $ ok
 
 # Codes split at "-": the dialog suggests the number of parts from the
 # first values.
-$ select 1 code
+$ select 0 code
 
 $ click SplitColumn
 
@@ -92,27 +92,27 @@ $ fill delimiter -
 $ ok
 
 $ show
-row │ raw_name      │ amount_text │ date_text  │ code.1 │ code.2 │ code.3 │ code.4 │ email
+row │ raw_name      │ amount_text │ date_text  │ code.0 │ code.1 │ code.2 │ code.3 │ email
     │ string        │ float64     │ date       │ string │ string │ string │ string │ string
-1   │ Ana García    │ 1234.5      │ 2026-01-03 │ ▸A     │ 001    │ ES     │ null   │ ana@example.com
-2   │ Ben Smith     │ 12.5        │ 2025-12-31 │ B      │ 002    │ FR     │ null   │ BEN@EXAMPLE.COM
-3   │ Carla Ruiz    │ -7.0        │ 2024-02-29 │ C      │ 003    │ null   │ null   │ carla@example
-4   │               │ null        │ null       │ D      │ 004    │ PT     │ X      │ null
-5   │ null          │ null        │ null       │ null   │ null   │ null   │ null   │
-6   │ Dan O'Neil    │ null        │ null       │        │ null   │ null   │ null   │ dan@example.org
-7   │ Eva Lopez     │ 35.0        │ 2026-02-01 │ E      │ 005    │ DE     │ null   │ eva@example.com
-8   │ Félix  Martín │ null        │ null       │ F      │ 006    │ ES     │ null   │ felix@example.es
-9   │ Gina          │ 42.0        │ null       │ G      │ 7      │ IT     │ null   │ gina@
-10  │ Hugo B.       │ 0.001       │ 2007-07-07 │ H      │ 008    │ ES     │ null   │ hugo@example.com
+0   │ Ana García    │ 1234.5      │ 2026-01-03 │ ▸A     │ 001    │ ES     │ null   │ ana@example.com
+1   │ Ben Smith     │ 12.5        │ 2025-12-31 │ B      │ 002    │ FR     │ null   │ BEN@EXAMPLE.COM
+2   │ Carla Ruiz    │ -7.0        │ 2024-02-29 │ C      │ 003    │ null   │ null   │ carla@example
+3   │               │ null        │ null       │ D      │ 004    │ PT     │ X      │ null
+4   │ null          │ null        │ null       │ null   │ null   │ null   │ null   │
+5   │ Dan O'Neil    │ null        │ null       │        │ null   │ null   │ null   │ dan@example.org
+6   │ Eva Lopez     │ 35.0        │ 2026-02-01 │ E      │ 005    │ DE     │ null   │ eva@example.com
+7   │ Félix  Martín │ null        │ null       │ F      │ 006    │ ES     │ null   │ felix@example.es
+8   │ Gina          │ 42.0        │ null       │ G      │ 7      │ IT     │ null   │ gina@
+9   │ Hugo B.       │ 0.001       │ 2007-07-07 │ H      │ 008    │ ES     │ null   │ hugo@example.com
 (10 rows)
 
 $ steps
-1. Trimmed raw_name
-2. Capitalized raw_name
-3. Replaced "  " with " " in raw_name
-4. Changed amount_text to float64
-5. Changed date_text to date
-6. Split code by "-" into 4 columns
+0. Trimmed raw_name
+1. Capitalized raw_name
+2. Replaced "  " with " " in raw_name
+3. Changed amount_text to float64
+4. Changed date_text to date
+5. Split code by "-" into 4 columns
 
 # The steps as a recipe, then applied to the file afresh: loading a recipe
 # on a file with steps asks whether to replace them or add after them.
@@ -198,12 +198,12 @@ dialog: ConfirmRecipe
 $ recipe replace
 
 $ steps
-1. Trimmed raw_name
-2. Capitalized raw_name
-3. Replaced "  " with " " in raw_name
-4. Changed amount_text to float64
-5. Changed date_text to date
-6. Split code by "-" into 4 columns
+0. Trimmed raw_name
+1. Capitalized raw_name
+2. Replaced "  " with " " in raw_name
+3. Changed amount_text to float64
+4. Changed date_text to date
+5. Split code by "-" into 4 columns
 
 $ status
 title: ● messy.parquet — Veta

@@ -41,7 +41,7 @@ title: ● original.parquet — Veta
 rows: 12, columns: 7
 
 $ steps
-1. Changed the file's metadata
+0. Changed the file's metadata
 
 # Column metadata: scope 2 is the second column (name).
 $ click FileMetadata
@@ -78,9 +78,9 @@ $ fill 1 bloom yes
 $ ok
 
 $ steps
-1. Changed the file's metadata
-2. Changed the metadata of column name
-3. Changed the writer settings
+0. Changed the file's metadata
+1. Changed the metadata of column name
+2. Changed the writer settings
 
 $ save copy.parquet
 
@@ -107,9 +107,9 @@ $ fill add
 $ ok
 
 $ steps
-1. Changed the file's metadata
-2. Changed the metadata of column name
-3. Changed the writer settings
+0. Changed the file's metadata
+1. Changed the metadata of column name
+2. Changed the writer settings
 
 $ click FileMetadata
 

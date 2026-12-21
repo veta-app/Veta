@@ -9,13 +9,13 @@ $ schema clean.parquet
 raw_name: string
 amount: float64
 date: date
+code.0: string
 code.1: string
 code.2: string
-code.3: string
 email: string
 
 $ head clean.parquet -n 20
-raw_name      │  amount │ date       │ code.1 │ code.2 │ code.3 │ email
+raw_name      │  amount │ date       │ code.0 │ code.1 │ code.2 │ email
 string        │ float64 │ date       │ string │ string │ string │ string
 ──────────────┼─────────┼────────────┼────────┼────────┼────────┼─────────────────
 Ana García    │  1234.5 │ 2026-01-03 │ A      │ 001    │ ES     │ ana@example.com
@@ -37,10 +37,10 @@ column │ type    │ count │ nulls │ distinct │ min  │ max    │     
 amount │ float64 │     9 │     0 │        7 │ -7.0 │ 1234.5 │ 146.3334 │ 408.4212 │  0 │  0.001 │ 35
 
 # Codes split at "-" into at most three parts; the last keeps the rest.
-$ stats clean.parquet -c code.3 --top --lengths
+$ stats clean.parquet -c code.2 --top --lengths
 column │ type   │ count │ nulls │ distinct │ min  │ max  │ mean │ std dev │   q1 │ median │   q3 │ length            │ most frequent
 ───────┼────────┼───────┼───────┼──────────┼──────┼──────┼──────┼─────────┼──────┼────────┼──────┼───────────────────┼──────────────
-code.3 │ string │     7 │     2 │        5 │ null │ null │ null │    null │ null │   null │ null │ 2–4 (mean 2.2857) │ ES
+code.2 │ string │     7 │     2 │        5 │ null │ null │ null │    null │ null │   null │ null │ 2–4 (mean 2.2857) │ ES
 
 # apply takes Parquet only, and says to convert first (#320).
 $ convert messy.parquet messy.csv
@@ -58,7 +58,7 @@ Applied 11 steps; saved clean2.parquet
 # 8 rows, not 9: CSV has no empty text apart from null, so the empty name
 # comes back null and is dropped.
 $ head clean2.parquet -n 3
-raw_name   │  amount │ date       │ code.1 │ code.2 │ code.3 │ email
+raw_name   │  amount │ date       │ code.0 │ code.1 │ code.2 │ email
 string     │ float64 │ date       │ string │ string │ string │ string
 ───────────┼─────────┼────────────┼────────┼────────┼────────┼─────────────────
 Ana García │  1234.5 │ 2026-01-03 │ A      │ 001    │ ES     │ ana@example.com
@@ -69,7 +69,7 @@ Eva Lopez  │    35.0 │ 2026-02-01 │ E      │ 005    │ DE     │ eva@e
 # A formula naming a column renamed by an earlier step; the file is not
 # changed.
 $! apply stale-column-recipe.json messy.parquet
-veta-cli: recipe step 2: at character 1: no column named "amount_text"
+veta-cli: recipe step 1: at character 0: no column named "amount_text"
 
 $ schema messy.parquet
 raw_name: string
@@ -80,4 +80,4 @@ email: string
 
 # A step written by hand with a mistake (#321).
 $! apply typo-recipe.json messy.parquet
-veta-cli: recipe step 1 (drop_nulls): columns must be "all" or a list of column names, e.g. ["name"]
+veta-cli: recipe step 0 (drop_nulls): columns must be "all" or a list of column names, e.g. ["name"]

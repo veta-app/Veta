@@ -1,6 +1,6 @@
 # Column commands on sales.parquet, one after another, each written to a
 # new file, then the mistakes a user makes with them.
-$ add-column sales.parquet note --type string --at 2 -o a.parquet
+$ add-column sales.parquet note --type string --at 1 -o a.parquet
 Saved a.parquet
 $ add-column a.parquet shipped --type date -o b.parquet
 Saved b.parquet
@@ -8,7 +8,7 @@ $ add-column b.parquet weight --type "decimal(6,3)" -o c.parquet
 Saved c.parquet
 $ rename-column c.parquet unit_price price -o d.parquet
 Saved d.parquet
-$ move-column d.parquet customer --to 1 -o e.parquet
+$ move-column d.parquet customer --to 0 -o e.parquet
 Saved e.parquet
 $ remove-column e.parquet day placed_at discount -o f.parquet
 Saved f.parquet
@@ -50,7 +50,7 @@ $ add-column f.parquet extra --type text
 Saved f.parquet
 
 # Mistakes: names that don't exist or are taken, positions out of range
-# (counted from 1, #295), a type Veta doesn't know.
+# (counted from 0, #295, #368), a type Veta doesn't know.
 $! add-column f.parquet extra2 --type words
 veta-cli: unknown type "words"; use e.g. string, int64, float64, bool, date, timestamp[ms], decimal(10, 2)
 $! rename-column f.parquet nope other
@@ -59,14 +59,26 @@ $! rename-column f.parquet qty price
 veta-cli: a column named "price" already exists
 $! add-column f.parquet qty --type int32
 veta-cli: a column named "qty" already exists
-$! add-column f.parquet extra --type int64 --at 0
-veta-cli: column positions start at 1
-$! add-column f.parquet extra --type int64 --at 99
-veta-cli: column position 99 is past the end (10 columns)
-$! move-column f.parquet qty --to 0
-veta-cli: column positions start at 1
-$! move-column f.parquet qty --to 99
-veta-cli: column position 99 is past the end (10 columns)
+$! add-column f.parquet extra --type int64 --at -1
+error: unexpected argument '-1' found
+
+  tip: to pass '-1' as a value, use '-- -1'
+
+Usage: veta-cli add-column [OPTIONS] --type <TYPE> <FILE> <NAME>
+
+For more information, try '--help'.
+$! add-column f.parquet extra --type int64 --at 98
+veta-cli: column position 98 is past the end (10 columns)
+$! move-column f.parquet qty --to -1
+error: unexpected argument '-1' found
+
+  tip: to pass '-1' as a value, use '-- -1'
+
+Usage: veta-cli move-column [OPTIONS] --to <TO> <FILE> <NAME>
+
+For more information, try '--help'.
+$! move-column f.parquet qty --to 98
+veta-cli: column position 98 is past the end (10 columns)
 $! remove-column f.parquet qty nope
 veta-cli: no column named "nope"
 

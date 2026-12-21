@@ -14,8 +14,8 @@ use crate::error::Result;
 pub const MAX_SPLIT_PARTS: usize = 1000;
 
 /// Splits a column's text into `parts` new text columns named
-/// `<column>.1`, `<column>.2`, …, which replace it; with `keep`, only that
-/// one of them (from 1).
+/// `<column>.0`, `<column>.1`, …, which replace it; with `keep`, only that
+/// one of them (from 0).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Split {
     pub column: String,
@@ -47,7 +47,7 @@ impl Split {
     /// The parts made: all, or the one kept (from 0).
     fn made(&self) -> std::ops::Range<usize> {
         match self.keep {
-            Some(part) => part - 1..part,
+            Some(part) => part..part + 1,
             None => 0..self.parts(),
         }
     }
@@ -55,7 +55,7 @@ impl Split {
     /// The names of the columns made.
     pub fn part_names(&self) -> Vec<String> {
         self.made()
-            .map(|i| format!("{}.{}", self.column, i + 1))
+            .map(|i| format!("{}.{}", self.column, i))
             .collect()
     }
 
@@ -83,9 +83,9 @@ impl Split {
             }
         }
         if let Some(part) = self.keep
-            && !(1..=self.parts()).contains(&part)
+            && part >= self.parts()
         {
-            return Err(invalid!(SplitKeepRange, parts = self.parts()));
+            return Err(invalid!(SplitKeepRange, last = self.parts() - 1));
         }
         let names = self.part_names();
         let mut fields: Vec<Field> = schema.fields().iter().map(|f| f.as_ref().clone()).collect();
@@ -314,10 +314,10 @@ mod tests {
         };
         let out = run(&split);
         assert_eq!(out.num_columns(), 4);
-        assert_eq!(out.schema().field(1).name(), "full.1");
-        assert_eq!(strings(&out, "full.3")[0].as_deref(), Some("c,d"));
-        assert_eq!(strings(&out, "full.2")[1], None);
-        assert_eq!(strings(&out, "full.1")[2], None);
+        assert_eq!(out.schema().field(1).name(), "full.0");
+        assert_eq!(strings(&out, "full.2")[0].as_deref(), Some("c,d"));
+        assert_eq!(strings(&out, "full.1")[1], None);
+        assert_eq!(strings(&out, "full.0")[2], None);
 
         let split = Split {
             column: "full".into(),
@@ -325,10 +325,10 @@ mod tests {
             keep: None,
         };
         let out = run(&split);
-        assert_eq!(strings(&out, "full.1")[1].as_deref(), Some("ñ"));
-        assert_eq!(strings(&out, "full.2")[1].as_deref(), Some("u"));
-        assert_eq!(strings(&out, "full.3")[1].as_deref(), Some(""));
-        assert_eq!(strings(&out, "full.2")[0].as_deref(), Some(",b"));
+        assert_eq!(strings(&out, "full.0")[1].as_deref(), Some("ñ"));
+        assert_eq!(strings(&out, "full.1")[1].as_deref(), Some("u"));
+        assert_eq!(strings(&out, "full.2")[1].as_deref(), Some(""));
+        assert_eq!(strings(&out, "full.1")[0].as_deref(), Some(",b"));
 
         let bad = Split {
             column: "full".into(),
@@ -347,22 +347,20 @@ mod tests {
                 delimiter: ",".into(),
                 parts: 3,
             },
-            keep: Some(2),
+            keep: Some(1),
         };
         let out = run(&split);
         assert_eq!(out.num_columns(), 2);
-        assert_eq!(out.schema().field(1).name(), "full.2");
-        assert_eq!(strings(&out, "full.2"), [Some("b".to_owned()), None, None]);
+        assert_eq!(out.schema().field(1).name(), "full.1");
+        assert_eq!(strings(&out, "full.1"), [Some("b".to_owned()), None, None]);
+        split.keep = Some(2);
+        assert_eq!(strings(&run(&split), "full.2")[0].as_deref(), Some("c,d"));
         split.keep = Some(3);
-        assert_eq!(strings(&run(&split), "full.3")[0].as_deref(), Some("c,d"));
-        for past in [0, 4] {
-            split.keep = Some(past);
-            let error = split.output_fields(&batch().schema()).unwrap_err();
-            assert_eq!(
-                error.to_string(),
-                "The column to keep must be between 1 and 3"
-            );
-        }
+        let error = split.output_fields(&batch().schema()).unwrap_err();
+        assert_eq!(
+            error.to_string(),
+            "The column to keep must be between 0 and 2"
+        );
     }
 
     #[test]

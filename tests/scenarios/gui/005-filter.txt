@@ -3,7 +3,7 @@
 $ open people.parquet
 
 # The filter bar shows the value as typed (#303).
-$ select 1 city
+$ select 0 city
 
 $ click FilterRows
 
@@ -19,7 +19,7 @@ filter: showing city equals "Madrid"
 # Filter on a second column adds a condition for it (#304).
 $ clear-filter
 
-$ select 1 age
+$ select 0 age
 
 $ click FilterRows
 
@@ -29,7 +29,7 @@ $ fill value 30
 
 $ ok
 
-$ select 1 score
+$ select 0 score
 
 $ click FilterRows
 

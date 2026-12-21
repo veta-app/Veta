@@ -16,25 +16,25 @@ $ status
 title: big.parquet — Veta
 rows: 150000000, columns: 5
 
-$ show 1-3
+$ show 0-2
 row │ id    │ region │ day        │ amount  │ note
     │ int64 │ string │ date       │ float64 │ string
-1   │ ▸0    │ North  │ 2020-01-01 │ null    │ note 0
-2   │ 1     │ South  │ 2020-01-02 │ 79.19   │ note 31
-3   │ 2     │ East   │ 2020-01-03 │ 158.38  │ note 62
+0   │ ▸0    │ North  │ 2020-01-01 │ null    │ note 0
+1   │ 1     │ South  │ 2020-01-02 │ 79.19   │ note 31
+2   │ 2     │ East   │ 2020-01-03 │ 158.38  │ note 62
 (150000000 rows)
 
-$ select 150000000 note
+$ select 149999999 note
 
 $ type last
 
 $ key Enter
 
-$ show 149999999-150000000
+$ show 149999998-149999999
 row       │ id        │ region │ day        │ amount  │ note
           │ int64     │ string │ date       │ float64 │ string
-149999999 │ 149999998 │ West   │ 2023-11-03 │ 841.62  │ note 938
-150000000 │ 149999999 │ Centre │ 2023-11-04 │ 920.81  │ ▸last
+149999998 │ 149999998 │ West   │ 2023-11-03 │ 841.62  │ note 938
+149999999 │ 149999999 │ Centre │ 2023-11-04 │ 920.81  │ ▸last
 (150000000 rows)
 
 $ save
@@ -47,32 +47,32 @@ $ source
 read as needed
 
 $ steps
-1. Edited 1 cell
+0. Edited 1 cell
 
-$ select 150000000 note
+$ select 149999999 note
 
-$ show 149999999-150000000
+$ show 149999998-149999999
 row       │ id        │ region │ day        │ amount  │ note
           │ int64     │ string │ date       │ float64 │ string
-149999999 │ 149999998 │ West   │ 2023-11-03 │ 841.62  │ note 938
-150000000 │ 149999999 │ Centre │ 2023-11-04 │ 920.81  │ ▸last
+149999998 │ 149999998 │ West   │ 2023-11-03 │ 841.62  │ note 938
+149999999 │ 149999999 │ Centre │ 2023-11-04 │ 920.81  │ ▸last
 (150000000 rows)
 
-$ select 1 amount
+$ select 0 amount
 
 $ click SortDescending
 
-$ show 1-3
+$ show 0-2
 row │ id     │ region │ day        │ amount  │ note
     │ int64  │ string │ date       │ float64 │ string
-1   │ 82321  │ South  │ 2020-05-31 │ ▸999.99 │ note 951
-2   │ 182321 │ South  │ 2024-03-27 │ 999.99  │ note 951
-3   │ 282321 │ South  │ 2023-01-22 │ 999.99  │ note 951
+0   │ 82321  │ South  │ 2020-05-31 │ ▸999.99 │ note 951
+1   │ 182321 │ South  │ 2024-03-27 │ 999.99  │ note 951
+2   │ 282321 │ South  │ 2023-01-22 │ 999.99  │ note 951
 (150000000 rows)
 
 $ steps
-1. Edited 1 cell
-2. Sorted by amount descending
+0. Edited 1 cell
+1. Sorted by amount descending
 
 $ save sorted.parquet
 

@@ -4,7 +4,7 @@
 $ open people.parquet
 
 # Filter on the selected column: the dialog starts on it.
-$ select 1 city
+$ select 0 city
 
 $ click FilterRows
 
@@ -20,10 +20,10 @@ $ ok
 $ show
 row │ id    │ name   │ city    │ age   │ score   │ joined     │ active
     │ int64 │ string │ string  │ int32 │ float64 │ date       │ bool
-1   │ 1     │ Ana    │ ▸Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
-2   │ 3     │ Carla  │ Madrid  │ 45    │ 9.25    │ 2020-01-31 │ true
-3   │ 7     │ Gina   │ Madrid  │ 27    │ 7.0     │ 2024-02-29 │ null
-4   │ 12    │ Luis   │ Madrid  │ 36    │ 8.5     │ 2020-04-01 │ false
+0   │ 1     │ Ana    │ ▸Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
+1   │ 3     │ Carla  │ Madrid  │ 45    │ 9.25    │ 2020-01-31 │ true
+2   │ 7     │ Gina   │ Madrid  │ 27    │ 7.0     │ 2024-02-29 │ null
+3   │ 12    │ Luis   │ Madrid  │ 36    │ 8.5     │ 2020-04-01 │ false
 (4 rows)
 
 $ steps
@@ -48,12 +48,12 @@ $ ok
 $ show
 row │ id    │ name   │ city    │ age   │ score   │ joined     │ active
     │ int64 │ string │ string  │ int32 │ float64 │ date       │ bool
-1   │ 1     │ Ana    │ ▸Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
-2   │ 2     │ Ben    │ Paris   │ 28    │ 6.0     │ 2022-07-01 │ false
-3   │ 3     │ Carla  │ Madrid  │ 45    │ 9.25    │ 2020-01-31 │ true
-4   │ 6     │ Félix  │ Paris   │ 38    │ 5.5     │ 2023-02-28 │ true
-5   │ 7     │ Gina   │ Madrid  │ 27    │ 7.0     │ 2024-02-29 │ null
-6   │ 12    │ Luis   │ Madrid  │ 36    │ 8.5     │ 2020-04-01 │ false
+0   │ 1     │ Ana    │ ▸Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
+1   │ 2     │ Ben    │ Paris   │ 28    │ 6.0     │ 2022-07-01 │ false
+2   │ 3     │ Carla  │ Madrid  │ 45    │ 9.25    │ 2020-01-31 │ true
+3   │ 6     │ Félix  │ Paris   │ 38    │ 5.5     │ 2023-02-28 │ true
+4   │ 7     │ Gina   │ Madrid  │ 27    │ 7.0     │ 2024-02-29 │ null
+5   │ 12    │ Luis   │ Madrid  │ 36    │ 8.5     │ 2020-04-01 │ false
 (6 rows)
 
 # Rows with no city are left out by "city = Madrid"; "is null" finds them.
@@ -68,14 +68,14 @@ $ ok
 $ show
 row │ id    │ name   │ city   │ age   │ score   │ joined     │ active
     │ int64 │ string │ string │ int32 │ float64 │ date       │ bool
-1   │ 4     │ Dan    │ ▸null  │ 19    │ null    │ 2025-11-02 │ true
-2   │ 10    │ Jon    │ null   │ 30    │ 6.25    │ 2022-12-31 │ true
+0   │ 4     │ Dan    │ ▸null  │ 19    │ null    │ 2025-11-02 │ true
+1   │ 10    │ Jon    │ null   │ 30    │ 6.25    │ 2022-12-31 │ true
 (2 rows)
 
 # Text tests: "contains" is case-insensitive unless asked.
 $ clear-filter
 
-$ select 1 name
+$ select 0 name
 
 $ click FilterRows
 
@@ -88,8 +88,8 @@ $ ok
 $ show
 row │ id    │ name   │ city   │ age   │ score   │ joined     │ active
     │ int64 │ string │ string │ int32 │ float64 │ date       │ bool
-1   │ 1     │ ▸Ana   │ Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
-2   │ 4     │ Dan    │ null   │ 19    │ null    │ 2025-11-02 │ true
+0   │ 1     │ ▸Ana   │ Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
+1   │ 4     │ Dan    │ null   │ 19    │ null    │ 2025-11-02 │ true
 (2 rows)
 
 $ clear-filter
@@ -113,7 +113,7 @@ row │ id    │ name   │ city   │ age   │ score   │ joined │ active
 # GUI 005 checks the dialog doesn't do it alone (#304).
 $ clear-filter
 
-$ select 1 age
+$ select 0 age
 
 $ click FilterRows
 
@@ -141,12 +141,12 @@ $ ok
 $ show
 row │ id    │ name   │ city   │ age   │ score   │ joined     │ active
     │ int64 │ string │ string │ int32 │ float64 │ date       │ bool
-1   │ 1     │ Ana    │ Madrid │ ▸34   │ 7.5     │ 2021-03-14 │ true
-2   │ 3     │ Carla  │ Madrid │ 45    │ 9.25    │ 2020-01-31 │ true
-3   │ 5     │ Eva    │ Lisbon │ 52    │ 8.0     │ 2019-05-20 │ false
-4   │ 6     │ Félix  │ Paris  │ 38    │ 5.5     │ 2023-02-28 │ true
-5   │ 8     │ Hugo   │ Berlin │ 61    │ 4.75    │ 2018-09-09 │ true
-6   │ 12    │ Luis   │ Madrid │ 36    │ 8.5     │ 2020-04-01 │ false
+0   │ 1     │ Ana    │ Madrid │ ▸34   │ 7.5     │ 2021-03-14 │ true
+1   │ 3     │ Carla  │ Madrid │ 45    │ 9.25    │ 2020-01-31 │ true
+2   │ 5     │ Eva    │ Lisbon │ 52    │ 8.0     │ 2019-05-20 │ false
+3   │ 6     │ Félix  │ Paris  │ 38    │ 5.5     │ 2023-02-28 │ true
+4   │ 8     │ Hugo   │ Berlin │ 61    │ 4.75    │ 2018-09-09 │ true
+5   │ 12    │ Luis   │ Madrid │ 36    │ 8.5     │ 2020-04-01 │ false
 (6 rows)
 
 $ status
@@ -157,7 +157,7 @@ filter: showing age is greater than "30" and score is not null
 # A value that is not a number for a number column is refused in the dialog.
 $ clear-filter
 
-$ select 1 age
+$ select 0 age
 
 $ click FilterRows
 
@@ -177,7 +177,7 @@ dialog error: "thirty" is not a valid int32. Write it as, for example, 1.
 # the first row of its column, so the column commands work (#344).
 $ key Escape
 
-$ select 2 city
+$ select 1 city
 
 $ click FilterRows
 
@@ -185,18 +185,18 @@ $ fill value zz
 
 $ ok
 
-$ show 1-2
+$ show 0-1
 row │ id    │ name   │ city   │ age   │ score   │ joined │ active
     │ int64 │ string │ string │ int32 │ float64 │ date   │ bool
 (0 rows)
 
 $ clear-filter
 
-$ show 1-2
+$ show 0-1
 row │ id    │ name   │ city    │ age   │ score   │ joined     │ active
     │ int64 │ string │ string  │ int32 │ float64 │ date       │ bool
-1   │ 1     │ Ana    │ ▸Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
-2   │ 2     │ Ben    │ Paris   │ 28    │ 6.0     │ 2022-07-01 │ false
+0   │ 1     │ Ana    │ ▸Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
+1   │ 2     │ Ben    │ Paris   │ 28    │ 6.0     │ 2022-07-01 │ false
 (12 rows)
 
 $ click SortAscending

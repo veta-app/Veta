@@ -13,7 +13,7 @@ fn same(a: Expr, b: Expr) {
     assert_eq!(format!("{:?}", floats(a)), format!("{:?}", floats(b)));
 }
 
-/// The error parsing `text`, and the character (from 1) it points at.
+/// The error parsing `text`, and the character (from 0) it points at.
 fn error(text: &str) -> (ErrorCode, String) {
     match parse(text, &batch().schema()) {
         Err(Error::Invalid(e)) if e.code == ErrorCode::FormulaAt => {
@@ -56,7 +56,7 @@ fn functions_any_case() {
     // The test batch starts at row 100.
     assert_eq!(
         ints(f("row()")),
-        [Some(101), Some(102), Some(103), Some(104)]
+        [Some(100), Some(101), Some(102), Some(103)]
     );
     assert_eq!(
         ints(f("IF(b > 1, b, 0 - b)")),
@@ -121,24 +121,24 @@ fn shared_names_pick_by_arguments() {
 #[test]
 fn errors_point_at_their_place() {
     assert_eq!(error("b + nope").0, ErrorCode::ColumnNotFound);
-    assert_eq!(error("b + nope").1, "5");
+    assert_eq!(error("b + nope").1, "4");
     assert_eq!(
         error("[b] + (1"),
-        (ErrorCode::FormulaMissingParen, "7".into())
+        (ErrorCode::FormulaMissingParen, "6".into())
     );
     assert_eq!(
         error("sqrt(b"),
-        (ErrorCode::FormulaMissingParenAfter, "1".into())
+        (ErrorCode::FormulaMissingParenAfter, "0".into())
     );
-    assert_eq!(error("b +"), (ErrorCode::FormulaIncomplete, "4".into()));
-    assert_eq!(error("b b"), (ErrorCode::FormulaTrailing, "3".into()));
+    assert_eq!(error("b +"), (ErrorCode::FormulaIncomplete, "3".into()));
+    assert_eq!(error("b b"), (ErrorCode::FormulaTrailing, "2".into()));
     assert_eq!(
         error("1 + frob(b)"),
-        (ErrorCode::UnknownFunction, "5".into())
+        (ErrorCode::UnknownFunction, "4".into())
     );
     assert_eq!(
         error("round(b, 1, 2)"),
-        (ErrorCode::FormulaUsage, "1".into())
+        (ErrorCode::FormulaUsage, "0".into())
     );
     assert_eq!(error("rolling_mean(b, x)").0, ErrorCode::FormulaUsage);
     assert_eq!(error("cast(b, \"nope\")").0, ErrorCode::FormulaUsage);

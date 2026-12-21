@@ -8,35 +8,35 @@ rows: 4, columns: 4
 $ show
 row │ id    │ user                                      │ amount  │ extra
     │ int64 │ struct<name: string, langs: list<string>> │ float64 │ string
-1   │ ▸1    │ {name: Ana, langs: [es, en]}              │ 10.5    │ null
-2   │ 2     │ {name: Ben, langs: []}                    │ null    │ null
-3   │ 3     │ null                                      │ 3.0     │ null
-4   │ 4     │ {name: Carla, langs: [pt]}                │ 7.25    │ late key
+0   │ ▸1    │ {name: Ana, langs: [es, en]}              │ 10.5    │ null
+1   │ 2     │ {name: Ben, langs: []}                    │ null    │ null
+2   │ 3     │ null                                      │ 3.0     │ null
+3   │ 4     │ {name: Carla, langs: [pt]}                │ 7.25    │ late key
 (4 rows)
-$ select 1 user
+$ select 0 user
 $ click ExpandStruct
 $ show
 row │ id    │ user.name │ user.langs   │ amount  │ extra
     │ int64 │ string    │ list<string> │ float64 │ string
-1   │ 1     │ ▸Ana      │ [2 items]    │ 10.5    │ null
-2   │ 2     │ Ben       │ []           │ null    │ null
-3   │ 3     │ null      │ null         │ 3.0     │ null
-4   │ 4     │ Carla     │ [1 item]     │ 7.25    │ late key
+0   │ 1     │ ▸Ana      │ [2 items]    │ 10.5    │ null
+1   │ 2     │ Ben       │ []           │ null    │ null
+2   │ 3     │ null      │ null         │ 3.0     │ null
+3   │ 4     │ Carla     │ [1 item]     │ 7.25    │ late key
 (4 rows)
-$ select 1 user.langs
+$ select 0 user.langs
 $ click ExplodeList
 $ show
 row │ id    │ user.name │ user.langs │ amount  │ extra
     │ int64 │ string    │ string     │ float64 │ string
-1   │ 1     │ Ana       │ ▸es        │ 10.5    │ null
-2   │ 1     │ Ana       │ en         │ 10.5    │ null
-3   │ 2     │ Ben       │ null       │ null    │ null
-4   │ 3     │ null      │ null       │ 3.0     │ null
-5   │ 4     │ Carla     │ pt         │ 7.25    │ late key
+0   │ 1     │ Ana       │ ▸es        │ 10.5    │ null
+1   │ 1     │ Ana       │ en         │ 10.5    │ null
+2   │ 2     │ Ben       │ null       │ null    │ null
+3   │ 3     │ null      │ null       │ 3.0     │ null
+4   │ 4     │ Carla     │ pt         │ 7.25    │ late key
 (5 rows)
 $ steps
-1. Flattened user into columns
-2. Flattened user.langs into rows
+0. Flattened user into columns
+1. Flattened user.langs into rows
 $ save events.parquet
 $ file-info events.parquet
 format V2, 1 row groups of up to 5 rows

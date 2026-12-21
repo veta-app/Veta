@@ -209,8 +209,8 @@ fn split_merge_nested_shift() {
                 },
             )
             .unwrap();
-        assert_eq!(split.columns()[1..3], ["name.1", "name.2"]);
-        assert_eq!(texts(&split, "name.2")[1], Some("1".into()));
+        assert_eq!(split.columns()[1..3], ["name.0", "name.1"]);
+        assert_eq!(texts(&split, "name.1")[1], Some("1".into()));
         let merged = df.merge_columns(["name", "amount"], "|", "both").unwrap();
         assert_eq!(merged.columns(), ["id", "both", "point", "tags"]);
         assert_eq!(texts(&merged, "both")[1], Some("Name 1|0.5".into()));

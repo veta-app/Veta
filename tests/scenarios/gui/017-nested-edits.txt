@@ -4,7 +4,7 @@
 # from the right-click menu, and filtering by a nested value (its JSON).
 $ open nested.parquet
 
-$ select 2 tags
+$ select 1 tags
 
 $ key F2
 
@@ -20,70 +20,70 @@ $ type [x, y]
 
 $ key Enter
 
-$ select 2 tags
+$ select 1 tags
 
 $ cell
 "[1 item]"
 
-$ show 2-2
+$ show 1-1
 row │ id    │ address                                            │ tags         │ counts             │ orders                                                 │ point
     │ int64 │ struct<street: string, city: string, zip: int32>   │ list<string> │ map<string, int64> │ list<struct<item: string, qty: int32, price: float64>> │ fixed_size_list<float64, 2>
-2   │ 2     │ {street: Rue de Rivoli 5, city: Paris, zip: 75001} │ ▸[1 item]    │ {}                 │ []                                                     │ [2 items]
+1   │ 2     │ {street: Rue de Rivoli 5, city: Paris, zip: 75001} │ ▸[1 item]    │ {}                 │ []                                                     │ [2 items]
 (6 rows)
 
 # Typed again: a second item, not a list.
-$ select 2 tags
+$ select 1 tags
 
 $ type ["x", "y"]
 
 $ key Enter
 
-$ select 2 tags
+$ select 1 tags
 
 $ cell
 "[2 items]"
 
-$ show 2-2
+$ show 1-1
 row │ id    │ address                                            │ tags         │ counts             │ orders                                                 │ point
     │ int64 │ struct<street: string, city: string, zip: int32>   │ list<string> │ map<string, int64> │ list<struct<item: string, qty: int32, price: float64>> │ fixed_size_list<float64, 2>
-2   │ 2     │ {street: Rue de Rivoli 5, city: Paris, zip: 75001} │ ▸[2 items]   │ {}                 │ []                                                     │ [2 items]
+1   │ 2     │ {street: Rue de Rivoli 5, city: Paris, zip: 75001} │ ▸[2 items]   │ {}                 │ []                                                     │ [2 items]
 (6 rows)
 
-$ select 2 address
+$ select 1 address
 
 $ type {"street": "Main St 2", "city": "Oslo", "zip": 150}
 
 $ key Enter
 
-$ select 2 address
+$ select 1 address
 
 $ cell
 "{street: Rue de Rivoli 5, city: Paris, zip: 75001}"
 
 $ expand address
 
-$ show 2-2
+$ show 1-1
 row │ id    │ address.street   │ address.city │ address.zip │ tags         │ counts             │ orders                                                 │ point
     │ int64 │ string           │ string       │ int32       │ list<string> │ map<string, int64> │ list<struct<item: string, qty: int32, price: float64>> │ fixed_size_list<float64, 2>
-2   │ 2     │ ▸Rue de Rivoli 5 │ Paris        │ 75001       │ [2 items]    │ {}                 │ []                                                     │ [2 items]
+1   │ 2     │ ▸Rue de Rivoli 5 │ Paris        │ 75001       │ [2 items]    │ {}                 │ []                                                     │ [2 items]
 (6 rows)
 
 $ collapse address.street
 
 # Clear a nested cell to null from the menu.
-$ select 1 counts
+$ select 0 counts
 
 $ menu ClearCell
 
-$ show 1-1
+$ show 0-0
 row │ id    │ address                                           │ tags         │ counts             │ orders                                                 │ point
     │ int64 │ struct<street: string, city: string, zip: int32>  │ list<string> │ map<string, int64> │ list<struct<item: string, qty: int32, price: float64>> │ fixed_size_list<float64, 2>
-1   │ 1     │ {street: Calle Mayor 1, city: Madrid, zip: 28013} │ [2 items]    │ ▸null              │ [2 items]                                              │ [2 items]
+0   │ 1     │ {street: Calle Mayor 1, city: Madrid, zip: 28013} │ [2 items]    │ ▸null              │ [2 items]                                              │ [2 items]
 (6 rows)
 
 # Add a field to the address struct: the column dialog asks its name (and
 # type, text by default).
-$ select 1 address
+$ select 0 address
 
 $ menu AddField address
 
@@ -100,19 +100,19 @@ $ status
 title: ● nested.parquet — Veta
 rows: 6, columns: 6
 
-$ show 1-2
+$ show 0-1
 row │ id    │ address                                                           │ tags         │ counts             │ orders                                                 │ point
     │ int64 │ struct<street: string, city: string, zip: int32, country: string> │ list<string> │ map<string, int64> │ list<struct<item: string, qty: int32, price: float64>> │ fixed_size_list<float64, 2>
-1   │ 1     │ ▸{street: Calle Mayor 1, city: Madrid, zip: 28013, country: null} │ [2 items]    │ null               │ [2 items]                                              │ [2 items]
-2   │ 2     │ {street: Rue de Rivoli 5, city: Paris, zip: 75001, country: null} │ [2 items]    │ {}                 │ []                                                     │ [2 items]
+0   │ 1     │ ▸{street: Calle Mayor 1, city: Madrid, zip: 28013, country: null} │ [2 items]    │ null               │ [2 items]                                              │ [2 items]
+1   │ 2     │ {street: Rue de Rivoli 5, city: Paris, zip: 75001, country: null} │ [2 items]    │ {}                 │ []                                                     │ [2 items]
 (6 rows)
 
 $ steps
-1. Edited 3 cells
-2. Added field address.country (string)
+0. Edited 3 cells
+1. Added field address.country (string)
 
 # Keep only rows whose tags equal the selected cell's.
-$ select 1 tags
+$ select 0 tags
 
 $ menu KeepValue
 
@@ -124,5 +124,5 @@ filter: showing tags equals "[\"new\",\"vip\"]"
 $ show
 row │ id    │ address                                                           │ tags         │ counts             │ orders                                                 │ point
     │ int64 │ struct<street: string, city: string, zip: int32, country: string> │ list<string> │ map<string, int64> │ list<struct<item: string, qty: int32, price: float64>> │ fixed_size_list<float64, 2>
-1   │ 1     │ {street: Calle Mayor 1, city: Madrid, zip: 28013, country: null}  │ ▸[2 items]   │ null               │ [2 items]                                              │ [2 items]
+0   │ 1     │ {street: Calle Mayor 1, city: Madrid, zip: 28013, country: null}  │ ▸[2 items]   │ null               │ [2 items]                                              │ [2 items]
 (1 rows)

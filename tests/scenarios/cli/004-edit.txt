@@ -1,13 +1,13 @@
 # Edit a file in place and into a copy: cells, rows, columns. Rows and
-# positions count from 1. Each command saves, so the next one reads the
+# positions count from 0. Each command saves, so the next one reads the
 # result.
-$ set-cell people.parquet --row 2 --column name --value "Benjamín"
+$ set-cell people.parquet --row 1 --column name --value "Benjamín"
 Saved people.parquet
 
-$ set-cell people.parquet --row 4 --column city --value Porto
+$ set-cell people.parquet --row 3 --column city --value Porto
 Saved people.parquet
 
-$ set-cell people.parquet --row 1 --column score --null
+$ set-cell people.parquet --row 0 --column score --null
 Saved people.parquet
 
 $ head people.parquet -n 4
@@ -33,7 +33,7 @@ int64 │ string │ string │ int32 │ float64 │ date       │ bool
     1 │ Ana    │ Madrid │    34 │    null │ 2021-03-14 │ true
 (3 of 14 rows)
 
-$ remove-rows people.parquet --rows 1-2,14
+$ remove-rows people.parquet --rows 0-1,13
 Saved people.parquet
 
 $ info people.parquet
@@ -65,10 +65,10 @@ active │ snappy      │ plain    │ no         │ chunk      │ no
 $ rename-column people.parquet score points -o copy.parquet
 Saved copy.parquet
 
-$ move-column copy.parquet points --to 2
+$ move-column copy.parquet points --to 1
 Saved copy.parquet
 
-$ add-column copy.parquet email --type string --at 3
+$ add-column copy.parquet email --type string --at 2
 Saved copy.parquet
 
 $ remove-column copy.parquet joined active

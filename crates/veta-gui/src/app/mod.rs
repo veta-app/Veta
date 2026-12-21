@@ -656,10 +656,10 @@ impl App {
     fn not_editable(&mut self, id: DocumentId) {
         let message = match self.workbook.get(id).map(Document::status) {
             Some(Status::Broken { step, .. }) => {
-                Banner::with("ST_MSG_STEP_BROKEN", &[("n", &(step + 1))])
+                Banner::with("ST_MSG_STEP_BROKEN", &[("n", &step)])
             }
             Some(Status::Computing { step }) => {
-                Banner::with("ST_MSG_STEP_COMPUTING", &[("n", &(step + 1))])
+                Banner::with("ST_MSG_STEP_COMPUTING", &[("n", &step)])
             }
             _ if self.tab(id).is_some_and(|t| t.grid.filter().is_some()) => {
                 Banner::new("ST_MSG_FILTER_ON")

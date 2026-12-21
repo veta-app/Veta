@@ -1,25 +1,31 @@
 # Mistakes when editing: each stops with a message and leaves the file as
 # it was. Numbers in messages are the ones the user typed (#295).
-$! set-cell people.parquet --row 13 --column name --value x
-veta-cli: row 13 is past the end (12 rows)
+$! set-cell people.parquet --row 12 --column name --value x
+veta-cli: row 12 is past the end (12 rows)
 
-$! set-cell people.parquet --row 0 --column name --value x
-veta-cli: row numbers start at 1
+$! set-cell people.parquet --row -1 --column name --value x
+error: unexpected argument '-1' found
 
-$! set-cell people.parquet --row 1 --column age --value abc
+  tip: to pass '-1' as a value, use '-- -1'
+
+Usage: veta-cli set-cell [OPTIONS] --row <ROW> --column <COLUMN> <FILE>
+
+For more information, try '--help'.
+
+$! set-cell people.parquet --row 0 --column age --value abc
 veta-cli: "abc" is not a valid int32
 
-$! set-cell people.parquet --row 1 --column nope --value x
+$! set-cell people.parquet --row 0 --column nope --value x
 veta-cli: no column named "nope"
 
-$! remove-rows people.parquet --rows 13
+$! remove-rows people.parquet --rows 12
 veta-cli: row 13 is past the end (12 rows)
 
-$! keep-rows people.parquet --rows 5-20
+$! keep-rows people.parquet --rows 4-19
 veta-cli: row 20 is past the end (12 rows)
 
-$! move-column people.parquet name --to 9
-veta-cli: column position 9 is past the end (7 columns)
+$! move-column people.parquet name --to 8
+veta-cli: column position 8 is past the end (7 columns)
 
 $! add-column people.parquet name --type string
 veta-cli: a column named "name" already exists
