@@ -65,7 +65,12 @@ pub(super) mod columns_text {
     }
 
     pub(crate) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Columns, D::Error> {
-        Ok(match List::deserialize(d)? {
+        let list = List::deserialize(d).map_err(|_| {
+            serde::de::Error::custom(
+                "columns must be \"all\" or a list of column names, e.g. [\"name\"]",
+            )
+        })?;
+        Ok(match list {
             List::All(_) => Columns::All,
             List::Names(v) => Columns::Names(v),
             List::Positions(v) => Columns::Positions(v),
@@ -94,7 +99,12 @@ pub(super) mod rows_text {
     }
 
     pub(crate) fn deserialize<'de, D: Deserializer<'de>>(d: D) -> Result<Rows, D::Error> {
-        Ok(match List::deserialize(d)? {
+        let list = List::deserialize(d).map_err(|_| {
+            serde::de::Error::custom(
+                "rows must be \"all\", {\"from\": 0, \"to\": 10} or a list of row numbers (from 0)",
+            )
+        })?;
+        Ok(match list {
             List::All(_) => Rows::All,
             List::Range { from, to } => Rows::Range(from..to),
             // An empty list reads as names: no rows.

@@ -93,7 +93,7 @@ impl Error {
     /// `…`. Column names, rows, positions, types and paths are kept.
     pub fn log_text(&self) -> String {
         /// Placeholders that never hold data.
-        const KEPT: [&str; 16] = [
+        const KEPT: [&str; 17] = [
             "column",
             "row",
             "at",
@@ -110,6 +110,7 @@ impl Error {
             "parts",
             "format",
             "path",
+            "op",
         ];
         match self {
             Error::Arrow(_) => "Arrow error: …".into(),

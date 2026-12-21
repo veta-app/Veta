@@ -127,6 +127,8 @@
   "ERR_REBUILT_ROWS": "data read again has {found} rows, not {expected}: its file may have changed",
   "ERR_RECIPE": "recipe: {error}",
   "ERR_RECIPE_STEP": "recipe step {step}: {cause}",
+  "ERR_RECIPE_STEP_SHAPE": "recipe step {step} must be an object with one key, the step's name, e.g. {\"drop_nulls\": {\"columns\": [\"name\"]}}",
+  "ERR_RECIPE_STEP_TEXT": "recipe step {step} ({op}): {error}",
   "ERR_RECIPE_VERSION": "recipe version {version} can't be read; this version reads version 2",
   "ERR_REORDER_ALL": "the new order must list every column; {column} is missing",
   "ERR_REPLACE_NO_TEXT": "enter the text to find",

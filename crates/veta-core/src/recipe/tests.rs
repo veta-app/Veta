@@ -349,3 +349,21 @@ fn errors() {
         .unwrap();
     assert_eq!(code(Recipe::of(&ranked, "r")), ErrorCode::NoFormulaText);
 }
+
+#[test]
+fn mistakes_name_their_step() {
+    let recipe = |steps: &str| {
+        let text = format!(r#"{{"format": "veta-recipe", "version": 2, "steps": [{steps}]}}"#);
+        Recipe::from_json(&text).unwrap_err().to_string()
+    };
+    assert_eq!(
+        recipe(r#""reverse", {"drop_nulls": {"columns": "raw_name"}}"#),
+        "Recipe step 2 (drop_nulls): columns must be \"all\" or a list of column names, \
+         e.g. [\"name\"]"
+    );
+    assert!(
+        recipe(r#"{"rename": {"columns": ["a"]}}"#)
+            .starts_with("Recipe step 1 (rename): unknown field `columns`")
+    );
+    assert!(recipe("[1]").starts_with("Recipe step 1 must be an object with one key"));
+}

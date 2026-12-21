@@ -80,4 +80,4 @@ email: string
 
 # A step written by hand with a mistake (#321).
 $! apply typo-recipe.json messy.parquet
-veta-cli: Recipe: data did not match any variant of untagged enum List at line 9 column 7
+veta-cli: Recipe step 1 (drop_nulls): columns must be "all" or a list of column names, e.g. ["name"]

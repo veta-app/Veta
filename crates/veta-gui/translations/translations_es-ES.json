@@ -127,6 +127,8 @@
   "ERR_REBUILT_ROWS": "los datos leídos de nuevo tienen {found} filas, no {expected}: puede que su archivo haya cambiado",
   "ERR_RECIPE": "receta: {error}",
   "ERR_RECIPE_STEP": "paso {step} de la receta: {cause}",
+  "ERR_RECIPE_STEP_SHAPE": "el paso {step} de la receta debe ser un objeto con una clave, el nombre del paso, p. ej. {\"drop_nulls\": {\"columns\": [\"name\"]}}",
+  "ERR_RECIPE_STEP_TEXT": "paso {step} de la receta ({op}): {error}",
   "ERR_RECIPE_VERSION": "la versión {version} de receta no se puede leer; esta versión lee la versión 2",
   "ERR_REORDER_ALL": "el nuevo orden debe incluir todas las columnas; falta «{column}»",
   "ERR_REPLACE_NO_TEXT": "escribe el texto que buscar",

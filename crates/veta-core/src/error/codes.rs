@@ -157,6 +157,8 @@ error_codes! {
     RebuiltRows => "data read again has {found} rows, not {expected}: its file may have changed",
     Recipe => "recipe: {error}",
     RecipeStep => "recipe step {step}: {cause}",
+    RecipeStepShape => "recipe step {step} must be an object with one key, the step's name, e.g. {\"drop_nulls\": {\"columns\": [\"name\"]}}",
+    RecipeStepText => "recipe step {step} ({op}): {error}",
     RecipeVersion => "recipe version {version} can't be read; this version reads version 2",
     ReorderAll => "the new order must list every column; {column} is missing",
     ReplaceNoText => "enter the text to find",
