@@ -753,7 +753,7 @@ pub(super) fn rebuild(
         let file = File::open(&path)?;
         let meta = file.metadata()?;
         if meta.len() != len || meta.modified().ok() != modified {
-            return Err(crate::error::invalid!(FileChanged, path = path.display()));
+            return Err(crate::error::invalid!(FileChanged, file = path.display()));
         }
         ParquetRecordBatchReaderBuilder::new_with_metadata(file, metadata.clone())
             .with_batch_size(CHUNK_ROWS)

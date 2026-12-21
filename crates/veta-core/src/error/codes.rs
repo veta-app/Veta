@@ -63,7 +63,7 @@ error_codes! {
     FieldGone => "that field no longer exists",
     FieldNameEmpty => "field name cannot be empty",
     FieldNotFound => "{at} has no field \"{field}\"",
-    FileChanged => "\"{path}\" has changed since it was read: open it again",
+    FileChanged => "\"{file}\" has changed since it was read: open it again",
     FileRowCounts => "the file's row counts are not valid (row group {row_group})",
     FilterNeedsCondition => "the filter needs a true/false condition, not {data_type}",
     FixedListGrow => "fixed-size lists can't grow",

@@ -212,5 +212,7 @@ mod tests {
         assert!(e.to_string().contains("Ana López"));
         let arrow = Error::from(ArrowError::ComputeError("secret 42".into()));
         assert_eq!(arrow.log_text(), "Arrow error: …");
+        let changed = invalid!(FileChanged, file = "/home/ana/salaries.parquet");
+        assert!(!changed.log_text().contains("ana"));
     }
 }

@@ -3,6 +3,7 @@
 use super::documents::file_label;
 use super::*;
 use veta_core::convert::ExportFormat;
+use veta_core::logging::file_kind;
 
 /// The file kind an export format writes.
 pub(crate) fn export_kind(choice: dialogs::ExportChoice) -> FileKind {
@@ -21,7 +22,7 @@ impl App {
                 self.opening.retain(|p| p != &path);
                 match result.map(|slot| slot.take()) {
                     Ok(Some((document, report))) => {
-                        log::info!("imported {}", path.display());
+                        log::info!("imported {}", file_kind(&path));
                         if let Some(summary) = crate::i18n::model::import_report(&report) {
                             self.errors.push(summary);
                         }
@@ -125,7 +126,7 @@ impl App {
             Message::ExportTo(_, None) => {}
             Message::Exported(result) => match result {
                 Ok(path) => {
-                    log::info!("exported {}", path.display());
+                    log::info!("exported {}", file_kind(&path));
                     self.notice = Some(tr_with("ST_MSG_EXPORTED", &[("path", &path.display())]));
                 }
                 Err(veta_core::Error::Cancelled) => {

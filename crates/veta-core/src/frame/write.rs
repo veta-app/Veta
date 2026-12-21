@@ -62,7 +62,7 @@ impl DataFrame {
     /// `df.write_parquet("out.parquet", &df.writer_settings())`.
     pub fn write_parquet(&self, path: impl AsRef<Path>, settings: &WriterSettings) -> Result<()> {
         let start = std::time::Instant::now();
-        log::info!("writing {}", path.as_ref().display());
+        log::info!("writing {}", crate::logging::file_kind(path.as_ref()));
         let (replacement, file) = Replacement::create(path.as_ref())?;
         let batches = self
             .node
@@ -83,7 +83,7 @@ impl DataFrame {
         replacement.commit()?;
         log::info!(
             "wrote {} in {:.2} s",
-            path.as_ref().display(),
+            crate::logging::file_kind(path.as_ref()),
             start.elapsed().as_secs_f64()
         );
         Ok(())
@@ -107,7 +107,7 @@ impl DataFrame {
 
     fn export(&self, path: &Path, format: ExportFormat) -> Result<()> {
         let start = std::time::Instant::now();
-        log::info!("exporting {}", path.display());
+        log::info!("exporting {}", crate::logging::file_kind(path));
         let (replacement, file) = Replacement::create(path)?;
         if let Some(progress) = &self.progress {
             progress.start(Task::Writing, 0);
@@ -120,7 +120,7 @@ impl DataFrame {
         replacement.commit()?;
         log::info!(
             "exported {} in {:.2} s",
-            path.display(),
+            crate::logging::file_kind(path),
             start.elapsed().as_secs_f64()
         );
         Ok(())

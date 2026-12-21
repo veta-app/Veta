@@ -2,7 +2,7 @@
 //! find problems on other machines. Code logs with the `log` crate's macros
 //! (`log::info!`, `log::warn!`, …); [`start`] sends them to
 //! `<config dir>/logs/veta.log`, which the desktop app and `veta-cli` share.
-//! Never log cell values.
+//! Never log cell values or file paths (name files with [`file_kind`]).
 
 use std::fs::{File, OpenOptions};
 use std::io::Write;
@@ -37,6 +37,15 @@ pub fn config_dir() -> Option<PathBuf> {
         env("XDG_CONFIG_HOME").or_else(|| env("HOME").map(|h| h.join(".config")))
     };
     base.map(|b| b.join("veta"))
+}
+
+/// How the log names a file: by its type only (`a .parquet file`), as a
+/// path can hold a user name or revealing folder names (#366).
+pub fn file_kind(path: &Path) -> String {
+    match path.extension().and_then(|e| e.to_str()) {
+        Some(ext) => format!("a .{} file", ext.to_lowercase()),
+        None => "a file without extension".into(),
+    }
 }
 
 /// Where the logs are: `<config dir>/logs`.
@@ -236,6 +245,18 @@ fn timestamp(time: SystemTime) -> String {
 mod tests {
     use super::*;
     use std::time::Duration;
+
+    #[test]
+    fn files_are_named_by_type() {
+        assert_eq!(
+            file_kind(Path::new("/home/ana/Pay.PARQUET")),
+            "a .parquet file"
+        );
+        assert_eq!(
+            file_kind(Path::new("C:\\data\\notes")),
+            "a file without extension"
+        );
+    }
 
     #[test]
     fn timestamps_are_utc_dates() {

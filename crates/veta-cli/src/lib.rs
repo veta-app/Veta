@@ -302,7 +302,7 @@ impl Error {
         match self {
             Error::Core(e) => e.log_text(),
             Error::Io(e) => e.to_string(),
-            Error::File(path, e) => format!("{}: {e}", path.display()),
+            Error::File(path, e) => format!("{}: {e}", veta_core::logging::file_kind(path)),
             Error::Usage(_) => "usage error".into(),
         }
     }

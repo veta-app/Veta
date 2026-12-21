@@ -1,14 +1,15 @@
 # What veta-cli writes to its log (logs/veta.log in the config folder):
-# the command, the steps it ran, the files it read and wrote, and how long
-# they took, never the data. The value typed below (SECRET-42) must not
-# show up anywhere, not even when the command fails because of it.
+# the command, the steps it ran, the files it read and wrote (by type, not
+# path) and how long they took, never the data. The value typed below
+# (SECRET-42) must not show up anywhere, not even when the command fails
+# because of it.
 
 $ log set-cell people.parquet --row 2 --column name --value SECRET-42
 INFO  veta_core::logging: veta-cli started on […]
 INFO  veta_cli: SetCell started
 INFO  veta_core::frame: step ReadParquet
-INFO  veta_core::frame::write: writing people.parquet
-INFO  veta_core::frame::write: wrote people.parquet in N s
+INFO  veta_core::frame::write: writing a .parquet file
+INFO  veta_core::frame::write: wrote a .parquet file in N s
 INFO  veta_cli: SetCell done in N s
 
 $ log apply top-sales.json sales.parquet -o top.parquet
@@ -19,16 +20,16 @@ INFO  veta_core::frame: step Filter
 INFO  veta_core::frame: step Formula
 INFO  veta_core::frame: step SortRows
 INFO  veta_core::frame: step KeepColumns
-INFO  veta_core::frame::write: writing top.parquet
-INFO  veta_core::frame::write: wrote top.parquet in N s
+INFO  veta_core::frame::write: writing a .parquet file
+INFO  veta_core::frame::write: wrote a .parquet file in N s
 INFO  veta_cli: Apply done in N s
 
 $ log convert people.parquet people.csv
 INFO  veta_core::logging: veta-cli started on […]
 INFO  veta_cli: Convert started
 INFO  veta_core::frame: step ReadParquet
-INFO  veta_core::frame::write: exporting people.csv
-INFO  veta_core::frame::write: exported people.csv in N s
+INFO  veta_core::frame::write: exporting a .csv file
+INFO  veta_core::frame::write: exported a .csv file in N s
 INFO  veta_cli: Convert done in N s
 
 # Failures: the error is logged, without the value.

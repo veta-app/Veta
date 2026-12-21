@@ -31,7 +31,7 @@
   "ERR_FIELD_GONE": "ese campo ya no existe",
   "ERR_FIELD_NAME_EMPTY": "el nombre del campo no puede estar vacío",
   "ERR_FIELD_NOT_FOUND": "{at} no tiene ningún campo «{field}»",
-  "ERR_FILE_CHANGED": "«{path}» ha cambiado desde que se leyó: ábrelo de nuevo",
+  "ERR_FILE_CHANGED": "«{file}» ha cambiado desde que se leyó: ábrelo de nuevo",
   "ERR_FILE_ROW_COUNTS": "los recuentos de filas del archivo no son válidos (grupo de filas {row_group})",
   "ERR_FILTER_NEEDS_CONDITION": "el filtro necesita una condición verdadero/falso, no {data_type}",
   "ERR_FIXED_LIST_GROW": "las listas de tamaño fijo no pueden crecer",

@@ -1,6 +1,7 @@
 //! Opening, saving and closing files, and the tabs.
 
 use super::*;
+use veta_core::logging::file_kind;
 
 pub(crate) fn file_label(path: &Path) -> String {
     path.file_name()
@@ -30,12 +31,12 @@ impl App {
                 self.opening.retain(|p| p != &path);
                 match result.map(|loaded| loaded.take()) {
                     Ok(Some(document)) => {
-                        log::info!("opened {}", path.display());
+                        log::info!("opened {}", file_kind(&path));
                         return self.add_document(&path, document);
                     }
                     Ok(None) => {}
                     Err(veta_core::Error::Cancelled) => {
-                        log::info!("opening {} cancelled", path.display())
+                        log::info!("opening {} cancelled", file_kind(&path))
                     }
                     Err(e) => self.errors.push(Banner::failed(
                         "ST_MSG_OPEN_FAILED",
@@ -62,7 +63,7 @@ impl App {
                         if let Some(doc) = self.workbook.get_mut(id) {
                             doc.finish_save(saved);
                             if let Some(path) = doc.path().map(Path::to_path_buf) {
-                                log::info!("saved {}", path.display());
+                                log::info!("saved {}", file_kind(&path));
                                 self.config.add_recent(&path);
                                 self.save_config();
                             }
