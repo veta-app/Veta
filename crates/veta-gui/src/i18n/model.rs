@@ -118,6 +118,40 @@ fn rows_count(rows: &Rows) -> Option<usize> {
 }
 
 /// A step's name in the applied steps list.
+/// Step `i` of `doc` as the Steps pane names it: as [`step_name`], with
+/// filters read back into conditions and metadata changes naming what they
+/// change (#331).
+pub(crate) fn step_name_in(doc: &crate::document::Document, i: usize, step: &Op) -> String {
+    match step {
+        Op::Filter { condition } => doc
+            .schema_at(i)
+            .map(|schema| filter_name(condition, &schema))
+            .unwrap_or_else(|| step_name(step)),
+        Op::SetMetadata { metadata } => metadata_name(metadata, &doc.metadata_at(i)),
+        _ => step_name(step),
+    }
+}
+
+/// A metadata step that made `before` into `after`.
+fn metadata_name(
+    after: &veta_core::model::FileMetadata,
+    before: &veta_core::model::FileMetadata,
+) -> String {
+    let file = after.key_value != before.key_value;
+    let columns: Vec<&str> = after
+        .columns
+        .iter()
+        .filter(|(c, entries)| before.column(c) != Some(entries.as_slice()))
+        .map(|(c, _)| c.as_str())
+        .collect();
+    match (file, &columns[..]) {
+        (false, [column]) => tr_with("ST_STEP_METADATA_COLUMN", &[("column", column)]),
+        (false, [_, ..]) => tr_count("ST_STEP_METADATA_COLUMNS", columns.len() as i64, &[]),
+        (true, [_, ..]) => tr("ST_STEP_METADATA_FILE_AND_COLUMNS"),
+        _ => tr("ST_STEP_METADATA"),
+    }
+}
+
 pub fn step_name(step: &Op) -> String {
     let field = |column: &str, path: &[veta_core::PathPart], name: &str| {
         let path: String = path

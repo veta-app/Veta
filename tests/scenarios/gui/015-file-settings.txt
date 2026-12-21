@@ -2,7 +2,7 @@
 # and read back: a key added and one changed, column metadata, compression,
 # dictionary and statistics per column, the row group size. Compression
 # without a column number is the default for new columns, so no column here
-# changes to Zstd. Column metadata is named as the file's (#331).
+# changes to Zstd. A column metadata step names the column (#331).
 $ open people.parquet
 
 $ save original.parquet
@@ -79,7 +79,7 @@ $ ok
 
 $ steps
 1. Changed the file's metadata
-2. Changed the file's metadata
+2. Changed the metadata of column name
 3. Changed the writer settings
 
 $ save copy.parquet
@@ -98,7 +98,7 @@ score: Snappy, Plain, dictionary true, statistics Page, bloom false
 joined: Snappy, Plain, dictionary true, statistics Chunk, bloom false
 active: Snappy, Plain, dictionary false, statistics Chunk, bloom false
 
-# Bad input: an empty key is left out (but still adds a step, #331); the
+# Bad input: an empty key is left out, so no step is added (#331); the
 # same key twice and a row group of 0 are refused in the dialog.
 $ click FileMetadata
 
@@ -108,9 +108,8 @@ $ ok
 
 $ steps
 1. Changed the file's metadata
-2. Changed the file's metadata
+2. Changed the metadata of column name
 3. Changed the writer settings
-4. Changed the file's metadata
 
 $ click FileMetadata
 
@@ -121,7 +120,7 @@ $ fill 4 key team
 $ ok
 
 $ status
-title: ● copy.parquet — Veta
+title: copy.parquet — Veta
 rows: 12, columns: 7
 dialog: Metadata
 dialog error: Metadata key "team" appears twice
@@ -135,7 +134,7 @@ $ fill row-group 0
 $ ok
 
 $ status
-title: ● copy.parquet — Veta
+title: copy.parquet — Veta
 rows: 12, columns: 7
 dialog: Writer
 dialog error: Rows per row group must be a whole number above 0.

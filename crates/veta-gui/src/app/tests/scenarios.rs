@@ -221,14 +221,8 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
                 .iter()
                 .enumerate()
                 .map(|(i, op)| {
-                    // As the Steps pane names them: filters as conditions.
-                    let name = match op {
-                        veta_core::recipe::Op::Filter { condition } => doc
-                            .schema_at(i)
-                            .map(|schema| crate::i18n::model::filter_name(condition, &schema))
-                            .unwrap_or_else(|| crate::i18n::model::step_name(op)),
-                        _ => crate::i18n::model::step_name(op),
-                    };
+                    // As the Steps pane names them.
+                    let name = crate::i18n::model::step_name_in(doc, i, op);
                     format!("{}. {name}\n", i + 1)
                 })
                 .collect())

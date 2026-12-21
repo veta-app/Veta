@@ -69,7 +69,18 @@ impl App {
                 if let Some(Dialog::Metadata { document, dialog }) = &mut self.dialog {
                     let id = *document;
                     let cancel = matches!(message, MetadataMessage::Cancel);
-                    if let Some(changes) = dialog.update(message) {
+                    if let Some(mut changes) = dialog.update(message) {
+                        // What is as it was is no change (#331).
+                        if let Some(doc) = self.workbook.get(id) {
+                            let columns = column_metadata(doc);
+                            let file = &doc.metadata().key_value;
+                            changes.retain(|change| match change {
+                                dialogs::MetadataChange::File(entries) => entries != file,
+                                dialogs::MetadataChange::Column { column, entries } => {
+                                    !columns.iter().any(|(c, old)| c == column && old == entries)
+                                }
+                            });
+                        }
                         let result = match self.workbook.get_mut(id) {
                             Some(doc) if !changes.is_empty() => {
                                 let metadata = changed_metadata(doc.metadata(), changes);

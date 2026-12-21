@@ -129,14 +129,7 @@ pub(super) fn steps_pane<'a>(tab: &'a Tab, doc: &'a Document, ui: Ui) -> Element
             _ => None,
         };
         let open = edits.is_some() && tab.expanded_steps.contains(&i);
-        let name = match step {
-            // Read back into conditions where it can be.
-            Op::Filter { condition } => doc
-                .schema_at(i)
-                .map(|schema| crate::i18n::model::filter_name(condition, &schema))
-                .unwrap_or_else(|| crate::i18n::model::step_name(step)),
-            _ => crate::i18n::model::step_name(step),
-        };
+        let name = crate::i18n::model::step_name_in(doc, i, step);
         list.push(item(
             Some(i),
             format!("{}. {name}", i + 1),

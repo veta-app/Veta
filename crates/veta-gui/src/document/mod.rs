@@ -282,6 +282,11 @@ impl Document {
         self.reader().rows(range)
     }
 
+    /// The metadata after the first `steps` steps.
+    pub(crate) fn metadata_at(&self, steps: usize) -> veta_core::model::FileMetadata {
+        self.frame_at(steps).metadata()
+    }
+
     pub(crate) fn schema_at(&self, steps: usize) -> Option<SchemaRef> {
         Some(self.frame_at(steps).schema())
     }
