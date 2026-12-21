@@ -248,7 +248,8 @@ impl InsertRows {
     fn schema(&self, input: &Node) -> Result<SchemaRef> {
         let rows = input.rows()?;
         if self.at > rows {
-            return Err(invalid!(InsertPastEnd, row = rows));
+            // Inserting at `at` is after row `at` counted from 1.
+            return Err(invalid!(InsertPastEnd, row = self.at - 1));
         }
         if self.count == 0 {
             return Err(invalid!(NothingToInsert));

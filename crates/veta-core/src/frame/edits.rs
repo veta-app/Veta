@@ -216,7 +216,7 @@ impl DataFrame {
                     let value =
                         parse_value(value.as_deref(), leaf).map_err(|e| at_cell(r, name, e))?;
                     if value.null_count() > 0 && !field.is_nullable() {
-                        return Err(invalid!(NotNullableRow, column = name, row = r + 1));
+                        return Err(invalid!(NotNullableRow, column = name, row = r));
                     }
                     cells.retain(|(cc, _)| cc != c);
                     frame = frame.set(r, *c, value)?;
@@ -295,7 +295,7 @@ fn paste_width(values: &[Vec<Option<String>>]) -> Result<usize> {
 
 /// An error about row `row` (0-based) of `column`.
 fn at_cell(row: usize, column: &str, cause: Error) -> Error {
-    invalid!(RowColumn, row = row + 1, column = column; cause = cause)
+    invalid!(RowColumn, row = row, column = column; cause = cause)
 }
 
 /// A path as text, e.g. `orders[0].options{1}` (`{1}`: entry 1 of a map).

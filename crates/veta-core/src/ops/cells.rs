@@ -71,7 +71,7 @@ impl Step for Snapshot {
         if self.table.num_rows() != input.rows()? {
             return Err(invalid!(
                 RowPastEnd,
-                row = self.table.num_rows(),
+                row = self.table.num_rows().saturating_sub(1),
                 rows = input.rows()?
             ));
         }

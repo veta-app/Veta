@@ -117,7 +117,7 @@ pub(super) fn import_batch(
             let value = array_text(text.column(i), row);
             return Err(invalid!(
                 RowValueType,
-                row = first_row + row + 1,
+                row = first_row + row,
                 value = value,
                 column = schema.field(i).name(),
                 data_type = crate::display::type_name(schema.field(i).data_type())

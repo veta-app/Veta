@@ -36,6 +36,15 @@ pub struct Invalid {
     pub cause: Option<Arc<Error>>,
 }
 
+/// How a placeholder's value reads in a message: rows are counted from 0
+/// in the core and from 1 where people read them (#364).
+pub fn shown_value(name: &str, value: &str) -> String {
+    match (name, value.parse::<usize>()) {
+        ("row", Ok(row)) => (row + 1).to_string(),
+        _ => value.to_owned(),
+    }
+}
+
 impl Invalid {
     /// The value of the placeholder `name`.
     pub fn arg(&self, name: &str) -> Option<&str> {
@@ -88,7 +97,7 @@ impl Error {
             Error::Invalid(invalid) => {
                 let mut text = invalid.code.english().to_owned();
                 for (name, value) in &invalid.args {
-                    text = text.replace(&format!("{{{name}}}"), value);
+                    text = text.replace(&format!("{{{name}}}"), &shown_value(name, value));
                 }
                 if let Some(cause) = &invalid.cause {
                     text = text.replace("{cause}", &cause.message());
@@ -105,9 +114,10 @@ impl Error {
     /// `…`. Column names, rows, positions, types and paths are kept.
     pub fn log_text(&self) -> String {
         /// Placeholders that never hold data.
-        const KEPT: [&str; 17] = [
+        const KEPT: [&str; 18] = [
             "column",
             "row",
+            "rows",
             "at",
             "step",
             "position",
@@ -130,11 +140,11 @@ impl Error {
                 let mut text = invalid.code.english().to_owned();
                 for (name, value) in &invalid.args {
                     let value = if KEPT.contains(name) {
-                        value.as_str()
+                        shown_value(name, value)
                     } else {
-                        "…"
+                        "…".into()
                     };
-                    text = text.replace(&format!("{{{name}}}"), value);
+                    text = text.replace(&format!("{{{name}}}"), &value);
                 }
                 if let Some(cause) = &invalid.cause {
                     text = text.replace("{cause}", &cause.log_text());
@@ -209,6 +219,20 @@ impl From<ArrowError> for Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rows_read_from_one() {
+        let e = invalid!(RowPastEnd, row = 12, rows = 12);
+        assert_eq!(e.to_string(), "Row 13 is past the last row (12)");
+        assert_eq!(
+            e.log_text(),
+            "row 13 is past the last row (12) (RowPastEnd)"
+        );
+        let Error::Invalid(invalid) = &e else {
+            panic!()
+        };
+        assert_eq!(invalid.arg("row"), Some("12"));
+    }
 
     #[test]
     fn log_text_leaves_data_out() {

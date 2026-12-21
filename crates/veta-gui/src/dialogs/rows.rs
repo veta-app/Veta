@@ -53,10 +53,7 @@ fn row_range(place: Place, count: usize, num_rows: usize) -> veta_core::Result<R
         Place::At(at) => {
             return Err(invalid(
                 ErrorCode::RowPastEnd,
-                vec![
-                    ("row", (at + 1).to_string()),
-                    ("rows", num_rows.to_string()),
-                ],
+                vec![("row", at.to_string()), ("rows", num_rows.to_string())],
             ));
         }
     };
@@ -89,10 +86,7 @@ fn rows_step(
                 Place::At(at) => {
                     return Err(invalid(
                         ErrorCode::RowPastEndUse,
-                        vec![
-                            ("row", (at + 1).to_string()),
-                            ("end", (num_rows + 1).to_string()),
-                        ],
+                        vec![("row", at.to_string()), ("end", (num_rows + 1).to_string())],
                     ));
                 }
             };
