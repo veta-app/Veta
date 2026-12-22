@@ -217,6 +217,7 @@ pub(crate) fn sort_external(
         read_keys,
         batch_rows,
         plan,
+        false,
         &mut |f| progress(0.5 * f),
     )?;
     let output = TempFile::new()?;
@@ -260,6 +261,7 @@ pub(crate) fn sort_spool(
         &read,
         OUTPUT_ROWS,
         None,
+        true,
         progress,
     )
 }

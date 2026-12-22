@@ -11,6 +11,7 @@ mod aggregate;
 mod distinct;
 mod distribution;
 mod full;
+mod hashes;
 mod numbers;
 mod sample;
 mod summary;
