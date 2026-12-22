@@ -7,20 +7,20 @@ $ apply app-sales-recipe.json sales.parquet -o east.parquet
 Applied 6 steps; saved east.parquet
 
 $ head east.parquet -n 4
-order_id │ day        │ region │              total │ item    │   qty │    unit_price │       discount │ placed_at
-   int64 │ date       │ string │            float64 │ string  │ int32 │ decimal(8, 2) │ decimal(22, 2) │ timestamp[us, UTC]
-─────────┼────────────┼────────┼────────────────────┼─────────┼───────┼───────────────┼────────────────┼─────────────────────
-    1014 │ 2026-01-09 │ East   │               55.5 │ Ink     │     3 │         18.50 │           0.10 │ 2026-01-08T11:34:00Z
-    1006 │ 2026-02-12 │ East   │              50.75 │ Stapler │     7 │          7.25 │           null │ 2026-01-04T10:06:00Z
-    1002 │ 2026-01-15 │ East   │ 44.910000000000004 │ Paper   │     9 │          4.99 │           0.10 │ 2026-01-02T09:22:00Z
-    1026 │ 2026-01-03 │ East   │               43.5 │ Stapler │     6 │          7.25 │           0.10 │ 2026-01-14T13:46:00Z
+order_id │ day        │ region │          total │ item    │   qty │    unit_price │       discount │ placed_at
+   int64 │ date       │ string │ decimal(18, 2) │ string  │ int32 │ decimal(8, 2) │ decimal(22, 2) │ timestamp[us, UTC]
+─────────┼────────────┼────────┼────────────────┼─────────┼───────┼───────────────┼────────────────┼─────────────────────
+    1014 │ 2026-01-09 │ East   │          55.50 │ Ink     │     3 │         18.50 │           0.10 │ 2026-01-08T11:34:00Z
+    1006 │ 2026-02-12 │ East   │          50.75 │ Stapler │     7 │          7.25 │           null │ 2026-01-04T10:06:00Z
+    1002 │ 2026-01-15 │ East   │          44.91 │ Paper   │     9 │          4.99 │           0.10 │ 2026-01-02T09:22:00Z
+    1026 │ 2026-01-03 │ East   │          43.50 │ Stapler │     6 │          7.25 │           0.10 │ 2026-01-14T13:46:00Z
 (4 of 10 rows)
 
 $ schema east.parquet
 order_id: int64
 day: date
 region: string
-total: float64
+total: decimal(18, 2)
 item: string
 qty: int32
 unit_price: decimal(8, 2)

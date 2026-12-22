@@ -30,6 +30,7 @@
 
 mod arith;
 pub mod date;
+mod exact;
 mod formula;
 mod function;
 mod items;

@@ -8,22 +8,22 @@ $ schema top.parquet
 order_id: int64
 region: string
 product: string
-total: float64
+total: decimal(38, 4)
 
 $ head top.parquet -n 5
-order_id │ region │ product │              total
-   int64 │ string │ string  │            float64
-─────────┼────────┼─────────┼───────────────────
-    1029 │ South  │ Ink     │ 158.17499999999998
-    1019 │ West   │ Ink     │             78.625
-    1039 │ West   │ Ink     │               62.9
-    1011 │ West   │ Stapler │            55.4625
-    1014 │ East   │ Ink     │              49.95
+order_id │ region │ product │          total
+   int64 │ string │ string  │ decimal(38, 4)
+─────────┼────────┼─────────┼───────────────
+    1029 │ South  │ Ink     │       158.1750
+    1019 │ West   │ Ink     │        78.6250
+    1039 │ West   │ Ink     │        62.9000
+    1011 │ West   │ Stapler │        55.4625
+    1014 │ East   │ Ink     │        49.9500
 (5 of 30 rows)
 
 $ info top.parquet
 File:        top.parquet
-Size:        1.6 KiB (676 B uncompressed)
+Size:        1.6 KiB (892 B uncompressed)
 Rows:        30
 Columns:     4
 Row groups:  1 (max 30 rows)
@@ -58,12 +58,12 @@ $ apply top-sales.json sales.parquet
 Applied 4 steps; saved sales.parquet
 
 $ head sales.parquet -n 3
-order_id │ region │ product │              total
-   int64 │ string │ string  │            float64
-─────────┼────────┼─────────┼───────────────────
-    1029 │ South  │ Ink     │ 158.17499999999998
-    1019 │ West   │ Ink     │             78.625
-    1039 │ West   │ Ink     │               62.9
+order_id │ region │ product │          total
+   int64 │ string │ string  │ decimal(38, 4)
+─────────┼────────┼─────────┼───────────────
+    1029 │ South  │ Ink     │       158.1750
+    1019 │ West   │ Ink     │        78.6250
+    1039 │ West   │ Ink     │        62.9000
 (3 of 30 rows)
 
 # Applying it twice fails at the step that no longer fits, and names it;
@@ -72,10 +72,10 @@ $! apply top-sales.json sales.parquet
 veta-cli: recipe step 1: at character 0: no column named "qty"
 
 $ head sales.parquet -n 1
-order_id │ region │ product │              total
-   int64 │ string │ string  │            float64
-─────────┼────────┼─────────┼───────────────────
-    1029 │ South  │ Ink     │ 158.17499999999998
+order_id │ region │ product │          total
+   int64 │ string │ string  │ decimal(38, 4)
+─────────┼────────┼─────────┼───────────────
+    1029 │ South  │ Ink     │       158.1750
 (1 of 30 rows)
 
 # A step about a column the file doesn't have: the error names the step and

@@ -2,8 +2,8 @@
 # due date, net amount rounded to cents, running total, a size label and a
 # reference code. Checked row by row against DuckDB. Rounding is done on
 # the exact decimal value: 9 × 18.50 × 0.95 = 158.175 gives 158.18, where
-# doubles would give 158.17. The running total shows the doubles' last
-# digits (108.50999999999999, #306). "most frequent" names the first value
+# doubles would give 158.17. The rounded amounts are floats, so their
+# running total shows the last digits (108.50999999999999, #370). "most frequent" names the first value
 # when every value is different (#346).
 $ apply report-columns.json sales.parquet -o report.parquet
 Applied 9 steps; saved report.parquet

@@ -27,10 +27,10 @@ $ steps
 2. Moved column line_total
 
 $ show 0-1
-row │ order_id │ day        │ region │ product │ units │ unit_price    │ line_total         │ discount       │ customer │ placed_at
-    │ int64    │ date       │ string │ string  │ int32 │ decimal(8, 2) │ float64            │ decimal(22, 2) │ string   │ timestamp[us, UTC]
-0   │ 1001     │ 2026-01-08 │ South  │ Stapler │ 5     │ ▸7.25         │ 36.25              │ 0.05           │ Stark    │ 2026-01-01T21:11:00Z
-1   │ 1002     │ 2026-01-15 │ East   │ Paper   │ 9     │ 4.99          │ 44.910000000000004 │ 0.10           │ Hooli    │ 2026-01-02T09:22:00Z
+row │ order_id │ day        │ region │ product │ units │ unit_price    │ line_total     │ discount       │ customer │ placed_at
+    │ int64    │ date       │ string │ string  │ int32 │ decimal(8, 2) │ decimal(18, 2) │ decimal(22, 2) │ string   │ timestamp[us, UTC]
+0   │ 1001     │ 2026-01-08 │ South  │ Stapler │ 5     │ ▸7.25         │ 36.25          │ 0.05           │ Stark    │ 2026-01-01T21:11:00Z
+1   │ 1002     │ 2026-01-15 │ East   │ Paper   │ 9     │ 4.99          │ 44.91          │ 0.10           │ Hooli    │ 2026-01-02T09:22:00Z
 (40 rows)
 
 # Remove the rename: the formula can't find [units]. The app doesn't ask
@@ -62,10 +62,10 @@ $ steps
 2. Moved column line_total
 
 $ show 0-1
-row │ order_id │ day        │ region │ product │ units │ unit_price    │ line_total         │ discount       │ customer │ placed_at
-    │ int64    │ date       │ string │ string  │ int32 │ decimal(8, 2) │ float64            │ decimal(22, 2) │ string   │ timestamp[us, UTC]
-0   │ 1001     │ 2026-01-08 │ South  │ Stapler │ 5     │ ▸7.25         │ 36.25              │ 0.05           │ Stark    │ 2026-01-01T21:11:00Z
-1   │ 1002     │ 2026-01-15 │ East   │ Paper   │ 9     │ 4.99          │ 44.910000000000004 │ 0.10           │ Hooli    │ 2026-01-02T09:22:00Z
+row │ order_id │ day        │ region │ product │ units │ unit_price    │ line_total     │ discount       │ customer │ placed_at
+    │ int64    │ date       │ string │ string  │ int32 │ decimal(8, 2) │ decimal(18, 2) │ decimal(22, 2) │ string   │ timestamp[us, UTC]
+0   │ 1001     │ 2026-01-08 │ South  │ Stapler │ 5     │ ▸7.25         │ 36.25          │ 0.05           │ Stark    │ 2026-01-01T21:11:00Z
+1   │ 1002     │ 2026-01-15 │ East   │ Paper   │ 9     │ 4.99          │ 44.91          │ 0.10           │ Hooli    │ 2026-01-02T09:22:00Z
 (40 rows)
 
 $ key Ctrl+y

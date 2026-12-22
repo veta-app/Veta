@@ -1,7 +1,7 @@
 # Formula columns: a new column from others, written in the Formula dialog;
 # mistakes are reported in the dialog, which stays open.
 # Notes: each column adds an "Added" and a "Moved" step (#316); decimal
-# products show float noise (#306).
+# products are exact decimals (#306).
 $ open sales.parquet
 
 $ click CustomColumn
@@ -18,11 +18,11 @@ $ fill formula [qty] * [unit_price]
 $ ok
 
 $ show 0-2
-row │ order_id │ total              │ day        │ region │ product │ qty   │ unit_price    │ discount       │ customer │ placed_at
-    │ int64    │ float64            │ date       │ string │ string  │ int32 │ decimal(8, 2) │ decimal(22, 2) │ string   │ timestamp[us, UTC]
-0   │ ▸1001    │ 36.25              │ 2026-01-08 │ South  │ Stapler │ 5     │ 7.25          │ 0.05           │ Stark    │ 2026-01-01T21:11:00Z
-1   │ 1002     │ 44.910000000000004 │ 2026-01-15 │ East   │ Paper   │ 9     │ 4.99          │ 0.10           │ Hooli    │ 2026-01-02T09:22:00Z
-2   │ 1003     │ 3.4                │ 2026-01-22 │ West   │ Folder  │ 4     │ 0.85          │ 0.15           │ Umbrella │ 2026-01-02T21:33:00Z
+row │ order_id │ total          │ day        │ region │ product │ qty   │ unit_price    │ discount       │ customer │ placed_at
+    │ int64    │ decimal(18, 2) │ date       │ string │ string  │ int32 │ decimal(8, 2) │ decimal(22, 2) │ string   │ timestamp[us, UTC]
+0   │ ▸1001    │ 36.25          │ 2026-01-08 │ South  │ Stapler │ 5     │ 7.25          │ 0.05           │ Stark    │ 2026-01-01T21:11:00Z
+1   │ 1002     │ 44.91          │ 2026-01-15 │ East   │ Paper   │ 9     │ 4.99          │ 0.10           │ Hooli    │ 2026-01-02T09:22:00Z
+2   │ 1003     │ 3.40           │ 2026-01-22 │ West   │ Folder  │ 4     │ 0.85          │ 0.15           │ Umbrella │ 2026-01-02T21:33:00Z
 (40 rows)
 
 $ steps
@@ -53,13 +53,13 @@ rows: 40, columns: 12
 $ key Escape
 
 $ show 7-11
-row │ order_id │ net_or_full │ net     │ total   │ day        │ region │ product │ qty   │ unit_price    │ discount       │ customer │ placed_at
-    │ int64    │ float64     │ float64 │ float64 │ date       │ string │ string  │ int32 │ decimal(8, 2) │ decimal(22, 2) │ string   │ timestamp[us, UTC]
-7   │ 1008     │ 5.1         │ 5.1     │ 5.1     │ 2026-02-26 │ North  │ Folder  │ 6     │ 0.85          │ 0.00           │ Hooli    │ 2026-01-05T10:28:00Z
-8   │ 1009     │ 17.575      │ 17.575  │ 18.5    │ 2026-03-05 │ South  │ Ink     │ 1     │ 18.50         │ 0.05           │ Umbrella │ 2026-01-05T22:39:00Z
-9   │ 1010     │ 5.4         │ 5.4     │ 6.0     │ 2026-03-12 │ East   │ Pens    │ 5     │ 1.20          │ 0.10           │ Initech  │ 2026-01-06T10:50:00Z
-10  │ 1011     │ 55.4625     │ 55.4625 │ 65.25   │ 2026-03-19 │ West   │ Stapler │ 9     │ 7.25          │ 0.15           │ Globex   │ 2026-01-06T23:01:00Z
-11  │ 1012     │ 19.96       │ null    │ 19.96   │ 2026-03-26 │ North  │ Paper   │ 4     │ 4.99          │ null           │ Acme     │ 2026-01-07T11:12:00Z
+row │ order_id │ net_or_full    │ net            │ total          │ day        │ region │ product │ qty   │ unit_price    │ discount       │ customer │ placed_at
+    │ int64    │ decimal(38, 4) │ decimal(38, 4) │ decimal(18, 2) │ date       │ string │ string  │ int32 │ decimal(8, 2) │ decimal(22, 2) │ string   │ timestamp[us, UTC]
+7   │ 1008     │ 5.1000         │ 5.1000         │ 5.10           │ 2026-02-26 │ North  │ Folder  │ 6     │ 0.85          │ 0.00           │ Hooli    │ 2026-01-05T10:28:00Z
+8   │ 1009     │ 17.5750        │ 17.5750        │ 18.50          │ 2026-03-05 │ South  │ Ink     │ 1     │ 18.50         │ 0.05           │ Umbrella │ 2026-01-05T22:39:00Z
+9   │ 1010     │ 5.4000         │ 5.4000         │ 6.00           │ 2026-03-12 │ East   │ Pens    │ 5     │ 1.20          │ 0.10           │ Initech  │ 2026-01-06T10:50:00Z
+10  │ 1011     │ 55.4625        │ 55.4625        │ 65.25          │ 2026-03-19 │ West   │ Stapler │ 9     │ 7.25          │ 0.15           │ Globex   │ 2026-01-06T23:01:00Z
+11  │ 1012     │ 19.9600        │ null           │ 19.96          │ 2026-03-26 │ North  │ Paper   │ 4     │ 4.99          │ null           │ Acme     │ 2026-01-07T11:12:00Z
 (40 rows)
 
 # Text (joined with &, as in spreadsheets) and dates.
@@ -86,10 +86,10 @@ $ fill formula month([day])
 $ ok
 
 $ show 0-1
-row │ order_id │ month │ label           │ net_or_full        │ net                │ total              │ day        │ region │ product │ qty   │ unit_price    │ discount       │ customer │ placed_at
-    │ int64    │ int64 │ string          │ float64            │ float64            │ float64            │ date       │ string │ string  │ int32 │ decimal(8, 2) │ decimal(22, 2) │ string   │ timestamp[us, UTC]
-0   │ ▸1001    │ 1     │ South / Stapler │ 34.4375            │ 34.4375            │ 36.25              │ 2026-01-08 │ South  │ Stapler │ 5     │ 7.25          │ 0.05           │ Stark    │ 2026-01-01T21:11:00Z
-1   │ 1002     │ 1     │ East / Paper    │ 40.419000000000004 │ 40.419000000000004 │ 44.910000000000004 │ 2026-01-15 │ East   │ Paper   │ 9     │ 4.99          │ 0.10           │ Hooli    │ 2026-01-02T09:22:00Z
+row │ order_id │ month │ label           │ net_or_full    │ net            │ total          │ day        │ region │ product │ qty   │ unit_price    │ discount       │ customer │ placed_at
+    │ int64    │ int64 │ string          │ decimal(38, 4) │ decimal(38, 4) │ decimal(18, 2) │ date       │ string │ string  │ int32 │ decimal(8, 2) │ decimal(22, 2) │ string   │ timestamp[us, UTC]
+0   │ ▸1001    │ 1     │ South / Stapler │ 34.4375        │ 34.4375        │ 36.25          │ 2026-01-08 │ South  │ Stapler │ 5     │ 7.25          │ 0.05           │ Stark    │ 2026-01-01T21:11:00Z
+1   │ 1002     │ 1     │ East / Paper    │ 40.4190        │ 40.4190        │ 44.91          │ 2026-01-15 │ East   │ Paper   │ 9     │ 4.99          │ 0.10           │ Hooli    │ 2026-01-02T09:22:00Z
 (40 rows)
 
 $ steps
