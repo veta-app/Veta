@@ -11,6 +11,7 @@ mod chunks;
 mod csv;
 mod encoding;
 mod export;
+mod guess;
 mod json;
 #[cfg(test)]
 mod tests;

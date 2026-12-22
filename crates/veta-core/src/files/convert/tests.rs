@@ -443,3 +443,79 @@ fn guess_follows_most_values_and_separators() {
         ]
     );
 }
+
+#[test]
+fn json_dates_and_large_numbers_keep_their_type() {
+    let dir = TempDir::new();
+    let path = dir.join("types.ndjson");
+    std::fs::write(
+        &path,
+        r#"{"u": 18446744073709551615, "neg": -9223372036854775809, "sci": 6.02e23, "mixed": 18446744073709551615, "long": 1234567890123456789012345678901234567890}
+{"u": 0, "neg": 18446744073709551615, "sci": 1e30, "mixed": 1.5, "long": 1}
+{"day": "2021-03-14", "at": "2026-03-29T01:30:00.5", "utc": "2026-03-29T01:30:00+01:00", "part": "2026-03-29T01:30:00Z", "both": "2021-03-14"}
+{"day": null, "at": "2026-03-29 01:30:00", "utc": "2026-03-29T01:30:00Z", "part": "2026-03-29T01:30:00", "both": "2026-03-29T01:30:00"}
+{"bad": "2021-02-30", "code": "2021-03-14", "in": {"day": "2021-03-14", "big": [18446744073709551615, null]}}
+{"bad": "2021-02-01", "code": "", "in": {"day": null, "big": []}}
+"#,
+    )
+    .unwrap();
+    let doc = crate::read_json(&path).unwrap();
+    let schema = doc.schema();
+    let type_of =
+        |name: &str| crate::display::type_name(schema.field_with_name(name).unwrap().data_type());
+    for (column, expected) in [
+        ("u", "uint64"),
+        ("neg", "decimal(38, 0)"),
+        // Written as floats, with others, or too long: floats.
+        ("sci", "float64"),
+        ("mixed", "float64"),
+        ("long", "float64"),
+        ("day", "date"),
+        ("at", "timestamp[ms]"),
+        ("utc", "timestamp[s, UTC]"),
+        // Some with an offset, some without: which time isn't known.
+        ("part", "string"),
+        ("both", "timestamp[s]"),
+        // Not a date, or not all of them.
+        ("bad", "string"),
+        ("code", "string"),
+        ("in", "struct<day: date, big: list<uint64>>"),
+    ] {
+        assert_eq!(type_of(column), expected, "{column}");
+    }
+    let shown = cells(&doc);
+    assert_eq!(shown[0][0].as_deref(), Some("18446744073709551615"));
+    assert_eq!(shown[0][1].as_deref(), Some("-9223372036854775809"));
+    let utc = schema.index_of("utc").unwrap();
+    assert_eq!(shown[2][utc].as_deref(), Some("2026-03-29T00:30:00Z"));
+}
+
+#[test]
+fn csv_large_whole_numbers_keep_their_digits() {
+    let dir = TempDir::new();
+    let path = dir.join("large.csv");
+    std::fs::write(
+        &path,
+        "u,n,f\n18446744073709551615,-123456789012345678901234,1.5\n1,,18446744073709551615\n",
+    )
+    .unwrap();
+    let preview = preview_csv(&path, &CsvOptions::default(), 10).unwrap();
+    let types: Vec<&DataType> = preview
+        .schema
+        .fields()
+        .iter()
+        .map(|f| f.data_type())
+        .collect();
+    assert_eq!(
+        types,
+        [
+            &DataType::UInt64,
+            &DataType::Decimal128(38, 0),
+            &DataType::Float64
+        ]
+    );
+    let cells = crate::display::format_batch(&preview.rows).unwrap();
+    assert_eq!(cells[0][0].as_deref(), Some("18446744073709551615"));
+    assert_eq!(cells[0][1].as_deref(), Some("-123456789012345678901234"));
+    assert_eq!(preview.failures, [0, 0, 0]);
+}

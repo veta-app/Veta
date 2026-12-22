@@ -1,6 +1,7 @@
 # Round trips: what a file keeps after going to CSV or JSON and back.
 # Parquet keeps every type; CSV keeps only text, so types are guessed back;
-# JSON keeps numbers, booleans and nesting but not dates or widths.
+# JSON keeps numbers, booleans and nesting but not widths; dates and times
+# are text there and are guessed back, as from CSV.
 $ schema people.parquet
 id: int64
 name: string
@@ -116,7 +117,7 @@ column_5: float64
 column_6: date
 column_7: bool
 
-# JSON: one object per row; dates as text, and they come back as text
+# JSON: one object per row; dates are written as text and come back as dates
 # (#325).
 $ convert people.parquet people.json
 Wrote 12 rows to people.json
@@ -130,11 +131,12 @@ name: string
 city: string
 age: int64
 score: float64
-joined: string
+joined: date
 active: bool
 
 # Less common types through NDJSON: widths are lost, uint64 max comes back
-# as a float (#325), times and durations as text.
+# exact and timestamps with an offset in UTC (#325); times and durations stay
+# text.
 $ convert types.parquet types.ndjson
 Wrote 4 rows to types.ndjson
 
@@ -150,13 +152,13 @@ Saved types-back.parquet
 $ schema types-back.parquet
 i8: int64
 u16: int64
-u64: float64
+u64: uint64
 f32: float64
 dec: float64
 time: string
 dur: string
-ts_tz: string
-ts_ms: string
+ts_tz: timestamp[s, UTC]
+ts_ms: timestamp[s]
 bin: string
 big_text: string
 dict: string
@@ -170,7 +172,7 @@ Saved from-txt.parquet
 
 $ head from-txt.parquet -n 2
    id │ name   │ city   │   age │   score │ joined     │ active
-int64 │ string │ string │ int64 │ float64 │ string     │ bool
+int64 │ string │ string │ int64 │ float64 │ date       │ bool
 ──────┼────────┼────────┼───────┼─────────┼────────────┼───────
     1 │ Ana    │ Madrid │    34 │     7.5 │ 2021-03-14 │ true
     2 │ Ben    │ Paris  │    28 │     6.0 │ 2022-07-01 │ false

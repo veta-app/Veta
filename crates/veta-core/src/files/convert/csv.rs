@@ -213,7 +213,17 @@ pub(super) fn infer_csv(path: &Path, options: &CsvOptions) -> Result<SchemaRef> 
                 }
             }
             if let Some((to, _)) = best {
-                *field = Field::new(field.name(), to.clone(), true);
+                // Whole numbers too large for int64: a float would drop
+                // digits (#325).
+                let large = (to == &DataType::Float64).then(|| {
+                    let mut wholes = super::guess::Wholes::default();
+                    for row in (0..column.len()).filter(|&row| column.is_valid(row)) {
+                        wholes.add(array_text(column, row).trim());
+                    }
+                    wholes.large_type()
+                });
+                let to = large.flatten().unwrap_or_else(|| to.clone());
+                *field = Field::new(field.name(), to, true);
             }
         }
     }

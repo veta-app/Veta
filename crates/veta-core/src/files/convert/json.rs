@@ -1,5 +1,8 @@
 //! JSON import: one object per line, or an array of objects.
 
+use serde_json::value::RawValue;
+
+use super::guess::Seen;
 use super::*;
 
 // JSON.
@@ -24,63 +27,37 @@ pub(super) fn json_input<'a>(
 
 /// Column names and types guessed from all of a JSON file's objects (so
 /// keys that first appear late aren't dropped), in the order keys first
-/// appear. This reads the file once more than the import itself.
+/// appear. This reads the file twice more than the import itself.
 pub(super) fn json_schema(path: &Path) -> Result<SchemaRef> {
     let (input, _) = json_input(path, None)?;
     let (schema, _) = arrow::json::reader::infer_json_schema(BufReader::new(input), None)?;
     let (input, _) = json_input(path, None)?;
-    let order = key_order(BufReader::new(input), usize::MAX);
-    let mut fields: Vec<_> = schema.fields().iter().cloned().collect();
+    let seen = seen(BufReader::new(input));
+    let mut fields: Vec<_> = schema
+        .fields()
+        .iter()
+        .map(|f| seen.refine_field(f))
+        .collect();
     fields.sort_by_key(|f| {
-        order
+        seen.fields
             .iter()
-            .position(|k| k == f.name())
+            .position(|(k, _)| k == f.name())
             .unwrap_or(usize::MAX)
     });
     Ok(Arc::new(Schema::new(fields)))
 }
 
-/// Top-level keys of the first `rows` objects, in first-seen order.
-pub(super) fn key_order(input: impl Read, rows: usize) -> Vec<String> {
-    struct Keys<'a>(&'a mut Vec<String>);
-
-    impl<'de> serde::de::DeserializeSeed<'de> for Keys<'_> {
-        type Value = ();
-        fn deserialize<D: serde::Deserializer<'de>>(
-            self,
-            d: D,
-        ) -> std::result::Result<(), D::Error> {
-            d.deserialize_any(self)
-        }
-    }
-
-    impl<'de> serde::de::Visitor<'de> for Keys<'_> {
-        type Value = ();
-        fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-            f.write_str("a JSON object")
-        }
-        fn visit_map<A: serde::de::MapAccess<'de>>(
-            self,
-            mut map: A,
-        ) -> std::result::Result<(), A::Error> {
-            while let Some(key) = map.next_key::<String>()? {
-                map.next_value::<serde::de::IgnoredAny>()?;
-                if !self.0.contains(&key) {
-                    self.0.push(key);
-                }
-            }
-            Ok(())
-        }
-    }
-
-    let mut keys = Vec::new();
-    let mut stream = serde_json::Deserializer::from_reader(input);
-    for _ in 0..rows {
-        if serde::de::DeserializeSeed::deserialize(Keys(&mut keys), &mut stream).is_err() {
+/// What the file's objects hold, key by key.
+fn seen(input: impl Read) -> Seen {
+    let mut seen = Seen::default();
+    let rows = serde_json::Deserializer::from_reader(input).into_iter::<Box<RawValue>>();
+    for row in rows {
+        // The import itself reports a mistake in the file.
+        if row.and_then(|row| seen.add(&row)).is_err() {
             break;
         }
     }
-    keys
+    seen
 }
 
 /// The first `rows` rows of a JSON file.
