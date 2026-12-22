@@ -53,6 +53,7 @@ impl Label for TextOp {
     fn label(self) -> String {
         tr(match self {
             Self::Trim => "ST_TEXT_OP_TRIM",
+            Self::Squish => "ST_TEXT_OP_SQUISH",
             Self::Lower => "ST_TEXT_OP_LOWER",
             Self::Upper => "ST_TEXT_OP_UPPER",
             Self::Title => "ST_TEXT_OP_TITLE",
@@ -117,7 +118,22 @@ fn rows_count(rows: &Rows) -> Option<usize> {
     }
 }
 
-/// A step's name in the applied steps list.
+/// `text` in quotes, with the spaces that can't be told apart (at either
+/// end, or several together) as `·` (#338).
+pub(crate) fn quoted(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let space = |i: Option<usize>| i.and_then(|i| chars.get(i)).is_none_or(|&c| c == ' ');
+    let shown: String = chars
+        .iter()
+        .enumerate()
+        .map(|(i, &c)| match c {
+            ' ' if space(i.checked_sub(1)) || space(Some(i + 1)) => '·',
+            c => c,
+        })
+        .collect();
+    format!("{shown:?}")
+}
+
 /// Step `i` of `doc` as the Steps pane names it: as [`step_name`], with
 /// filters read back into conditions and metadata changes naming what they
 /// change (#331).
@@ -244,11 +260,11 @@ pub fn step_name(step: &Op) -> String {
             column, find, with, ..
         } => {
             let find = match find {
-                Some(f) => format!("{f:?}"),
+                Some(f) => quoted(f),
                 None => tr("ST_STEP_REPLACE_NULLS"),
             };
             let with = match with {
-                Some(w) => format!("{w:?}"),
+                Some(w) => quoted(w),
                 None => "null".into(),
             };
             tr_with(
@@ -259,6 +275,7 @@ pub fn step_name(step: &Op) -> String {
         Op::FormatText { columns, op } => {
             let (one, many) = match op {
                 TextOp::Trim => ("ST_STEP_TRIM_ONE", "ST_STEP_TRIM_MANY"),
+                TextOp::Squish => ("ST_STEP_SQUISH_ONE", "ST_STEP_SQUISH_MANY"),
                 TextOp::Lower => ("ST_STEP_LOWER_ONE", "ST_STEP_LOWER_MANY"),
                 TextOp::Upper => ("ST_STEP_UPPER_ONE", "ST_STEP_UPPER_MANY"),
                 TextOp::Title => ("ST_STEP_TITLE_ONE", "ST_STEP_TITLE_MANY"),

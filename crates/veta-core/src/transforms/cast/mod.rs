@@ -1,5 +1,7 @@
 //! Changing a column's type, with locale options for reading text.
 
+mod guess;
+
 use crate::error::invalid;
 use std::sync::Arc;
 

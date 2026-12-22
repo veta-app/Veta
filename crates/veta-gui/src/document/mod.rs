@@ -71,16 +71,32 @@ pub(crate) struct Document {
     steps: Vec<Op>,
     /// Bumped whenever the data shown may have changed.
     revision: u64,
-    /// A cast just added with an error column, whose values are counted.
+    /// A cast just added, whose values that failed are counted.
     error_check: Option<ErrorCheck>,
 }
 
-/// A cast added last with an error column: the frame after it, and the
-/// column. When no value failed, the column is dropped (decision 102).
+/// A cast added last whose values that didn't convert are counted. An
+/// error column without any is dropped (decision 102).
 #[derive(Debug, Clone)]
 struct ErrorCheck {
+    /// The document's frame after the cast.
     frame: DataFrame,
+    /// The frame with the error column to count: the same, or, when the
+    /// values become null, as if the cast had one (#338).
+    counted: DataFrame,
+    /// The error column.
     column: String,
+    /// The column changed.
+    cast: String,
+}
+
+/// Values of a new cast that didn't convert.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Unconverted {
+    /// Kept in an error column.
+    Kept { column: String, values: u64 },
+    /// Null now.
+    Null { column: String, values: u64 },
 }
 
 /// An [`Error::Invalid`] with `code`.
@@ -414,58 +430,97 @@ impl Document {
         })
     }
 
-    /// Counts the error column of the cast just added, if it has one, once
-    /// its steps have run ([`Self::check_job`]).
+    /// Counts the values the cast just added didn't convert, once its
+    /// steps have run ([`Self::check_job`]).
     pub(crate) fn check_errors(&mut self) {
-        self.error_check = match self.steps.last() {
-            Some(Op::Cast {
-                column, options, ..
-            }) if options.on_error == OnError::ErrorColumn => Some(ErrorCheck {
-                frame: self.frame.clone(),
-                // As the core names it.
-                column: format!("{column} errors"),
-            }),
-            _ => None,
-        };
+        self.error_check = self.new_check();
     }
 
-    /// Counting the error column of the cast just added, while the
+    fn new_check(&self) -> Option<ErrorCheck> {
+        let Some(Op::Cast {
+            column,
+            to,
+            options,
+        }) = self.steps.last()
+        else {
+            return None;
+        };
+        let counted = match options.on_error {
+            OnError::ErrorColumn => self.frame.clone(),
+            // Everything converts to text.
+            OnError::Null if !veta_core::values::is_text(to) => {
+                let kept = Op::Cast {
+                    column: column.clone(),
+                    to: to.clone(),
+                    options: CastOptions {
+                        on_error: OnError::ErrorColumn,
+                        ..options.clone()
+                    },
+                };
+                // An error (its name is taken): not counted.
+                kept.apply(&self.frame.undo().ok()?).ok()?
+            }
+            _ => return None,
+        };
+        Some(ErrorCheck {
+            frame: self.frame.clone(),
+            counted,
+            // As the core names it.
+            column: format!("{column} errors"),
+            cast: column.clone(),
+        })
+    }
+
+    /// Counting the values the cast just added didn't convert, while the
     /// document is still as the cast left it and its steps have run.
     pub(crate) fn check_job(&self) -> Option<ComputeJob> {
         let check = self.error_check.as_ref()?;
-        if !self.wants_check(&check.frame) || !self.status().is_ready() {
+        if !self.wants_check(&check.counted) || !self.status().is_ready() {
             return None;
         }
         Some(ComputeJob {
-            frame: check.frame.with_history(false),
+            frame: check.counted.with_history(false),
             step: self.steps.len().checked_sub(1)?,
             count: Some(check.column.clone()),
         })
     }
 
-    /// Forgets the error column's count (it failed or was cancelled): the
-    /// column stays.
+    /// Forgets the count (it failed or was cancelled): an error column
+    /// stays.
     pub(crate) fn drop_check(&mut self) {
         self.error_check = None;
     }
 
-    /// Whether the count of `frame`'s error column is still wanted.
+    /// Whether the count on `frame` is still wanted.
     pub(crate) fn wants_check(&self, frame: &DataFrame) -> bool {
         self.error_check
             .as_ref()
-            .is_some_and(|c| c.frame.is_same(&self.frame) && frame.is_same(&c.frame))
+            .is_some_and(|c| c.frame.is_same(&self.frame) && frame.is_same(&c.counted))
     }
 
-    /// Takes the count of the error column: with no values, the cast
-    /// fails on such values instead, as part of the same change (undone
-    /// with it). Returns the column and the count when it is kept.
-    pub(crate) fn settle_check(&mut self, values: u64) -> Option<(String, u64)> {
+    /// Takes the count of values that didn't convert, returned when there
+    /// are any. With none, a cast with an error column fails on such values
+    /// instead, as part of the same change (undone with it).
+    pub(crate) fn settle_check(&mut self, values: u64) -> Option<Unconverted> {
         let check = self.error_check.take()?;
         if !check.frame.is_same(&self.frame) {
             return None;
         }
+        let has_column = check.counted.is_same(&check.frame);
         if values > 0 {
-            return Some((check.column, values));
+            return Some(match has_column {
+                true => Unconverted::Kept {
+                    column: check.column,
+                    values,
+                },
+                false => Unconverted::Null {
+                    column: check.cast,
+                    values,
+                },
+            });
+        }
+        if !has_column {
+            return None;
         }
         if let Some(Op::Cast {
             column,

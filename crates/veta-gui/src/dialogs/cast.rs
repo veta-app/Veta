@@ -147,6 +147,13 @@ impl CastDialog {
     pub fn new(column: String, sample: ArrayRef, cast: Option<&Cast>) -> Self {
         let from_text = is_text(sample.data_type());
         let from_number = sample.data_type().is_numeric();
+        // A new cast of text starts from what the sample seems to hold
+        // (#338).
+        let guess = match cast {
+            None if from_text => Cast::guess(&column, &sample),
+            _ => None,
+        };
+        let cast = cast.or(guess.as_ref());
         let options = cast.map(|c| c.options.clone()).unwrap_or_default();
         let (target, other) = match cast {
             Some(c) => match CastTarget::ALL
@@ -244,6 +251,42 @@ impl CastDialog {
         None
     }
 
+    /// The type, separators and format chosen, for scenarios.
+    #[cfg(test)]
+    pub(crate) fn choices(&self) -> String {
+        let to = self.data_type().map(|t| veta_core::display::type_name(&t));
+        format!(
+            "{}, decimal {:?}, thousands {:?}, format {:?}",
+            to.unwrap_or_default(),
+            self.decimal,
+            self.thousands,
+            self.format
+        )
+    }
+
+    /// How many of the first rows convert, with examples of those that
+    /// don't.
+    pub(crate) fn summary(&self) -> String {
+        let p = &self.preview;
+        if self.data_type().is_none() {
+            tr("ST_DLG_CAST_ENTER_TYPE")
+        } else if p.checked == 0 {
+            tr("ST_DLG_CAST_NO_ROWS")
+        } else if p.failed == 0 {
+            tr_count("ST_DLG_CAST_ALL_CONVERT", p.checked as i64, &[])
+        } else {
+            let examples: Vec<String> = p.examples.iter().map(|e| format!("{e:?}")).collect();
+            tr_with(
+                "ST_DLG_CAST_SOME_FAIL",
+                &[
+                    ("failed", &p.failed),
+                    ("n", &p.checked),
+                    ("examples", &examples.join(", ")),
+                ],
+            )
+        }
+    }
+
     pub fn view(&self, tokens: Tokens) -> Element<'_, CastMessage> {
         const LABEL: f32 = 130.0;
         let labelled = |label: &str, control: Element<'static, CastMessage>| {
@@ -331,29 +374,12 @@ impl CastDialog {
             .into(),
         ));
         let p = &self.preview;
-        let summary = if self.data_type().is_none() {
-            tr("ST_DLG_CAST_ENTER_TYPE")
-        } else if p.checked == 0 {
-            tr("ST_DLG_CAST_NO_ROWS")
-        } else if p.failed == 0 {
-            tr_count("ST_DLG_CAST_ALL_CONVERT", p.checked as i64, &[])
-        } else {
-            let examples: Vec<String> = p.examples.iter().map(|e| format!("{e:?}")).collect();
-            tr_with(
-                "ST_DLG_CAST_SOME_FAIL",
-                &[
-                    ("failed", &p.failed),
-                    ("n", &p.checked),
-                    ("examples", &examples.join(", ")),
-                ],
-            )
-        };
         let color = if p.failed == 0 {
             tokens.muted_text
         } else {
             tokens.danger
         };
-        body = body.push(text(summary).color(color));
+        body = body.push(text(self.summary()).color(color));
         body = body.push(buttons(
             "ST_COMMON_OK",
             CastMessage::Cancel,

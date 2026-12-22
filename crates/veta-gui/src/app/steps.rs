@@ -469,9 +469,9 @@ impl App {
         }
     }
 
-    /// Takes the count of a new cast's error column: an empty column is
-    /// dropped (the cast then fails on such values); otherwise the user is
-    /// told how many values it keeps.
+    /// Takes the count of values a new cast didn't convert: an empty error
+    /// column is dropped (the cast then fails on such values); otherwise the
+    /// user is told how many there are and where they went.
     fn after_check(&mut self, id: DocumentId, result: veta_core::Result<Option<u64>>) {
         let Some(doc) = self.workbook.get_mut(id) else {
             return;
@@ -480,11 +480,17 @@ impl App {
             doc.drop_check();
             return;
         };
-        if let Some((column, values)) = doc.settle_check(values) {
-            self.errors.push(Banner::with(
+        match doc.settle_check(values) {
+            Some(Unconverted::Kept { column, values }) => self.errors.push(Banner::with(
                 "ST_MSG_VALUES_KEPT",
                 &[("n", &values), ("column", &column)],
-            ));
+            )),
+            Some(Unconverted::Null { column, values }) => self.errors.push(Banner::warning(
+                "ST_MSG_VALUES_NULL",
+                values as i64,
+                &[("column", &column)],
+            )),
+            None => {}
         }
         self.refresh(id);
     }

@@ -407,21 +407,12 @@ impl App {
             return Task::none();
         };
         let level = step.as_ref().map(|(i, _)| *i);
-        let text_column = self
-            .workbook
-            .get(id)
-            .and_then(|d| match level {
-                Some(i) => d.schema_at(i),
-                None => Some(d.schema()),
-            })
-            .and_then(|s| {
-                let field = s.field_with_name(&column).ok()?;
-                Some(veta_core::values::is_text(field.data_type()))
-            })
-            .unwrap_or(true);
+        let Some(sample) = self.sample(id, level, &column) else {
+            return Task::none();
+        };
         self.open_step_dialog(
             id,
-            ReplaceDialog::new(column, text_column, step.as_ref().map(|(_, r)| r)),
+            ReplaceDialog::new(column, sample, step.as_ref().map(|(_, r)| r)),
             level,
         );
         iced::widget::operation::focus(dialogs::NAME_ID)

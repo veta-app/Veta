@@ -29,7 +29,60 @@ pub struct Replace {
     pub case_sensitive: bool,
 }
 
+/// What a replace would do to a sample of its column.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ReplacePreview {
+    pub checked: usize,
+    /// Rows with a match.
+    pub matched: usize,
+    /// The first matching value as text, before and after (`None`: null).
+    pub example: Option<(Option<String>, Option<String>)>,
+}
+
 impl Replace {
+    /// Tries the replacement on `sample` (values of the column).
+    pub fn preview(&self, sample: &ArrayRef) -> Result<ReplacePreview> {
+        let field = arrow::datatypes::Field::new(&self.column, sample.data_type().clone(), true);
+        self.validate(&Schema::new(vec![field]))?;
+        let mask = match (&self.find, self.substring(sample.data_type())) {
+            (Some(find), true) => {
+                let strings = cast(sample, &DataType::Utf8)?;
+                let strings = strings
+                    .as_any()
+                    .downcast_ref::<StringArray>()
+                    .ok_or_else(|| invalid!(ExpectedText))?;
+                strings
+                    .iter()
+                    .map(|s| {
+                        Some(
+                            s.is_some_and(|s| find_from(s, find, 0, self.case_sensitive).is_some()),
+                        )
+                    })
+                    .collect()
+            }
+            _ => self.whole_matches(sample)?,
+        };
+        let first = (0..mask.len()).find(|&row| mask.value(row));
+        let example = match first {
+            Some(row) => {
+                let before = sample.slice(row, 1);
+                let after = self.apply(&before)?;
+                let text = |a: &ArrayRef| -> Result<Option<String>> {
+                    let a = cast(a, &DataType::Utf8)?;
+                    let a = a.as_any().downcast_ref::<StringArray>();
+                    Ok(a.filter(|a| a.is_valid(0)).map(|a| a.value(0).to_owned()))
+                };
+                Some((text(&before)?, text(&after)?))
+            }
+            None => None,
+        };
+        Ok(ReplacePreview {
+            checked: sample.len(),
+            matched: mask.true_count(),
+            example,
+        })
+    }
+
     fn substring(&self, data_type: &DataType) -> bool {
         is_text(data_type) && !self.whole_cell && self.find.is_some()
     }
@@ -81,7 +134,15 @@ impl Replace {
                 out.push_str(&s[last..]);
             });
         }
-        let mask = match &self.find {
+        let mask = self.whole_matches(column)?;
+        let with = parse_value(self.with.as_deref(), data_type)?;
+        Ok(zip(&mask, &Scalar::new(with), column)?)
+    }
+
+    /// The rows whose whole value is the one to find.
+    fn whole_matches(&self, column: &ArrayRef) -> Result<BooleanArray> {
+        let data_type = column.data_type();
+        Ok(match &self.find {
             None => is_null(column)?,
             Some(find) if is_text(data_type) && !self.case_sensitive => {
                 let find = find.to_lowercase();
@@ -100,9 +161,7 @@ impl Replace {
                 let mask = cmp::eq(column, &Scalar::new(value))?;
                 not_null(mask)
             }
-        };
-        let with = parse_value(self.with.as_deref(), data_type)?;
-        Ok(zip(&mask, &Scalar::new(with), column)?)
+        })
     }
 }
 
@@ -111,6 +170,8 @@ impl Replace {
 #[serde(rename_all = "snake_case")]
 pub enum TextOp {
     Trim,
+    /// Trims, and makes each run of spaces inside one space.
+    Squish,
     Lower,
     Upper,
     /// Capitalizes each word.
@@ -118,7 +179,13 @@ pub enum TextOp {
 }
 
 impl TextOp {
-    pub const ALL: [TextOp; 4] = [Self::Trim, Self::Lower, Self::Upper, Self::Title];
+    pub const ALL: [TextOp; 5] = [
+        Self::Trim,
+        Self::Squish,
+        Self::Lower,
+        Self::Upper,
+        Self::Title,
+    ];
 
     pub(crate) fn validate(self, schema: &Schema, columns: &[String]) -> Result<()> {
         if columns.is_empty() {
@@ -138,6 +205,7 @@ impl TextOp {
     pub(crate) fn apply(self, column: &ArrayRef) -> Result<ArrayRef> {
         match self {
             Self::Trim => map_text(column, |s, out| out.push_str(s.trim())),
+            Self::Squish => map_text(column, squish_into),
             Self::Lower => map_text(column, |s, out| {
                 out.extend(s.chars().flat_map(char::to_lowercase))
             }),
@@ -170,6 +238,16 @@ fn find_from(s: &str, find: &str, from: usize, case_sensitive: bool) -> Option<(
         }
         Some((from + i, end))
     })
+}
+
+/// Writes `s` trimmed, with each run of spaces inside as one space.
+pub(crate) fn squish_into(s: &str, out: &mut String) {
+    for (i, word) in s.split_whitespace().enumerate() {
+        if i > 0 {
+            out.push(' ');
+        }
+        out.push_str(word);
+    }
 }
 
 pub(crate) fn title_case(s: &str, out: &mut String) {
@@ -333,10 +411,40 @@ mod tests {
     }
 
     #[test]
+    fn replace_previews_its_matches() {
+        let column = text(&[Some("a  b"), Some("A"), None, Some("b")]);
+        let preview = |find: Option<&str>, whole_cell, case_sensitive| {
+            let replace = Replace {
+                column: "c".into(),
+                find: find.map(Into::into),
+                with: Some("x".into()),
+                whole_cell,
+                case_sensitive,
+            };
+            let p = replace.preview(&column).unwrap();
+            assert_eq!(p.checked, 4);
+            (p.matched, p.example)
+        };
+        let example = |a: Option<&str>, b: &str| Some((a.map(Into::into), Some(b.into())));
+        assert_eq!(
+            preview(Some("a"), false, true),
+            (1, example(Some("a  b"), "x  b"))
+        );
+        assert_eq!(preview(Some("a"), false, false).0, 2);
+        assert_eq!(
+            preview(Some("a"), true, false),
+            (1, example(Some("A"), "x"))
+        );
+        assert_eq!(preview(Some("a"), true, true), (0, None));
+        assert_eq!(preview(None, false, true), (1, example(None, "x")));
+    }
+
+    #[test]
     fn text_ops() {
         let column = text(&[Some("  hello wORLD-x "), None]);
         let run = |op: TextOp| strings(&op.apply(&column).unwrap())[0].clone().unwrap();
         assert_eq!(run(TextOp::Trim), "hello wORLD-x");
+        assert_eq!(run(TextOp::Squish), "hello wORLD-x");
         assert_eq!(run(TextOp::Upper), "  HELLO WORLD-X ");
         assert_eq!(run(TextOp::Lower), "  hello world-x ");
         assert_eq!(run(TextOp::Title), "  Hello World-X ");

@@ -361,9 +361,9 @@ pub fn squish(x: impl Into<Expr>) -> Expr {
     text1(
         "squish",
         |v| {
-            Some(R::T(
-                v[0].s().split_whitespace().collect::<Vec<_>>().join(" "),
-            ))
+            let mut out = String::new();
+            crate::transforms::text::squish_into(v[0].s(), &mut out);
+            Some(R::T(out))
         },
         x,
     )

@@ -2,10 +2,11 @@
 
 use super::*;
 use crate::app::Banner;
+use crate::i18n::model::quoted;
 use iced::widget::column;
 
 /// Replace values in a column.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct ReplaceDialog {
     column: String,
     text_column: bool,
@@ -14,7 +15,12 @@ pub struct ReplaceDialog {
     with: String,
     with_null: bool,
     whole_cell: bool,
+    case_sensitive: bool,
     error: Option<String>,
+    /// The first rows of the column, to show what matches.
+    sample: ArrayRef,
+    /// `None` until there is a value to find that fits the column.
+    preview: Option<ReplacePreview>,
 }
 
 #[derive(Debug, Clone)]
@@ -24,22 +30,72 @@ pub enum ReplaceMessage {
     With(String),
     WithNull(bool),
     WholeCell(bool),
+    CaseSensitive(bool),
     Apply,
     Cancel,
 }
 
 impl ReplaceDialog {
-    pub fn new(column: String, text_column: bool, replace: Option<&Replace>) -> Self {
-        Self {
+    /// A dialog for `column`, whose first values are `sample`. `replace`
+    /// fills it in when editing a step.
+    pub fn new(column: String, sample: ArrayRef, replace: Option<&Replace>) -> Self {
+        let mut dialog = Self {
             column,
-            text_column,
+            text_column: is_text(sample.data_type()),
             find: replace.and_then(|r| r.find.clone()).unwrap_or_default(),
             find_null: replace.is_some_and(|r| r.find.is_none()),
             with: replace.and_then(|r| r.with.clone()).unwrap_or_default(),
             with_null: replace.is_some_and(|r| r.with.is_none()),
             whole_cell: replace.is_some_and(|r| r.whole_cell),
+            case_sensitive: replace.is_none_or(|r| r.case_sensitive),
             error: None,
+            sample,
+            preview: None,
+        };
+        dialog.refresh();
+        dialog
+    }
+
+    fn replace(&self) -> Replace {
+        Replace {
+            column: self.column.clone(),
+            find: (!self.find_null).then(|| self.find.clone()),
+            with: (!self.with_null).then(|| self.with.clone()),
+            whole_cell: self.whole_cell || !self.text_column,
+            case_sensitive: self.case_sensitive,
         }
+    }
+
+    fn refresh(&mut self) {
+        let ready = self.find_null || !self.find.is_empty();
+        self.preview = match ready {
+            true => self.replace().preview(&self.sample).ok(),
+            false => None,
+        };
+    }
+
+    /// How many of the first rows match, with an example.
+    pub(crate) fn summary(&self) -> Option<String> {
+        let p = self.preview.as_ref()?;
+        let Some((before, after)) = &p.example else {
+            return Some(match p.checked {
+                0 => tr("ST_DLG_CAST_NO_ROWS"),
+                n => tr_with("ST_DLG_REPLACE_NO_MATCH", &[("n", &n)]),
+            });
+        };
+        let shown = |v: &Option<String>| match v {
+            Some(v) => quoted(&veta_fmt::abbreviate(v, 40)),
+            None => "null".into(),
+        };
+        Some(tr_with(
+            "ST_DLG_REPLACE_MATCHES",
+            &[
+                ("matched", &p.matched),
+                ("n", &p.checked),
+                ("before", &shown(before)),
+                ("after", &shown(after)),
+            ],
+        ))
     }
 
     pub fn set_error(&mut self, error: String) {
@@ -54,17 +110,11 @@ impl ReplaceDialog {
             ReplaceMessage::With(t) => self.with = t,
             ReplaceMessage::WithNull(on) => self.with_null = on,
             ReplaceMessage::WholeCell(on) => self.whole_cell = on,
+            ReplaceMessage::CaseSensitive(on) => self.case_sensitive = on,
             ReplaceMessage::Cancel => {}
-            ReplaceMessage::Apply => {
-                return Some(Replace {
-                    column: self.column.clone(),
-                    find: (!self.find_null).then(|| self.find.clone()),
-                    with: (!self.with_null).then(|| self.with.clone()),
-                    whole_cell: self.whole_cell || !self.text_column,
-                    case_sensitive: true,
-                });
-            }
+            ReplaceMessage::Apply => return Some(self.replace()),
         }
+        self.refresh();
         None
     }
 
@@ -110,6 +160,14 @@ impl ReplaceDialog {
                     .label(tr("ST_DLG_REPLACE_WHOLE_CELL"))
                     .on_toggle(ReplaceMessage::WholeCell),
             );
+            body = body.push(
+                checkbox(self.case_sensitive)
+                    .label(tr("ST_DLG_REPLACE_MATCH_CASE"))
+                    .on_toggle(ReplaceMessage::CaseSensitive),
+            );
+        }
+        if let Some(summary) = self.summary() {
+            body = body.push(text(summary).color(tokens.muted_text));
         }
         if let Some(error) = &self.error {
             body = body.push(text(error).style(iced::widget::text::danger));

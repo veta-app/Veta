@@ -36,7 +36,9 @@ use crate::dialogs::{
     ImportMessage, MergeDialog, MetadataDialog, MetadataMessage, ReplaceDialog, RowsDialog,
     RowsMessage, SortDialog, SplitDialog, StepDialog, StepMessage, WriterDialog, WriterMessage,
 };
-use crate::document::{Command, ComputeJob, Document, DocumentId, Status, Workbook, is_positional};
+use crate::document::{
+    Command, ComputeJob, Document, DocumentId, Status, Unconverted, Workbook, is_positional,
+};
 use crate::grid::{GRID_ID, GridEvent, GridView, MenuTarget, Nav, Selection};
 use crate::i18n::errors::error_text;
 use crate::i18n::{tr, tr_with};

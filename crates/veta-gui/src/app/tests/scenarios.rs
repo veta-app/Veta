@@ -67,11 +67,11 @@
 
 use super::*;
 use crate::dialogs::{
-    CastMessage, CastTarget, CollectMessage, ColumnMessage, CombineMessage, CustomMessage,
-    DecimalMark, Delimiter, Direction, FilterMessage, FormatMessage, ImportMessage, Matching,
-    MergeMessage, Nulls, Quote, ReplaceMessage, RowPlace, RowsMessage, ScopeChoice, Separator,
-    SortMessage, SplitKeep, SplitMessage, SplitMode, TypeChoice, TypeOption, TypeStep,
-    WriterMessage,
+    CastDialog, CastMessage, CastTarget, CollectMessage, ColumnMessage, CombineMessage,
+    CustomMessage, DecimalMark, Delimiter, Direction, FilterMessage, FormatMessage, ImportMessage,
+    Matching, MergeMessage, Nulls, Quote, ReplaceDialog, ReplaceMessage, RowPlace, RowsMessage,
+    ScopeChoice, Separator, SortMessage, SplitKeep, SplitMessage, SplitMode, TypeChoice,
+    TypeOption, TypeStep, WriterMessage,
 };
 use crate::document::FilterOp;
 use std::fmt::Write as _;
@@ -827,6 +827,7 @@ fn fill(app: &mut App, words: &[String]) -> Result<String, String> {
                     "find-null" => ReplaceMessage::FindNull(flag()?),
                     "with-null" => ReplaceMessage::WithNull(flag()?),
                     "whole-cell" => ReplaceMessage::WholeCell(flag()?),
+                    "match-case" => ReplaceMessage::CaseSensitive(flag()?),
                     _ => return Err(unknown()),
                 }),
                 "CastDialog" => StepMessage::Cast(match field {
@@ -1203,6 +1204,18 @@ fn status(app: &App) -> String {
         {
             let question = app.confirm_step_text(*document, breaks.as_deref());
             let _ = writeln!(out, "question: {question}");
+        }
+        // What Data Type and Replace Values start from and preview.
+        if let Dialog::Step { dialog, .. } = dialog {
+            if let Some(cast) = dialog.as_any().downcast_ref::<CastDialog>() {
+                let _ = writeln!(out, "cast: {}", cast.choices());
+                let _ = writeln!(out, "preview: {}", cast.summary());
+            }
+            if let Some(replace) = dialog.as_any().downcast_ref::<ReplaceDialog>()
+                && let Some(summary) = replace.summary()
+            {
+                let _ = writeln!(out, "preview: {summary}");
+            }
         }
         // Step dialogs show their errors in a line of their own.
         let text = format!("{dialog:?}");

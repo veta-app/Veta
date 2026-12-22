@@ -61,8 +61,10 @@ $ key Ctrl+Z
 # With the dot as decimal and set to null.
 $ click DataType
 $ fill type Float64
+$ fill decimal Dot
 $ fill on-error Null
-$ ok
+$! ok
+5 values in column amount_text couldn't be converted and are now null.
 $ show
 row │ raw_name       │ amount_text │ date_text  │ code       │ email
     │ string         │ float64     │ string     │ string     │ string
@@ -128,8 +130,11 @@ $ status
 title: ● messy.parquet — Veta
 rows: 10, columns: 5
 dialog: CastDialog
+cast: , decimal Dot, thousands None, format ""
+preview: Enter a type name.
 error: Stopped at step 0 (Changed amount_text to float64): "" in column amount_text is not a valid float64
 error: Some values couldn't be converted (2). They're kept in column amount_text errors.
+warning: 5 values in column amount_text couldn't be converted and are now null.
 $ key Escape
 $ steps
 0. Changed amount_text to float64

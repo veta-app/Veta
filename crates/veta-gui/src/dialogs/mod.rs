@@ -25,7 +25,7 @@ use veta_core::model::KeyValue;
 use veta_core::recipe::Op;
 use veta_core::transforms::cast::{Cast, CastOptions, CastPreview, OnError};
 use veta_core::transforms::split::{Merge, Split, count_parts};
-use veta_core::transforms::text::Replace;
+use veta_core::transforms::text::{Replace, ReplacePreview};
 use veta_core::values::is_text;
 use veta_core::{
     ColumnSettings, Compression, Encoding, FormatVersion, Invalid, Order, SplitBy, StatisticsLevel,

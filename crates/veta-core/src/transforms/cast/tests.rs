@@ -231,3 +231,50 @@ fn text_to_nested_and_more_type_names() {
         ))
     );
 }
+
+#[test]
+fn guesses_what_text_holds() {
+    let guess = |values: &[&str]| {
+        let sample: ArrayRef = Arc::new(StringArray::from(values.to_vec()));
+        Cast::guess("c", &sample).map(|c| {
+            let o = c.options;
+            (type_name(&c.to), o.decimal, o.thousands, o.format)
+        })
+    };
+    let number = |to: &str, decimal, thousands| Some((to.to_owned(), decimal, thousands, None));
+    let date = |to: &str, format: &str| {
+        let format = (!format.is_empty()).then(|| format.to_owned());
+        Some((to.to_owned(), '.', None, format))
+    };
+    assert_eq!(guess(&["1", " 2 ", ""]), number("int64", '.', None));
+    assert_eq!(guess(&["1", "2.5"]), number("float64", '.', None));
+    assert_eq!(guess(&["1,234", "56"]), number("int64", '.', Some(',')));
+    assert_eq!(guess(&["1,234.5", "6"]), number("float64", '.', Some(',')));
+    assert_eq!(guess(&["1.234,5", "6"]), number("float64", ',', Some('.')));
+    // "3,5" isn't 35.
+    assert_eq!(guess(&["3,5", "1,234"]), number("float64", ',', None));
+    let large = ["18446744073709551615", "1"];
+    assert_eq!(guess(&large), number("uint64", '.', None));
+    assert_eq!(guess(&["true", "false"]), number("bool", '.', None));
+    assert_eq!(guess(&["2026-01-03"]), date("date", ""));
+    assert_eq!(
+        guess(&["31/12/2025", "03/01/2026"]),
+        date("date", "%d/%m/%Y")
+    );
+    assert_eq!(
+        guess(&["12/31/2025", "03/01/2026"]),
+        date("date", "%m/%d/%Y")
+    );
+    assert_eq!(guess(&["31/12/25"]), date("date", "%d/%m/%y"));
+    let us = "timestamp[us]";
+    assert_eq!(guess(&["2026-01-03 10:20:30"]), date(us, ""));
+    assert_eq!(guess(&["31/12/2025 10:20"]), date(us, "%d/%m/%Y %H:%M"));
+    assert_eq!(guess(&["10:20:30"]), date("time[us]", ""));
+    // Most of them, not all; and nothing clear.
+    assert_eq!(
+        guess(&["31/12/2025", "03/01/2026", "?"]),
+        date("date", "%d/%m/%Y")
+    );
+    assert_eq!(guess(&["Ana", "Ben", "3"]), None);
+    assert_eq!(guess(&["", " "]), None);
+}

@@ -9,7 +9,7 @@ use serde_json::value::RawValue;
 
 /// Whole numbers seen, and whether anything else was.
 #[derive(Debug, Default)]
-pub(super) struct Wholes {
+pub(crate) struct Wholes {
     seen: bool,
     other: bool,
     negative: bool,
@@ -21,7 +21,7 @@ pub(super) struct Wholes {
 }
 
 impl Wholes {
-    pub(super) fn add(&mut self, text: &str) {
+    pub(crate) fn add(&mut self, text: &str) {
         let digits = text.strip_prefix('-').unwrap_or(text);
         if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
             self.other = true;
@@ -38,7 +38,7 @@ impl Wholes {
 
     /// The type that keeps every digit of whole numbers past `int64`;
     /// `None` when they fit it, aren't all whole or have over 38 digits.
-    pub(super) fn large_type(&self) -> Option<DataType> {
+    pub(crate) fn large_type(&self) -> Option<DataType> {
         if !self.seen || self.other || !self.large || self.digits > 38 {
             return None;
         }

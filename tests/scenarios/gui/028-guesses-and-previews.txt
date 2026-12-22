@@ -1,0 +1,139 @@
+# Data Type starts from what a text column seems to hold, and says how many
+# values became null; Replace Values shows what matches before OK, and
+# spaces that can't be seen as `·` (#338).
+$ open messy.parquet
+
+# Dates written day first: the format is filled in.
+$ select 0 date_text
+
+$ click DataType
+
+$ status
+title: messy.parquet — Veta
+rows: 10, columns: 5
+dialog: CastDialog
+cast: date, decimal Dot, thousands None, format "%d/%m/%Y"
+preview: 4 of the first 10 rows can't be converted, e.g. "29/02/2025", "", "2026-01-15", "15.03.2026".
+
+$! ok
+4 values in column date_text couldn't be converted and are now null.
+
+$ status
+title: ● messy.parquet — Veta
+rows: 10, columns: 5
+warning: 4 values in column date_text couldn't be converted and are now null.
+
+# Amounts with mixed separators: most read with a decimal comma
+# (a point is read too).
+$ select 0 amount_text
+
+$ click DataType
+
+$ status
+title: ● messy.parquet — Veta
+rows: 10, columns: 5
+dialog: CastDialog
+cast: float64, decimal Comma, thousands None, format ""
+preview: 4 of the first 10 rows can't be converted, e.g. "1,234.50", "", "1.000.000,25", "abc".
+warning: 4 values in column date_text couldn't be converted and are now null.
+
+$ key Escape
+
+# Text that is no other type starts as before.
+$ select 0 email
+
+$ click DataType
+
+$ status
+title: ● messy.parquet — Veta
+rows: 10, columns: 5
+dialog: CastDialog
+cast: float64, decimal Dot, thousands None, format ""
+preview: 9 of the first 10 rows can't be converted, e.g. "ana@example.com", "BEN@EXAMPLE.COM", "carla@example", "", "dan@example.org".
+warning: 4 values in column date_text couldn't be converted and are now null.
+
+$ fill type Text
+
+$ ok
+
+# Replace: matches as the fields are filled in.
+$ select 0 raw_name
+
+$ click ReplaceValues
+
+$ status
+title: ● messy.parquet — Veta
+rows: 10, columns: 5
+dialog: ReplaceDialog
+warning: 4 values in column date_text couldn't be converted and are now null.
+
+$ fill find \s\s
+
+$ fill with \s
+
+$ status
+title: ● messy.parquet — Veta
+rows: 10, columns: 5
+dialog: ReplaceDialog
+preview: 4 of the first 10 rows match, e.g. "··ana garcía·" → "·ana garcía·".
+warning: 4 values in column date_text couldn't be converted and are now null.
+
+$ fill find ZZ
+
+$ status
+title: ● messy.parquet — Veta
+rows: 10, columns: 5
+dialog: ReplaceDialog
+preview: No matches in the first 10 rows.
+warning: 4 values in column date_text couldn't be converted and are now null.
+
+# Any case.
+$ fill find GARC
+
+$ fill with X
+
+$ status
+title: ● messy.parquet — Veta
+rows: 10, columns: 5
+dialog: ReplaceDialog
+preview: No matches in the first 10 rows.
+warning: 4 values in column date_text couldn't be converted and are now null.
+
+$ fill match-case no
+
+$ status
+title: ● messy.parquet — Veta
+rows: 10, columns: 5
+dialog: ReplaceDialog
+preview: 1 of the first 10 rows match, e.g. "··ana garcía·" → "··ana Xía·".
+warning: 4 values in column date_text couldn't be converted and are now null.
+
+$ ok
+
+# Extra spaces, in one step.
+$ click FormatText
+
+$ fill op Squish
+
+$ ok
+
+$ steps
+0. Changed date_text to date
+1. Changed email to string
+2. Replaced "GARC" with "X" in raw_name
+3. Collapsed spaces in raw_name
+
+$ show
+row │ raw_name     │ amount_text  │ date_text  │ code       │ email
+    │ string       │ string       │ date       │ string     │ string
+0   │ ▸ana Xía     │ 1,234.50     │ 2026-01-03 │ A-001-ES   │ ana@example.com
+1   │ BEN SMITH    │ 12.5         │ 2025-12-31 │ B-002-FR   │ BEN@EXAMPLE.COM
+2   │ Carla Ruiz   │ -7           │ 2024-02-29 │ C-003      │ carla@example
+3   │              │              │ null       │ D-004-PT-X │ null
+4   │ null         │ null         │ null       │ null       │
+5   │ dan o'neil   │ 1.000.000,25 │ null       │            │ dan@example.org
+6   │ Eva Lopez    │ 3,5          │ 2026-02-01 │ E-005-DE   │ eva@example.com
+7   │ félix martín │ abc          │ null       │ F-006-ES   │ felix@example.es
+8   │ GINA         │  42          │ null       │ G-7-IT     │ gina@
+9   │ hugo b.      │ 0.001        │ 2007-07-07 │ H-008-ES   │ hugo@example.com
+(10 rows)
