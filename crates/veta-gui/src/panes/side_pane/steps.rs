@@ -115,7 +115,9 @@ pub(super) fn steps_pane<'a>(tab: &'a Tab, doc: &'a Document, ui: Ui) -> Element
     for (i, step) in steps.iter().enumerate() {
         let note = match &status {
             Status::Broken { step, error } if *step == i => {
-                Some((crate::i18n::errors::error_text(error), red))
+                let error = crate::i18n::errors::error_text(error);
+                let hint = tr("ST_STEPS_BROKEN_HINT");
+                Some((format!("{error}\n{hint}"), red))
             }
             Status::Broken { step, .. } if i > *step => {
                 Some((tr("ST_STEPS_NOT_EVALUATED"), t.muted_text))

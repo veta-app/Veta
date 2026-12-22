@@ -4,11 +4,11 @@ use super::*;
 use iced::widget::column;
 
 /// Asked before changing a step when later steps refer to rows by position.
-pub fn confirm_step<'a>(tokens: Tokens) -> Element<'a, crate::app::Message> {
+pub fn confirm_step<'a>(question: String, tokens: Tokens) -> Element<'a, crate::app::Message> {
     use crate::app::Message;
     let body = column![
         text(tr("ST_DLG_CONFIRM_STEP_TITLE")).size(crate::fonts::scaled(20.0)),
-        text(tr("ST_DLG_CONFIRM_STEP_TEXT")).color(tokens.muted_text),
+        text(question).color(tokens.muted_text),
         row![
             iced::widget::Space::new().width(Length::Fill),
             button(text(tr("ST_COMMON_CANCEL")))

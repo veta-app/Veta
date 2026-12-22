@@ -275,7 +275,9 @@ impl App {
                 }
             }
             Message::ConfirmStep(yes) => {
-                if let Some(Dialog::ConfirmStep { document, command }) = self.dialog.take()
+                if let Some(Dialog::ConfirmStep {
+                    document, command, ..
+                }) = self.dialog.take()
                     && yes
                 {
                     self.execute(document, command);
@@ -354,20 +356,41 @@ impl App {
         }
     }
 
-    /// Runs a step-list command, first asking if later steps refer to rows
-    /// by position (they may then apply to different rows).
+    /// Runs a step-list command, first asking if it would break a step
+    /// (#326), or if later steps refer to rows by position (they may then
+    /// apply to different rows).
     pub(crate) fn change_steps(&mut self, id: DocumentId, from: usize, command: Command) {
-        let positional_after = self
-            .workbook
-            .get(id)
-            .is_some_and(|d| d.steps().iter().skip(from + 1).any(is_positional));
-        if positional_after {
+        let doc = self.workbook.get(id);
+        let breaks = doc.and_then(|d| d.step_broken_by(&command)).map(Box::new);
+        let positional_after =
+            doc.is_some_and(|d| d.steps().iter().skip(from + 1).any(is_positional));
+        if breaks.is_some() || positional_after {
             self.dialog = Some(Dialog::ConfirmStep {
                 document: id,
                 command,
+                breaks,
             });
         } else {
             self.execute(id, command);
+        }
+    }
+
+    /// What the question before changing a step says.
+    pub(crate) fn confirm_step_text(
+        &self,
+        id: DocumentId,
+        breaks: Option<&(usize, Op, veta_core::Error)>,
+    ) -> String {
+        match (breaks, self.workbook.get(id)) {
+            (Some((n, step, error)), Some(doc)) => tr_with(
+                "ST_DLG_CONFIRM_STEP_BREAKS",
+                &[
+                    ("n", n),
+                    ("step", &crate::i18n::model::step_name_in(doc, *n, step)),
+                    ("error", &crate::i18n::errors::error_text(error)),
+                ],
+            ),
+            _ => tr("ST_DLG_CONFIRM_STEP_TEXT"),
         }
     }
 

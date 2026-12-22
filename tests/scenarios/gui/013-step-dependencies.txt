@@ -33,14 +33,32 @@ row │ order_id │ day        │ region │ product │ units │ unit_price 
 1   │ 1002     │ 2026-01-15 │ East   │ Paper   │ 9     │ 4.99          │ 44.91          │ 0.10           │ Hooli    │ 2026-01-02T09:22:00Z
 (40 rows)
 
-# Remove the rename: the formula can't find [units]. The app doesn't ask
-# first (#326); the step is marked broken.
+# Remove the rename: the formula won't find [units]. The app says so and asks
+# first (#326). Answering no changes nothing.
 $ remove-step 0
 
 $ status
 title: ● sales.parquet — Veta
+rows: 40, columns: 10
+dialog: ConfirmStep
+question: Step 1, "Added column line_total = [units] * [unit_price]", will stop working: No column named "units". You can undo the change, or fix that step after it.
+
+$ confirm no
+
+$ steps
+0. Renamed qty to units
+1. Added column line_total = [units] * [unit_price]
+2. Moved column line_total
+
+# Answering yes removes it, and the step is marked broken.
+$ remove-step 0
+
+$ confirm yes
+
+$ status
+title: ● sales.parquet — Veta
 rows: 40, columns: 9
-broken: Step 1 has an error: no column named "units"
+broken step 0: No column named "units"
 
 $ steps
 0. Added column line_total = [units] * [unit_price]
@@ -76,14 +94,54 @@ $ steps
 
 $ key Ctrl+z
 
-# Moving the formula before the rename breaks it the same way; the move
-# isn't questioned (only steps that refer to rows by number are).
-$ move-step 1 0
+# While a step is broken, typing in a cell says why it can't be edited.
+$ remove-step 0
+
+$ confirm yes
+
+$ select 0 region
+
+$! type West
+Step 0 has an error. Fix or remove it to make changes.
 
 $ status
 title: ● sales.parquet — Veta
 rows: 40, columns: 9
-broken: Step 1 has an error: no column named "units"
+broken step 0: No column named "units"
+error: Step 0 has an error. Fix or remove it to make changes.
+
+# Fixing it one change at a time isn't questioned: no step works that would
+# stop working.
+$ remove-step 0
+
+$ status
+title: ● sales.parquet — Veta
+rows: 40, columns: 9
+broken step 0: No column named "line_total"
+error: Step 0 has an error. Fix or remove it to make changes.
+
+$ key Ctrl+z
+
+$ key Ctrl+z
+
+# Moving the formula before the rename breaks it the same way, and asks too,
+# naming the step as it is numbered now.
+$ move-step 1 0
+
+$ status
+title: ● sales.parquet — Veta
+rows: 40, columns: 10
+dialog: ConfirmStep
+question: Step 1, "Added column line_total = [units] * [unit_price]", will stop working: No column named "units". You can undo the change, or fix that step after it.
+error: Step 0 has an error. Fix or remove it to make changes.
+
+$ confirm yes
+
+$ status
+title: ● sales.parquet — Veta
+rows: 40, columns: 9
+broken step 0: No column named "units"
+error: Step 0 has an error. Fix or remove it to make changes.
 
 $ key Ctrl+z
 
@@ -101,8 +159,18 @@ $ ok
 
 $ status
 title: ● sales.parquet — Veta
+rows: 40, columns: 10
+dialog: ConfirmStep
+question: Step 1, "Added column line_total = [units] * [unit_price]", will stop working: No column named "units". You can undo the change, or fix that step after it.
+error: Step 0 has an error. Fix or remove it to make changes.
+
+$ confirm yes
+
+$ status
+title: ● sales.parquet — Veta
 rows: 40, columns: 9
-broken: Step 2 has an error: no column named "units"
+broken step 1: No column named "units"
+error: Step 0 has an error. Fix or remove it to make changes.
 
 $ steps
 0. Renamed qty to pieces
@@ -112,6 +180,6 @@ $ steps
 $ show 0-1
 row │ order_id │ day        │ region │ product │ pieces │ unit_price    │ discount       │ customer │ placed_at
     │ int64    │ date       │ string │ string  │ int32  │ decimal(8, 2) │ decimal(22, 2) │ string   │ timestamp[us, UTC]
-0   │ 1001     │ 2026-01-08 │ South  │ Stapler │ 5      │ ▸7.25         │ 0.05           │ Stark    │ 2026-01-01T21:11:00Z
+0   │ 1001     │ 2026-01-08 │ ▸South │ Stapler │ 5      │ 7.25          │ 0.05           │ Stark    │ 2026-01-01T21:11:00Z
 1   │ 1002     │ 2026-01-15 │ East   │ Paper   │ 9      │ 4.99          │ 0.10           │ Hooli    │ 2026-01-02T09:22:00Z
 (40 rows)

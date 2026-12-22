@@ -18,7 +18,7 @@ Stopped at step 0 (Changed amount_text to float64): "" in column amount_text is 
 $ status
 title: ● messy.parquet — Veta
 rows: 10, columns: 5
-broken: "" in column amount_text is not a valid float64
+broken step 0: "" in column amount_text is not a valid float64
 error: Stopped at step 0 (Changed amount_text to float64): "" in column amount_text is not a valid float64
 $ show 0-1
 row │ raw_name      │ amount_text │ date_text  │ code     │ email

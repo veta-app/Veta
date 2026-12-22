@@ -5,7 +5,7 @@ use veta_core::display::PathPart;
 use veta_core::error::ErrorCode;
 use veta_core::model::FileMetadata;
 use veta_core::recipe::{Op, apply_steps};
-use veta_core::{DataFrame, Result, WriterSettings};
+use veta_core::{DataFrame, Error, Result, WriterSettings};
 
 use super::{Document, invalid};
 
@@ -105,6 +105,27 @@ impl Document {
         let frame = self.planned(command)?;
         self.set_frame(frame);
         Ok(())
+    }
+
+    /// The step `command` (one that changes the steps) would break, as it
+    /// is numbered now, with its error; `None` if a step is broken already,
+    /// so fixing it one change at a time isn't questioned. Nothing runs.
+    pub(crate) fn step_broken_by(&self, command: &Command) -> Option<(usize, Op, Error)> {
+        if matches!(self.status(), super::Status::Broken { .. }) {
+            return None;
+        }
+        let after = self.planned(command.clone()).ok()?;
+        let (step, error) = after.broken_step()?;
+        let op = after.ops().ok()?.into_iter().nth(step)?;
+        let step = step.checked_sub(self.base)?;
+        let now = match *command {
+            Command::RemoveStep { index } if step >= index => step + 1,
+            Command::MoveStep { from, to } if step == to => from,
+            Command::MoveStep { from, to } if (from..to).contains(&step) => step + 1,
+            Command::MoveStep { from, to } if (to + 1..=from).contains(&step) => step - 1,
+            _ => step,
+        };
+        Some((now, op, super::step_error(error)))
     }
 
     /// The frame after `command`.

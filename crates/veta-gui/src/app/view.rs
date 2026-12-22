@@ -257,7 +257,12 @@ impl App {
             Dialog::Import(dialog) => dialog.view(ui.tokens).map(Message::Import),
             Dialog::Export { dialog, .. } => dialog.view(ui.tokens).map(Message::Export),
             Dialog::Rows { dialog, .. } => dialog.view(ui.tokens).map(Message::Rows),
-            Dialog::ConfirmStep { .. } => dialogs::confirm_step(ui.tokens),
+            Dialog::ConfirmStep {
+                document, breaks, ..
+            } => dialogs::confirm_step(
+                self.confirm_step_text(*document, breaks.as_deref()),
+                ui.tokens,
+            ),
             Dialog::ConfirmRecipe { document, .. } => {
                 let steps = self.workbook.get(*document).map_or(0, |d| d.steps().len());
                 dialogs::confirm_recipe(steps, ui.tokens)

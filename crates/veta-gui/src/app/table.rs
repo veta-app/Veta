@@ -21,7 +21,13 @@ impl App {
                             | GridEvent::MoveColumn { .. }
                     ) =>
             {
-                if !matches!(event, GridEvent::StartEdit { .. }) {
+                // Typing in an earlier step's rows or a filter's just does
+                // nothing; a broken step says what to do (#326).
+                let broken = self
+                    .workbook
+                    .get(id)
+                    .is_some_and(|d| matches!(d.status(), Status::Broken { .. }));
+                if broken || !matches!(event, GridEvent::StartEdit { .. }) {
                     self.not_editable(id);
                 }
             }

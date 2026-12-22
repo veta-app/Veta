@@ -1165,8 +1165,8 @@ fn status(app: &App) -> String {
         );
         // What the Steps pane marks: the step that stopped the others.
         if let crate::document::Status::Broken { step, error } = doc.status() {
-            let _ = step;
-            let _ = writeln!(out, "broken: {}", crate::i18n::errors::error_text(&error));
+            let error = crate::i18n::errors::error_text(&error);
+            let _ = writeln!(out, "broken step {step}: {error}");
         }
     }
     if let Ok(tab) = active_tab(app)
@@ -1197,6 +1197,13 @@ fn status(app: &App) -> String {
     }
     if let Some(dialog) = &app.dialog {
         let _ = writeln!(out, "dialog: {}", dialog.name());
+        if let Dialog::ConfirmStep {
+            document, breaks, ..
+        } = dialog
+        {
+            let question = app.confirm_step_text(*document, breaks.as_deref());
+            let _ = writeln!(out, "question: {question}");
+        }
         // Step dialogs show their errors in a line of their own.
         let text = format!("{dialog:?}");
         if let Some(start) = text.find("error: Some(\"") {

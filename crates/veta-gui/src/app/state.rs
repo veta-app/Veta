@@ -285,10 +285,12 @@ pub(crate) enum Dialog {
         document: DocumentId,
         dialog: ExportDialog,
     },
-    /// "Later steps refer to rows by position" before changing a step.
+    /// Before changing a step: a later one would stop working (`breaks`:
+    /// its number, itself and its error), or refers to rows by position.
     ConfirmStep {
         document: DocumentId,
         command: Command,
+        breaks: Option<Box<(usize, Op, veta_core::Error)>>,
     },
     /// Replace the document's steps with a recipe's, or add them after.
     ConfirmRecipe {

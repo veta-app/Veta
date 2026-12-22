@@ -92,6 +92,20 @@ pub(crate) fn invalid(code: ErrorCode, args: Vec<(&'static str, String)>) -> Err
     })
 }
 
+/// What is wrong with a broken step, without the step's number the core
+/// puts before it: it also counts the steps that made the source, so it
+/// isn't the number shown (#326).
+fn step_error(error: Error) -> Error {
+    match &error {
+        Error::Invalid(invalid) if invalid.code == ErrorCode::StepHasError => invalid
+            .cause
+            .as_deref()
+            .cloned()
+            .unwrap_or_else(|| error.clone()),
+        _ => error,
+    }
+}
+
 impl Document {
     /// A document over `frame` (its steps make the data).
     fn over(frame: DataFrame, path: Option<PathBuf>, imported: Option<String>) -> Self {
@@ -216,7 +230,7 @@ impl Document {
         if let Some((step, error)) = self.frame.broken_step() {
             return Status::Broken {
                 step: step.saturating_sub(self.base),
-                error,
+                error: step_error(error),
             };
         }
         match self.frame.pending_step() {
