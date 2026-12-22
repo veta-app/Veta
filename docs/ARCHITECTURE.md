@@ -294,7 +294,10 @@ changed to fail on such values instead, in the same change (decision 102).
   once, and reads them into memory in the background (decision 117).
 - Both binaries use `mimalloc` as their allocator (decision 46): with the
   Windows system heap, the multi-GB allocations of sorts and saves were
-  several times slower. Only visible on Windows.
+  several times slower. Only visible on Windows. It keeps freed memory
+  10 ms before returning it, so a large sort can stay resident well above
+  the budget; `MIMALLOC_PURGE_DELAY=1` in the environment shortens that
+  (decision 136).
 - The memory budget (`memory.rs`) defaults to half of RAM; Settings and the
   CLI's `--memory` change it.
 - Sorts of input not held in memory sort by key range
@@ -453,7 +456,9 @@ veta-cli apply <recipe.json> <file>        # run steps saved from the GUI
 
 Rows and positions are numbered from 0, as in the GUI (decision 131). Commands that modify
 write in place unless `-o FILE` is given. Every command takes `--memory SIZE`
-(`4G`, `512M`, `25%`; half of RAM by default).
+(`4G`, `512M`, `25%`; half of RAM by default). On large files the process can
+stay above it while the allocator keeps freed memory: running with
+`MIMALLOC_PURGE_DELAY=1` in the environment returns it sooner (decision 136).
 The CLI runs on `DataFrame` (#221): it reads Parquet files lazily, adds the
 command's steps and writes the result (to a temporary file renamed over the
 original). `stats` gives exact statistics from `describe()` (count is of

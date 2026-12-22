@@ -20,7 +20,9 @@ use veta_core::DataFrame;
 #[command(name = "veta-cli", version = veta_core::version::LONG)]
 struct Cli {
     /// Memory Veta may use for data, e.g. 4G, 512M or 25% (default: half
-    /// of RAM).
+    /// of RAM). On large files the process can use more: freed memory is
+    /// kept a moment for reuse. To return it sooner, at no cost in speed,
+    /// set the environment variable MIMALLOC_PURGE_DELAY=1 (decision 136).
     #[arg(long, global = true, value_name = "SIZE", value_parser = parse_memory)]
     memory: Option<usize>,
     #[command(subcommand)]
