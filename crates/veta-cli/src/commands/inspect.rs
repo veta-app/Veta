@@ -60,7 +60,7 @@ pub(crate) fn print_writer_settings(doc: &DataFrame, out: &mut impl Write) -> Re
         "Writer: format {}, {} rows per row group",
         writer.format_version, writer.max_row_group_rows
     )?;
-    let schema = doc.schema();
+    let leaves = veta_core::io::leaf_columns(&doc.schema())?;
     let header = [
         "column",
         "compression",
@@ -69,18 +69,13 @@ pub(crate) fn print_writer_settings(doc: &DataFrame, out: &mut impl Write) -> Re
         "statistics",
         "bloom",
     ];
-    let mut paths: Vec<String> = writer.columns.iter().map(|(p, _)| p.clone()).collect();
-    for f in schema.fields() {
-        if !paths.contains(f.name()) {
-            paths.push(f.name().clone());
-        }
-    }
-    let rows = paths
+    // One row per leaf column, as Parquet keeps the settings (#347).
+    let rows = leaves
         .iter()
-        .map(|path| {
-            let c = writer.column(path);
+        .map(|leaf| {
+            let c = writer.column(&leaf.path);
             vec![
-                Some(path.clone()),
+                Some(leaf.name.clone()),
                 Some(c.compression.to_string()),
                 Some(c.encoding.to_string()),
                 Some(yes_no(c.dictionary).to_owned()),

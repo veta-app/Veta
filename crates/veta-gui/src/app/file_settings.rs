@@ -130,7 +130,12 @@ impl App {
                         schema
                             .fields()
                             .iter()
-                            .map(|f| (f.name().clone(), f.data_type().clone()))
+                            .map(|f| veta_core::io::LeafColumn {
+                                path: f.name().clone(),
+                                name: f.name().clone(),
+                                column: f.name().clone(),
+                                data_type: f.data_type().clone(),
+                            })
                             .collect()
                     });
                     self.dialog = Some(Dialog::Writer {

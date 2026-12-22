@@ -109,8 +109,9 @@ pub enum FormatArg {
 pub struct WriterArgs {
     /// The Parquet file.
     pub file: PathBuf,
-    /// Columns to change (repeatable). Without it, column options apply to
-    /// every column and to new columns.
+    /// Columns to change (repeatable): a column, for all its leaves, or one
+    /// leaf as `writer-settings` lists them (`orders[].qty`). Without it,
+    /// column options apply to every column and to new columns.
     #[arg(long = "column", value_name = "NAME")]
     pub columns: Vec<String>,
     #[arg(long)]
@@ -299,29 +300,47 @@ pub fn writer_settings(args: WriterArgs, out: &mut impl Write) -> Result<(), Err
                 FormatArg::V2 => FormatVersion::V2,
             };
         }
-        let targets: Vec<String> = if args.columns.is_empty() {
-            schema.fields().iter().map(|f| f.name().clone()).collect()
-        } else {
-            args.columns.clone()
-        };
+        // A column name stands for all its leaves; a leaf by its shown name
+        // (`orders[].qty`) or its Parquet path (#347).
+        let leaves = veta_core::io::leaf_columns(&schema)?;
+        let mut targets = Vec::new();
+        for name in &args.columns {
+            let matching: Vec<_> = leaves
+                .iter()
+                .filter(|l| &l.column == name || &l.name == name || &l.path == name)
+                .collect();
+            if matching.is_empty() {
+                return Err(Error::Usage(format!("no column named {name:?}")));
+            }
+            targets.extend(matching);
+        }
+        if args.columns.is_empty() {
+            targets = leaves.iter().collect();
+        }
         let encoding = args.encoding.map(encoding);
-        for name in &targets {
-            let field = schema
-                .field_with_name(name)
-                .map_err(|_| Error::Usage(format!("no column named {name:?}")))?;
-            let mut column = *settings.column(name);
+        // Leaves an encoding doesn't fit keep theirs, unless none fits.
+        if let Some(e) = encoding
+            && !args.columns.is_empty()
+            && !targets
+                .iter()
+                .any(|l| Encoding::choices_for(&l.data_type).contains(&e))
+        {
+            return Err(Error::Usage(format!(
+                "{e} encoding does not apply to column {}",
+                args.columns.join(", ")
+            )));
+        }
+        for leaf in targets {
+            let path = &leaf.path;
+            let mut column = *settings.column(path);
             if let Some(c) = compression {
                 column.compression = c;
             }
-            if let Some(e) = encoding {
-                if Encoding::choices_for(field.data_type()).contains(&e) {
-                    column.encoding = e;
-                    column.dictionary &= e == Encoding::Plain;
-                } else if !args.columns.is_empty() {
-                    return Err(Error::Usage(format!(
-                        "{e} encoding does not apply to column {name}"
-                    )));
-                }
+            if let Some(e) = encoding
+                && Encoding::choices_for(&leaf.data_type).contains(&e)
+            {
+                column.encoding = e;
+                column.dictionary &= e == Encoding::Plain;
             }
             if let Some(d) = args.dictionary {
                 column.dictionary = d == Toggle::On;
@@ -332,9 +351,9 @@ pub fn writer_settings(args: WriterArgs, out: &mut impl Write) -> Result<(), Err
             if let Some(b) = args.bloom_filter {
                 column.bloom_filter = b == Toggle::On;
             }
-            match settings.columns.iter_mut().find(|(p, _)| p == name) {
+            match settings.columns.iter_mut().find(|(p, _)| p == path) {
                 Some((_, existing)) => *existing = column,
-                None => settings.columns.push((name.clone(), column)),
+                None => settings.columns.push((path.clone(), column)),
             }
         }
         if args.columns.is_empty() {

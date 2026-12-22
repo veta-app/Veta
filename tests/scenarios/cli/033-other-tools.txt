@@ -18,18 +18,16 @@ Metadata:
   ARROW:schema = /////6sCAAAEAAAA8v///xQAAAAEAAEAAAAKAAsACAAKAAQA4P3//wQAAAAHAAAAQAIAAJQBAAA8AQAA… (924 B)
 
 Writer: format 1.0, 4 rows per row group
-column            │ compression │ encoding │ dictionary │ statistics │ bloom
-──────────────────┼─────────────┼──────────┼────────────┼────────────┼──────
-id                │ zstd        │ plain    │ yes        │ page       │ no
-city              │ zstd        │ plain    │ yes        │ page       │ no
-tags.list.element │ zstd        │ plain    │ no         │ page       │ no
-point.x           │ zstd        │ plain    │ no         │ page       │ no
-point.y           │ zstd        │ plain    │ no         │ page       │ no
-at                │ zstd        │ plain    │ yes        │ page       │ no
-took              │ zstd        │ plain    │ no         │ page       │ no
-price             │ zstd        │ plain    │ no         │ page       │ no
-tags              │ zstd        │ plain    │ yes        │ page       │ no
-point             │ zstd        │ plain    │ yes        │ page       │ no
+column  │ compression │ encoding │ dictionary │ statistics │ bloom
+────────┼─────────────┼──────────┼────────────┼────────────┼──────
+id      │ zstd        │ plain    │ yes        │ page       │ no
+city    │ zstd        │ plain    │ yes        │ page       │ no
+tags[]  │ zstd        │ plain    │ no         │ page       │ no
+point.x │ zstd        │ plain    │ no         │ page       │ no
+point.y │ zstd        │ plain    │ no         │ page       │ no
+at      │ zstd        │ plain    │ yes        │ page       │ no
+took    │ zstd        │ plain    │ no         │ page       │ no
+price   │ zstd        │ plain    │ no         │ page       │ no
 
 $ schema from-polars.parquet
 id: int64
@@ -90,19 +88,17 @@ Format:      1.0
 Created by:  DuckDB version v2.0.1 (build 8d78114e90)
 
 Writer: format 1.0, 4 rows per row group
-column                 │ compression │ encoding │ dictionary │ statistics │ bloom
-───────────────────────┼─────────────┼──────────┼────────────┼────────────┼──────
-id                     │ snappy      │ plain    │ no         │ chunk      │ no
-amount                 │ snappy      │ plain    │ no         │ chunk      │ no
-uid                    │ snappy      │ plain    │ no         │ chunk      │ no
-mood                   │ snappy      │ plain    │ yes        │ chunk      │ no
-counts.key_value.key   │ snappy      │ plain    │ no         │ chunk      │ no
-counts.key_value.value │ snappy      │ plain    │ no         │ chunk      │ no
-nums.list.element      │ snappy      │ plain    │ no         │ chunk      │ no
-seen                   │ snappy      │ plain    │ no         │ chunk      │ no
-big                    │ snappy      │ plain    │ no         │ chunk      │ no
-counts                 │ snappy      │ plain    │ no         │ chunk      │ no
-nums                   │ snappy      │ plain    │ no         │ chunk      │ no
+column         │ compression │ encoding │ dictionary │ statistics │ bloom
+───────────────┼─────────────┼──────────┼────────────┼────────────┼──────
+id             │ snappy      │ plain    │ no         │ chunk      │ no
+amount         │ snappy      │ plain    │ no         │ chunk      │ no
+uid            │ snappy      │ plain    │ no         │ chunk      │ no
+mood           │ snappy      │ plain    │ yes        │ chunk      │ no
+counts{}.key   │ snappy      │ plain    │ no         │ chunk      │ no
+counts{}.value │ snappy      │ plain    │ no         │ chunk      │ no
+nums[]         │ snappy      │ plain    │ no         │ chunk      │ no
+seen           │ snappy      │ plain    │ no         │ chunk      │ no
+big            │ snappy      │ plain    │ no         │ chunk      │ no
 
 $ schema from-duckdb.parquet
 id: int32
@@ -171,13 +167,12 @@ Metadata:
   ARROW:schema = /////0ABAAAQAAAAAAAKAAwABgAFAAgACgAAAAABBAAMAAAACAAIAAAABAAIAAAABAAAAAQAAADYAAAA… (440 B)
 
 Writer: format 1.0, 3 rows per row group
-column           │ compression │ encoding │ dictionary │ statistics │ bloom
-─────────────────┼─────────────┼──────────┼────────────┼────────────┼──────
-id               │ snappy      │ plain    │ yes        │ none       │ no
-name             │ snappy      │ plain    │ yes        │ none       │ no
-seen             │ snappy      │ plain    │ yes        │ none       │ no
-scores.list.item │ snappy      │ plain    │ yes        │ none       │ no
-scores           │ snappy      │ plain    │ yes        │ none       │ no
+column   │ compression │ encoding │ dictionary │ statistics │ bloom
+─────────┼─────────────┼──────────┼────────────┼────────────┼──────
+id       │ snappy      │ plain    │ yes        │ none       │ no
+name     │ snappy      │ plain    │ yes        │ none       │ no
+seen     │ snappy      │ plain    │ yes        │ none       │ no
+scores[] │ snappy      │ plain    │ yes        │ none       │ no
 
 $ schema legacy.parquet
 id: int32

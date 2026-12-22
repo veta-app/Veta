@@ -72,3 +72,55 @@ counts: map<string, int64>
 orders: list<struct<item: string, qty: int32, price: float64>>
 point: fixed_size_list<float64, 2>
 scores: list<int64>
+
+# Writer settings list one row per leaf, named as recipes write paths; a
+# nested column's name sets all its leaves, a leaf's name just that one,
+# and the saved file keeps them (#347).
+$ writer-settings nested.parquet --column orders --compression zstd -o packed.parquet
+Saved packed.parquet
+
+$ writer-settings packed.parquet --column "orders[].qty" --compression gzip
+Saved packed.parquet
+
+$ writer-settings packed.parquet
+Writer: format 2.x, 6 rows per row group
+column         │ compression │ encoding │ dictionary │ statistics │ bloom
+───────────────┼─────────────┼──────────┼────────────┼────────────┼──────
+id             │ snappy      │ plain    │ yes        │ chunk      │ no
+address.street │ snappy      │ plain    │ yes        │ chunk      │ no
+address.city   │ snappy      │ plain    │ yes        │ chunk      │ no
+address.zip    │ snappy      │ plain    │ yes        │ chunk      │ no
+tags[]         │ snappy      │ plain    │ yes        │ chunk      │ no
+counts{}.key   │ snappy      │ plain    │ yes        │ chunk      │ no
+counts{}.value │ snappy      │ plain    │ yes        │ chunk      │ no
+orders[].item  │ zstd        │ plain    │ yes        │ chunk      │ no
+orders[].qty   │ gzip        │ plain    │ yes        │ chunk      │ no
+orders[].price │ zstd        │ plain    │ yes        │ chunk      │ no
+point[]        │ snappy      │ plain    │ yes        │ chunk      │ no
+
+# An encoding goes to the leaves it fits (text here); none fitting is an
+# error.
+$ writer-settings packed.parquet --column orders --encoding delta-byte-array --dictionary off -o encoded.parquet
+Saved encoded.parquet
+
+$ writer-settings encoded.parquet --column "orders[].item"
+Writer: format 2.x, 6 rows per row group
+column         │ compression │ encoding            │ dictionary │ statistics │ bloom
+───────────────┼─────────────┼─────────────────────┼────────────┼────────────┼──────
+id             │ snappy      │ plain               │ yes        │ chunk      │ no
+address.street │ snappy      │ plain               │ yes        │ chunk      │ no
+address.city   │ snappy      │ plain               │ yes        │ chunk      │ no
+address.zip    │ snappy      │ plain               │ yes        │ chunk      │ no
+tags[]         │ snappy      │ plain               │ yes        │ chunk      │ no
+counts{}.key   │ snappy      │ plain               │ yes        │ chunk      │ no
+counts{}.value │ snappy      │ plain               │ yes        │ chunk      │ no
+orders[].item  │ zstd        │ delta_byte_array    │ no         │ chunk      │ no
+orders[].qty   │ gzip        │ delta_binary_packed │ no         │ chunk      │ no
+orders[].price │ zstd        │ plain               │ no         │ chunk      │ no
+point[]        │ snappy      │ plain               │ yes        │ chunk      │ no
+
+$! writer-settings packed.parquet --column point --encoding delta-byte-array --dictionary off
+veta-cli: delta_byte_array encoding does not apply to column point
+
+$! writer-settings packed.parquet --column "orders[].nope" --compression zstd
+veta-cli: no column named "orders[].nope"

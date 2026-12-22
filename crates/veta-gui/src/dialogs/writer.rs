@@ -2,6 +2,7 @@
 
 use super::*;
 use iced::widget::column;
+use veta_core::io::LeafColumn;
 
 /// A compression level choice: `None` is the codec's default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,8 +33,8 @@ impl std::fmt::Display for Level {
 #[derive(Debug, Clone, PartialEq)]
 pub struct WriterDialog {
     settings: WriterSettings,
-    /// Leaf columns (dotted Parquet paths) and their types, in order.
-    columns: Vec<(String, DataType)>,
+    /// Leaf columns, in order.
+    columns: Vec<LeafColumn>,
     row_group: String,
     error: Option<String>,
 }
@@ -54,7 +55,7 @@ pub enum WriterMessage {
 }
 
 impl WriterDialog {
-    pub fn new(settings: WriterSettings, columns: Vec<(String, DataType)>) -> Self {
+    pub fn new(settings: WriterSettings, columns: Vec<LeafColumn>) -> Self {
         Self {
             row_group: settings.max_row_group_rows.to_string(),
             settings,
@@ -110,21 +111,26 @@ impl WriterDialog {
 
     pub(super) fn column_settings(&self, i: Option<usize>) -> ColumnSettings {
         match i.and_then(|i| self.columns.get(i)) {
-            Some((name, _)) => *self.settings.column(name),
+            Some(leaf) => *self.settings.column(&leaf.path),
             None => self.settings.default_column,
         }
     }
 
     fn edit(&mut self, i: Option<usize>, change: impl FnOnce(&mut ColumnSettings)) {
-        let Some((name, _)) = i.and_then(|i| self.columns.get(i)) else {
+        let Some(leaf) = i.and_then(|i| self.columns.get(i)) else {
             change(&mut self.settings.default_column);
             return;
         };
-        let mut column = *self.settings.column(name);
+        let mut column = *self.settings.column(&leaf.path);
         change(&mut column);
-        match self.settings.columns.iter_mut().find(|(p, _)| p == name) {
+        match self
+            .settings
+            .columns
+            .iter_mut()
+            .find(|(p, _)| *p == leaf.path)
+        {
             Some((_, existing)) => *existing = column,
-            None => self.settings.columns.push((name.clone(), column)),
+            None => self.settings.columns.push((leaf.path.clone(), column)),
         }
     }
 
@@ -188,11 +194,11 @@ impl WriterDialog {
         };
 
         let mut columns = column![header].spacing(6);
-        for (i, (name, data_type)) in self.columns.iter().enumerate() {
+        for (i, leaf) in self.columns.iter().enumerate() {
             columns = columns.push(settings_row(
                 Some(i),
-                name.clone(),
-                Some(Encoding::choices_for(data_type)),
+                leaf.name.clone(),
+                Some(Encoding::choices_for(&leaf.data_type)),
             ));
         }
 
@@ -260,6 +266,15 @@ pub fn level_picker<'a, M: Clone + 'a>(
 mod tests {
     use super::*;
 
+    fn leaf(name: &str, data_type: DataType) -> LeafColumn {
+        LeafColumn {
+            path: name.into(),
+            name: name.into(),
+            column: name.into(),
+            data_type,
+        }
+    }
+
     #[test]
     fn writer_dialog_edits_columns_and_defaults() {
         let mut settings = WriterSettings::default();
@@ -268,7 +283,7 @@ mod tests {
             .push(("a".into(), ColumnSettings::default()));
         let mut dialog = WriterDialog::new(
             settings,
-            vec![("a".into(), DataType::Int64), ("b".into(), DataType::Utf8)],
+            vec![leaf("a", DataType::Int64), leaf("b", DataType::Utf8)],
         );
         dialog.update(WriterMessage::Compression(Some(0), Compression::Zstd(None)));
         dialog.update(WriterMessage::Encoding(1, Encoding::DeltaByteArray));
@@ -295,10 +310,8 @@ mod tests {
 
     #[test]
     fn compression_levels() {
-        let mut dialog = WriterDialog::new(
-            WriterSettings::default(),
-            vec![("a".into(), DataType::Int64)],
-        );
+        let mut dialog =
+            WriterDialog::new(WriterSettings::default(), vec![leaf("a", DataType::Int64)]);
         dialog.update(WriterMessage::Compression(Some(0), Compression::Zstd(None)));
         dialog.update(WriterMessage::Level(Some(0), Level(Some(7))));
         assert_eq!(

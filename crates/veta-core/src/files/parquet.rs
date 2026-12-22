@@ -315,10 +315,22 @@ fn with_metadata(schema: &SchemaRef, metadata: &FileMetadata) -> SchemaRef {
     Arc::new(Schema::new_with_metadata(fields, own))
 }
 
-/// Leaf columns as Parquet stores them (dotted paths such as
-/// `point.x` or `tags.list.item`) with their Arrow types. These are the
-/// keys of [`WriterSettings::columns`].
-pub fn leaf_columns(schema: &Schema) -> Result<Vec<(String, DataType)>> {
+/// A leaf column, as the writer settings name it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LeafColumn {
+    /// The dotted path Parquet stores (`point.x`, `tags.list.element`): the
+    /// key of [`WriterSettings::columns`].
+    pub path: String,
+    /// The name shown to users, as recipes write paths (`point.x`,
+    /// `tags[]`, `counts{}.key`, `orders[].qty`).
+    pub name: String,
+    /// The top-level column it belongs to.
+    pub column: String,
+    pub data_type: DataType,
+}
+
+/// The leaf columns of `schema`, in the order Parquet stores them.
+pub fn leaf_columns(schema: &Schema) -> Result<Vec<LeafColumn>> {
     fn leaves(data_type: &DataType, out: &mut Vec<DataType>) {
         match data_type {
             DataType::Struct(fields) => {
@@ -341,15 +353,62 @@ pub fn leaf_columns(schema: &Schema) -> Result<Vec<(String, DataType)>> {
     for field in schema.fields() {
         leaves(field.data_type(), &mut types);
     }
-    let paths: Vec<String> = descriptor
-        .columns()
-        .iter()
-        .map(|c| c.path().string())
-        .collect();
-    if paths.len() != types.len() {
+    if descriptor.columns().len() != types.len() {
         return Err(invalid!(UnexpectedNestedSchema));
     }
-    Ok(paths.into_iter().zip(types).collect())
+    descriptor
+        .columns()
+        .iter()
+        .zip(types)
+        .map(|(leaf, data_type)| {
+            let parts = leaf.path().parts();
+            let field = parts
+                .first()
+                .and_then(|name| schema.field_with_name(name).ok())
+                .ok_or_else(|| invalid!(UnexpectedNestedSchema))?;
+            Ok(LeafColumn {
+                path: leaf.path().string(),
+                name: format!(
+                    "{}{}",
+                    field.name(),
+                    leaf_name(field.data_type(), &parts[1..])
+                ),
+                column: field.name().clone(),
+                data_type,
+            })
+        })
+        .collect()
+}
+
+/// The rest of a leaf's shown name, from the Parquet path below a value of
+/// `data_type`: `.field` for struct fields, `[]` for list items (Parquet's
+/// `list.element`), `{}.key` or `{}.value` for map entries.
+fn leaf_name(data_type: &DataType, parts: &[String]) -> String {
+    match data_type {
+        DataType::Struct(fields) => match parts.split_first() {
+            Some((name, rest)) => match fields.iter().find(|f| f.name() == name) {
+                Some(f) => format!(".{name}{}", leaf_name(f.data_type(), rest)),
+                None => format!(".{}", parts.join(".")),
+            },
+            None => String::new(),
+        },
+        DataType::List(item)
+        | DataType::LargeList(item)
+        | DataType::FixedSizeList(item, _)
+        | DataType::ListView(item)
+        | DataType::LargeListView(item) => {
+            format!(
+                "[]{}",
+                leaf_name(item.data_type(), parts.get(2..).unwrap_or(&[]))
+            )
+        }
+        DataType::Map(entries, _) => {
+            let rest = parts.get(1..).unwrap_or(&[]);
+            format!("{{}}{}", leaf_name(entries.data_type(), rest))
+        }
+        DataType::Dictionary(_, value) => leaf_name(value, parts),
+        _ => String::new(),
+    }
 }
 
 /// Builds parquet writer properties from Veta's settings for `schema`.
@@ -472,6 +531,34 @@ mod tests {
     use crate::error::{Error, ErrorCode};
     use parquet::arrow::arrow_reader::{ArrowReaderMetadata, ArrowReaderOptions};
     use veta_testkit::{TempDir, fixtures};
+
+    #[test]
+    fn leaves_are_named_as_recipes_write_paths() {
+        let leaves = leaf_columns(&fixtures::nested_schema()).unwrap();
+        let names: Vec<_> = leaves.iter().map(|l| l.name.as_str()).collect();
+        assert_eq!(
+            names,
+            [
+                "id",
+                "point.x",
+                "point.y",
+                "tags[]",
+                "path[].x",
+                "path[].y",
+                "scores{}.keys",
+                "scores{}.values",
+                "owner.name",
+                "owner.home.x",
+                "owner.home.y"
+            ]
+        );
+        assert_eq!(leaves[5].column, "path");
+        assert!(
+            leaves[3].path.starts_with("tags.list."),
+            "{}",
+            leaves[3].path
+        );
+    }
 
     #[test]
     fn impossible_row_counts_are_refused() {
