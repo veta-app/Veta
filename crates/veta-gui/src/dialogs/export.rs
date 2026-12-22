@@ -148,7 +148,7 @@ impl ExportDialog {
                 .align_y(Alignment::Center)
         };
         let mut body = column![
-            text(tr("ST_DLG_EXPORT_TITLE")).size(20),
+            text(tr("ST_DLG_EXPORT_TITLE")).size(crate::fonts::scaled(20.0)),
             labelled(
                 "ST_DLG_EXPORT_FORMAT",
                 pick_list(
@@ -227,7 +227,7 @@ impl ExportDialog {
                 ))
                 .push(
                     text(tr("ST_HELP_FORMAT_CODES"))
-                        .size(12)
+                        .size(crate::fonts::scaled(12.0))
                         .color(tokens.muted_text),
                 )
                 .push(

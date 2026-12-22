@@ -288,7 +288,7 @@ impl FilterDialog {
             );
         }
         let mut body = column![
-            text(tr("ST_DLG_FILTER_TITLE")).size(20),
+            text(tr("ST_DLG_FILTER_TITLE")).size(crate::fonts::scaled(20.0)),
             row![
                 text(tr("ST_DLG_FILTER_KEEP_MATCHING")),
                 pick_list(

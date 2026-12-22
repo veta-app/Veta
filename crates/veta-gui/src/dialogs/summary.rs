@@ -17,10 +17,15 @@ pub fn summary<'a, Message: Clone + 'a>(
     tokens: Tokens,
 ) -> Element<'a, Message> {
     let cell = |value: Option<String>| -> Element<'a, Message> {
-        text(value.unwrap_or_else(|| "—".into())).size(13).into()
+        text(value.unwrap_or_else(|| "—".into()))
+            .size(crate::fonts::scaled(13.0))
+            .into()
     };
     let header = |tag: &str| -> Element<'a, Message> {
-        text(tr(tag)).size(13).font(crate::fonts::bold()).into()
+        text(tr(tag))
+            .size(crate::fonts::scaled(13.0))
+            .font(crate::fonts::bold())
+            .into()
     };
     // A statistic, "…" until the full pass has it.
     let full = |f: fn(&ColumnStats) -> Option<String>| {
@@ -38,7 +43,9 @@ pub fn summary<'a, Message: Clone + 'a>(
     };
     let columns = [
         table::column(header("ST_STATS_COLUMN"), |(name, _, _): SummaryRow| {
-            text(name).size(13).font(crate::fonts::bold())
+            text(name)
+                .size(crate::fonts::scaled(13.0))
+                .font(crate::fonts::bold())
         }),
         table::column(header("ST_STATS_TYPE"), |(_, stats, _): SummaryRow| {
             cell(stats.map(|s| s.type_name))
@@ -75,7 +82,8 @@ pub fn summary<'a, Message: Clone + 'a>(
             }),
         ),
     ];
-    let mut body = column![text(tr("ST_STATS_SUMMARY_TITLE")).size(20)].spacing(12);
+    let mut body =
+        column![text(tr("ST_STATS_SUMMARY_TITLE")).size(crate::fonts::scaled(20.0))].spacing(12);
     if let Some(progress) = progress {
         body = body.push(
             row![
@@ -84,7 +92,7 @@ pub fn summary<'a, Message: Clone + 'a>(
                     tr("ST_PANE_COMPUTING"),
                     progress * 100.0
                 ))
-                .size(13)
+                .size(crate::fonts::scaled(13.0))
                 .color(tokens.muted_text),
                 iced::widget::progress_bar(0.0..=1.0, progress).girth(4),
             ]

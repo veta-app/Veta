@@ -410,7 +410,7 @@ impl ColumnDialog {
             _ => "ST_DLG_COLUMN_ADD",
         };
         let mut body = column![
-            text(title).size(20),
+            text(title).size(crate::fonts::scaled(20.0)),
             row![
                 text(tr("ST_DLG_COLUMN_NAME")).width(70),
                 text_input(&tr("ST_DLG_COLUMN_NAME"), &self.name)

@@ -88,21 +88,34 @@ pub(super) const KINDS: &[Kind] = &[
 /// Every kind: its name, the names `cast` takes, what it holds, and
 /// examples that insert themselves.
 pub(super) fn list<'a>(tokens: Tokens) -> iced::widget::Column<'a, FunctionsMessage> {
-    let mut list = column![text(tr("ST_TYPE_INTRO")).size(12).color(tokens.muted_text)].spacing(10);
+    let mut list = column![
+        text(tr("ST_TYPE_INTRO"))
+            .size(crate::fonts::scaled(12.0))
+            .color(tokens.muted_text)
+    ]
+    .spacing(10);
     for kind in KINDS {
-        let mut texts =
-            column![text(tr(&format!("ST_TYPE_{}_DESC", kind.tag))).size(12)].spacing(2);
+        let mut texts = column![
+            text(tr(&format!("ST_TYPE_{}_DESC", kind.tag))).size(crate::fonts::scaled(12.0))
+        ]
+        .spacing(2);
         if !kind.names.is_empty() {
-            texts = texts.push(text(kind.names).size(12).color(tokens.muted_text));
+            texts = texts.push(
+                text(kind.names)
+                    .size(crate::fonts::scaled(12.0))
+                    .color(tokens.muted_text),
+            );
         }
         for example in kind.examples {
             texts = texts.push(
-                button(text(*example).size(12).color(tokens.primary))
-                    .padding([1, 4])
-                    .style(move |_theme: &Theme, status| {
-                        super::super::subtle_button(tokens, status)
-                    })
-                    .on_press(FunctionsMessage::Insert((*example).to_owned(), 0)),
+                button(
+                    text(*example)
+                        .size(crate::fonts::scaled(12.0))
+                        .color(tokens.primary),
+                )
+                .padding([1, 4])
+                .style(move |_theme: &Theme, status| super::super::subtle_button(tokens, status))
+                .on_press(FunctionsMessage::Insert((*example).to_owned(), 0)),
             );
         }
         list = list.push(

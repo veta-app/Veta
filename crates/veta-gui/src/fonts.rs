@@ -50,6 +50,12 @@ pub fn size() -> f32 {
     current().size
 }
 
+/// `px` at the default text size (14), scaled to the interface text size,
+/// so titles and notes grow with it (#345).
+pub fn scaled(px: f32) -> f32 {
+    (px * size() / 14.0).round()
+}
+
 /// Font families to try, in order, when neither the settings nor the theme
 /// name one: the platform's interface font. cosmic-text's own default
 /// ("Open Sans") is often not installed.

@@ -194,7 +194,7 @@ impl CustomDialog {
             true => tr("ST_DLG_FILTER_FORMULA_TITLE"),
             false => tr("ST_DLG_CUSTOM_TITLE"),
         };
-        let mut body = column![text(title).size(20)].spacing(12);
+        let mut body = column![text(title).size(crate::fonts::scaled(20.0))].spacing(12);
         if !self.filter {
             body = body.push(
                 row![
@@ -227,11 +227,11 @@ impl CustomDialog {
                 "ST_DLG_CUSTOM_COLUMNS",
                 &[("columns", &columns.join(", "))],
             ))
-            .size(12)
+            .size(crate::fonts::scaled(12.0))
             .color(tokens.muted_text)
             .into(),
             text(crate::i18n::model::formula_help())
-                .size(12)
+                .size(crate::fonts::scaled(12.0))
                 .color(tokens.muted_text)
                 .into(),
         ]);

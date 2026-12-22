@@ -142,7 +142,11 @@ impl Preview {
         let (Some(source), Some(shown)) = (&self.source, &self.shown) else {
             return column![].into();
         };
-        let muted = |s: String| text(s).size(12).color(tokens.muted_text);
+        let muted = |s: String| {
+            text(s)
+                .size(crate::fonts::scaled(12.0))
+                .color(tokens.muted_text)
+        };
         let (columns, rows, first) = match shown {
             Outcome::EveryRow => return muted(tr("ST_DLG_PREVIEW_EVERY_ROW")).into(),
             Outcome::Failed(e) => return muted(e.clone()).into(),
@@ -167,7 +171,7 @@ impl Preview {
         };
         let cell = |s: String, header: bool| {
             let t = text(s)
-                .size(12)
+                .size(crate::fonts::scaled(12.0))
                 .wrapping(iced::widget::text::Wrapping::None);
             let t = match header {
                 true => t.font(bold()).color(tokens.muted_text),

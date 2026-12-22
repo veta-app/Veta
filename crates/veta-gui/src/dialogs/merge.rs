@@ -54,7 +54,7 @@ impl MergeDialog {
 
     pub fn view(&self, tokens: Tokens) -> Element<'_, MergeMessage> {
         let mut body = column![
-            text(tr("ST_DLG_MERGE_TITLE")).size(20),
+            text(tr("ST_DLG_MERGE_TITLE")).size(crate::fonts::scaled(20.0)),
             text(self.columns.join(", ")).color(tokens.muted_text),
             row![
                 text(tr("ST_DLG_CSV_SEPARATOR")).width(90),

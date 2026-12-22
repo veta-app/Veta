@@ -175,7 +175,8 @@ impl SplitDialog {
                 .align_y(Alignment::Center)
         };
         let mut body = column![
-            text(tr_with("ST_DLG_SPLIT_TITLE", &[("column", &self.column)])).size(20),
+            text(tr_with("ST_DLG_SPLIT_TITLE", &[("column", &self.column)]))
+                .size(crate::fonts::scaled(20.0)),
             labelled(
                 "ST_DLG_SPLIT_SPLIT",
                 pick_list(

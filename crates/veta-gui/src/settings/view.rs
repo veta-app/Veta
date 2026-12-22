@@ -219,7 +219,7 @@ pub fn view<'a>(
     .spacing(10);
 
     let mut body = column![
-        text(tr("ST_SETTINGS_TITLE")).size(20),
+        text(tr("ST_SETTINGS_TITLE")).size(crate::fonts::scaled(20.0)),
         iced::widget::scrollable(
             column![appearance, data, new_files, updates, logs]
                 .spacing(22)
@@ -247,7 +247,7 @@ pub fn view<'a>(
 
 pub fn about<'a, Message: Clone + 'a>(close: Message, tokens: Tokens) -> Element<'a, Message> {
     let body = column![
-        text("Veta").size(22),
+        text("Veta").size(crate::fonts::scaled(22.0)),
         text(tr_with(
             "ST_ABOUT_VERSION",
             &[("version", &veta_core::version::LONG)]
@@ -370,5 +370,8 @@ fn font_list(draft: &Draft, tokens: Tokens) -> Element<'_, SettingsMessage> {
 }
 
 fn section<'a, Message: 'a>(title: String) -> Element<'a, Message> {
-    text(title).size(15).font(crate::fonts::bold()).into()
+    text(title)
+        .size(crate::fonts::scaled(15.0))
+        .font(crate::fonts::bold())
+        .into()
 }

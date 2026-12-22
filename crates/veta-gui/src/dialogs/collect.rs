@@ -75,7 +75,7 @@ impl CollectDialog {
         }))
         .spacing(6);
         let mut body = column![
-            text(tr("ST_DLG_COLLECT_TITLE")).size(20),
+            text(tr("ST_DLG_COLLECT_TITLE")).size(crate::fonts::scaled(20.0)),
             text(tr_with(
                 "ST_DLG_COLLECT_COLUMNS",
                 &[("columns", &self.columns.join(", "))]

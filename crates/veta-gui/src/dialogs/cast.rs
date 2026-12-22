@@ -252,7 +252,8 @@ impl CastDialog {
                 .align_y(Alignment::Center)
         };
         let mut body = column![
-            text(tr_with("ST_DLG_CAST_TITLE", &[("column", &self.column)])).size(20),
+            text(tr_with("ST_DLG_CAST_TITLE", &[("column", &self.column)]))
+                .size(crate::fonts::scaled(20.0)),
             labelled(
                 "ST_DLG_CAST_TYPE",
                 pick_list(CastTarget::ALL, Some(self.target), CastMessage::Type)
@@ -272,7 +273,7 @@ impl CastDialog {
             if self.data_type().is_none() {
                 body = body.push(
                     text(tr("ST_DLG_CAST_TYPE_NAMES"))
-                        .size(12)
+                        .size(crate::fonts::scaled(12.0))
                         .color(tokens.muted_text),
                 );
             }
@@ -315,7 +316,7 @@ impl CastDialog {
             ));
             body = body.push(
                 text(tr("ST_HELP_FORMAT_CODES"))
-                    .size(12)
+                    .size(crate::fonts::scaled(12.0))
                     .color(tokens.muted_text),
             );
         }

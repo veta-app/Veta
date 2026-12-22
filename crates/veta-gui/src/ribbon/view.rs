@@ -2,7 +2,7 @@
 //! and help, and their styles.
 
 use crate::fonts::text;
-use iced::widget::{Space, button, column, container, row, rule, tooltip};
+use iced::widget::{Space, button, column, container, row, rule, scrollable, tooltip};
 use iced::{Alignment, Background, Border, Color, Element, Length, Theme};
 
 use super::layout::{Group, Item, Size, groups};
@@ -89,17 +89,28 @@ pub fn view<'a, Message: Clone + 'a>(
                 );
             }
         }
-        content = content.push(container(body).width(Length::Fill).padding([4, 8]).style(
-            move |_theme: &Theme| {
-                container::Style::default()
-                    .background(tokens.background)
-                    .border(Border {
-                        color: tokens.border,
-                        width: 0.0,
-                        radius: 0.0.into(),
-                    })
-            },
-        ));
+        // Too wide for the window (a large text size, #345): the groups
+        // scroll sideways, with a thin bar showing there is more.
+        let bar = scrollable::Scrollbar::new()
+            .width(4)
+            .scroller_width(4)
+            .spacing(2);
+        let body = scrollable(container(body).padding([4, 8]))
+            .direction(scrollable::Direction::Horizontal(bar))
+            .width(Length::Fill);
+        content = content.push(
+            container(body)
+                .width(Length::Fill)
+                .style(move |_theme: &Theme| {
+                    container::Style::default()
+                        .background(tokens.background)
+                        .border(Border {
+                            color: tokens.border,
+                            width: 0.0,
+                            radius: 0.0.into(),
+                        })
+                }),
+        );
     }
 
     container(content)
@@ -235,17 +246,21 @@ fn item_button<'a, Message: Clone + 'a>(
 /// arrow and the table after.
 fn help_view<'a, Message: 'a>(title: String, help: Help, tokens: Tokens) -> Element<'a, Message> {
     let table = |rows: &'static str| {
-        container(text(rows).size(12).font(iced::Font::MONOSPACE))
-            .padding([4, 8])
-            .style(move |_theme: &Theme| {
-                container::Style::default()
-                    .background(tokens.surface)
-                    .border(Border {
-                        color: tokens.border,
-                        width: 1.0,
-                        radius: 3.0.into(),
-                    })
-            })
+        container(
+            text(rows)
+                .size(crate::fonts::scaled(12.0))
+                .font(iced::Font::MONOSPACE),
+        )
+        .padding([4, 8])
+        .style(move |_theme: &Theme| {
+            container::Style::default()
+                .background(tokens.surface)
+                .border(Border {
+                    color: tokens.border,
+                    width: 1.0,
+                    radius: 3.0.into(),
+                })
+        })
     };
     column![
         tip(title).font(crate::fonts::bold()),
@@ -263,7 +278,7 @@ fn help_view<'a, Message: 'a>(title: String, help: Help, tokens: Tokens) -> Elem
 }
 
 fn tip<'a>(content: impl iced::widget::text::IntoFragment<'a>) -> iced::widget::Text<'a> {
-    text(content).size(12)
+    text(content).size(crate::fonts::scaled(12.0))
 }
 
 fn tooltip_style(tokens: Tokens) -> container::Style {

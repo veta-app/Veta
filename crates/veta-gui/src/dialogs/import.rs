@@ -309,7 +309,7 @@ impl ImportDialog {
             .unwrap_or_default();
         let options = row![
             column![
-                text(tr("ST_DLG_CSV_SEPARATOR")).size(13),
+                text(tr("ST_DLG_CSV_SEPARATOR")).size(crate::fonts::scaled(13.0)),
                 row![
                     pick_list(
                         Delimiter::ALL,
@@ -328,12 +328,12 @@ impl ImportDialog {
             ]
             .spacing(4),
             column![
-                text(tr("ST_DLG_CSV_QUOTE")).size(13),
+                text(tr("ST_DLG_CSV_QUOTE")).size(crate::fonts::scaled(13.0)),
                 pick_list(Quote::ALL, Some(self.quote), ImportMessage::Quote).width(130),
             ]
             .spacing(4),
             column![
-                text(tr("ST_DLG_CSV_DECIMAL")).size(13),
+                text(tr("ST_DLG_CSV_DECIMAL")).size(crate::fonts::scaled(13.0)),
                 pick_list(
                     [DecimalMark::Dot, DecimalMark::Comma],
                     Some(self.decimal),
@@ -343,7 +343,7 @@ impl ImportDialog {
             ]
             .spacing(4),
             column![
-                text(tr("ST_DLG_WRITER_ENCODING")).size(13),
+                text(tr("ST_DLG_WRITER_ENCODING")).size(crate::fonts::scaled(13.0)),
                 pick_list(
                     TextEncoding::ALL.map(Labeled),
                     Some(Labeled(self.encoding)),
@@ -353,7 +353,7 @@ impl ImportDialog {
             ]
             .spacing(4),
             column![
-                text(" ").size(13),
+                text(" ").size(crate::fonts::scaled(13.0)),
                 checkbox(self.header)
                     .label(tr("ST_DLG_IMPORT_HEADER"))
                     .on_toggle(ImportMessage::Header),
@@ -396,14 +396,16 @@ impl ImportDialog {
                     let failed = preview.failures.get(i).copied().unwrap_or(0);
                     let note = if failed > 0 {
                         text(tr_count("ST_DLG_IMPORT_DONT_FIT", failed as i64, &[]))
-                            .size(11)
+                            .size(crate::fonts::scaled(11.0))
                             .style(iced::widget::text::danger)
                     } else {
-                        text(" ").size(11)
+                        text(" ").size(crate::fonts::scaled(11.0))
                     };
                     header = header.push(
                         column![
-                            text(field.name().clone()).size(13).width(WIDTH),
+                            text(field.name().clone())
+                                .size(crate::fonts::scaled(13.0))
+                                .width(WIDTH),
                             picker,
                             note
                         ]
@@ -418,7 +420,12 @@ impl ImportDialog {
                             Some(v) => (v, tokens.text),
                             None => ("null".into(), tokens.muted_text),
                         };
-                        r = r.push(text(value).size(12).color(color).width(WIDTH));
+                        r = r.push(
+                            text(value)
+                                .size(crate::fonts::scaled(12.0))
+                                .color(color)
+                                .width(WIDTH),
+                        );
                     }
                     grid = grid.push(r);
                 }
@@ -442,16 +449,17 @@ impl ImportDialog {
                 .spacing(12)
                 .align_y(Alignment::Center),
                 text(tr("ST_HELP_FORMAT_CODES"))
-                    .size(12)
+                    .size(crate::fonts::scaled(12.0))
                     .color(tokens.muted_text),
             ]
             .spacing(4)
             .into()
         });
         let body = column![
-            text(tr_with("ST_DLG_IMPORT_TITLE", &[("name", &name)])).size(20),
+            text(tr_with("ST_DLG_IMPORT_TITLE", &[("name", &name)]))
+                .size(crate::fonts::scaled(20.0)),
             options,
-            text(tr("ST_DLG_IMPORT_PREVIEW")).size(15),
+            text(tr("ST_DLG_IMPORT_PREVIEW")).size(crate::fonts::scaled(15.0)),
             preview,
         ]
         .extend(date_format)
@@ -470,7 +478,7 @@ impl ImportDialog {
         )
         .push(
             text(tr("ST_DLG_IMPORT_ON_ERROR_NOTE"))
-                .size(12)
+                .size(crate::fonts::scaled(12.0))
                 .color(tokens.muted_text),
         )
         .push(buttons(

@@ -210,7 +210,7 @@ impl MetadataDialog {
         let choices = self.choices();
         let selected = choices.get(self.current).cloned();
         let mut body = column![
-            text(tr("ST_DLG_METADATA_TITLE")).size(20),
+            text(tr("ST_DLG_METADATA_TITLE")).size(crate::fonts::scaled(20.0)),
             row![
                 pick_list(choices, selected, MetadataMessage::Scope).width(300),
                 text(tr(match scope.column {

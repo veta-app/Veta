@@ -49,7 +49,7 @@ impl CombineDialog {
     }
     pub fn view(&self, tokens: Tokens) -> Element<'_, CombineMessage> {
         let mut body = column![
-            text(tr("ST_DLG_COMBINE_TITLE")).size(20),
+            text(tr("ST_DLG_COMBINE_TITLE")).size(crate::fonts::scaled(20.0)),
             text(tr_with(
                 "ST_DLG_COMBINE_COLUMNS",
                 &[("columns", &self.columns.join(", "))]

@@ -7,7 +7,7 @@ use iced::widget::column;
 pub fn confirm_step<'a>(tokens: Tokens) -> Element<'a, crate::app::Message> {
     use crate::app::Message;
     let body = column![
-        text(tr("ST_DLG_CONFIRM_STEP_TITLE")).size(20),
+        text(tr("ST_DLG_CONFIRM_STEP_TITLE")).size(crate::fonts::scaled(20.0)),
         text(tr("ST_DLG_CONFIRM_STEP_TEXT")).color(tokens.muted_text),
         row![
             iced::widget::Space::new().width(Length::Fill),
@@ -31,7 +31,7 @@ pub fn confirm_recipe<'a>(steps: usize, tokens: Tokens) -> Element<'a, crate::ap
         tr_with("ST_DLG_CONFIRM_RECIPE_MANY", &[("n", &steps)])
     };
     let body = column![
-        text(tr("ST_DLG_CONFIRM_RECIPE_TITLE")).size(20),
+        text(tr("ST_DLG_CONFIRM_RECIPE_TITLE")).size(crate::fonts::scaled(20.0)),
         text(question).color(tokens.muted_text),
         row![
             iced::widget::Space::new().width(Length::Fill),
@@ -54,7 +54,8 @@ pub fn confirm_recipe<'a>(steps: usize, tokens: Tokens) -> Element<'a, crate::ap
 pub fn confirm_close<'a>(name: String, tokens: Tokens) -> Element<'a, crate::app::Message> {
     use crate::app::{CloseAnswer, Message};
     let body = column![
-        text(tr_with("ST_DLG_CONFIRM_CLOSE_TITLE", &[("name", &name)])).size(20),
+        text(tr_with("ST_DLG_CONFIRM_CLOSE_TITLE", &[("name", &name)]))
+            .size(crate::fonts::scaled(20.0)),
         text(tr("ST_DLG_CONFIRM_CLOSE_TEXT")).color(tokens.muted_text),
         row![
             button(text(tr("ST_DLG_CONFIRM_CLOSE_DISCARD")))

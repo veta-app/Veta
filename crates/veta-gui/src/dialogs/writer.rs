@@ -203,7 +203,7 @@ impl WriterDialog {
         }
 
         let mut body = column![
-            text(tr("ST_DLG_WRITER_TITLE")).size(20),
+            text(tr("ST_DLG_WRITER_TITLE")).size(crate::fonts::scaled(20.0)),
             text(tr("ST_DLG_WRITER_NOTE")).color(tokens.muted_text),
             row![
                 text(tr("ST_SETTINGS_FORMAT_VERSION")).width(NAME),
@@ -221,11 +221,11 @@ impl WriterDialog {
             ]
             .spacing(8)
             .align_y(Alignment::Center),
-            text(tr("ST_DLG_WRITER_COLUMNS")).size(16),
+            text(tr("ST_DLG_WRITER_COLUMNS")).size(crate::fonts::scaled(16.0)),
             scrollable(columns.padding(iced::Padding::ZERO.right(16))).height(Length::Fixed(260.0)),
             settings_row(None, tr("ST_DLG_WRITER_NEW_COLUMNS"), None),
             text(tr("ST_DLG_WRITER_NESTED_NOTE"))
-                .size(13)
+                .size(crate::fonts::scaled(13.0))
                 .color(tokens.muted_text),
         ]
         .spacing(14);

@@ -82,7 +82,8 @@ impl ReplaceDialog {
                 .on_submit(ReplaceMessage::Apply);
         }
         let mut body = column![
-            text(tr_with("ST_DLG_REPLACE_TITLE", &[("column", &self.column)])).size(20),
+            text(tr_with("ST_DLG_REPLACE_TITLE", &[("column", &self.column)]))
+                .size(crate::fonts::scaled(20.0)),
             row![
                 text(tr("ST_DLG_REPLACE_FIND")).width(80),
                 find,

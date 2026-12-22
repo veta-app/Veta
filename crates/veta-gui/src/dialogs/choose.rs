@@ -99,7 +99,7 @@ impl ChooseColumns {
             )
         };
         let body = column![
-            text(title).size(20),
+            text(title).size(crate::fonts::scaled(20.0)),
             checkbox(all)
                 .label(tr("ST_DLG_CHOOSE_ALL"))
                 .on_toggle(ChooseMessage::All),

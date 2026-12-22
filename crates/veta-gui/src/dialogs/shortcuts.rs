@@ -124,7 +124,7 @@ pub fn shortcuts<'a, Message: Clone + 'a>(close: Message, tokens: Tokens) -> Ele
         }
     }
     let body = column![
-        text(tr("ST_KEYS_TITLE")).size(20),
+        text(tr("ST_KEYS_TITLE")).size(crate::fonts::scaled(20.0)),
         scrollable(list.padding(iced::Padding::ZERO.right(14))).height(Length::Fixed(480.0)),
         row![
             Space::new().width(Length::Fill),

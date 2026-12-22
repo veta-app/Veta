@@ -203,7 +203,7 @@ impl RowsDialog {
             RowAction::Keep => "ST_DLG_ROWS_KEEP",
         };
         let mut body = column![
-            text(tr(self.title)).size(20),
+            text(tr(self.title)).size(crate::fonts::scaled(20.0)),
             row![
                 text(tr("ST_DLG_ROWS_ROWS")).width(90),
                 text_input("1", &self.count)
