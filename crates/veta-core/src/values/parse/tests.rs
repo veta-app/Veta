@@ -200,3 +200,42 @@ fn decimals_refuse_extra_places() {
         "\"1.0005\" has more than 3 decimals for decimal(12, 3)"
     );
 }
+
+#[test]
+fn nested_mistakes_say_where() {
+    use arrow::datatypes::{Field, Fields};
+    let message = |text: &str, data_type: &DataType| {
+        parse_value(Some(text), data_type).unwrap_err().message()
+    };
+    let point = DataType::FixedSizeList(Arc::new(Field::new("item", DataType::Float64, true)), 2);
+    assert_eq!(
+        message("[1.0]", &point),
+        "fixed_size_list<float64, 2> needs 2 items, got 1"
+    );
+    assert_eq!(json_example(&point), "[1.5, 1.5]");
+    let order = DataType::Struct(Fields::from(vec![
+        Field::new("item", DataType::Utf8, true),
+        Field::new("qty", DataType::Int32, true),
+    ]));
+    let orders = DataType::List(Arc::new(Field::new("item", order, true)));
+    assert_eq!(
+        message(r#"[{"item": "a"}, {"qty": "one"}]"#, &orders),
+        r#"[1].qty: "one" is not a valid int32"#
+    );
+    assert_eq!(
+        message(r#"[{"qty": 3000000000}]"#, &orders),
+        "[0].qty: 3000000000 is not a valid int32"
+    );
+    assert_eq!(
+        message(r#"[{"name": 1}]"#, &orders),
+        "[0]: no field named name (the fields are item, qty)"
+    );
+    assert!(message("{item: a}", &orders).starts_with("not valid JSON at character 1"));
+    assert!(message("[{", &orders).starts_with("the JSON ends too early"));
+    // Map values are placed without their keys, which are data.
+    let counts = crate::display::map_type(DataType::Utf8, DataType::Int64);
+    assert_eq!(
+        message(r#"{"a": "x"}"#, &counts),
+        r#"{}: "x" is not a valid int64"#
+    );
+}

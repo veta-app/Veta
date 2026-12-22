@@ -83,6 +83,21 @@ fn column_position(at: usize, last: usize, columns: usize) -> Result<usize, Erro
     }
 }
 
+/// A nested value's error with its place named from the column
+/// (`orders[0].qty: …`, #336).
+fn in_column(column: &str, error: veta_core::Error) -> Error {
+    match error.code() {
+        Some(veta_core::error::ErrorCode::NestedAt) => {
+            let message = error.message();
+            match message.starts_with(['[', '{']) {
+                true => Error::Usage(format!("{column}{message}")),
+                false => Error::Usage(format!("{column}.{message}")),
+            }
+        }
+        _ => error.into(),
+    }
+}
+
 /// Runs an editing subcommand.
 pub(crate) fn run(command: crate::Command, out: &mut impl Write) -> Result<(), Error> {
     use crate::Command as C;
@@ -104,10 +119,20 @@ pub(crate) fn run(command: crate::Command, out: &mut impl Write) -> Result<(), E
                     )));
                 }
                 let schema = df.schema();
-                let field = schema
-                    .field_with_name(&column)
-                    .map_err(|_| Error::Usage(format!("no column named {column:?}")))?;
-                let value = veta_core::values::parse_value(value.as_deref(), field.data_type())?;
+                let Ok(field) = schema.field_with_name(&column) else {
+                    // A struct's field: `address.city` (#336).
+                    let no_column = || Error::Usage(format!("no column named {column:?}"));
+                    let (root, rest) = column.split_once('.').ok_or_else(no_column)?;
+                    let root_type = schema.field_with_name(root).map_err(|_| no_column())?;
+                    let names: Vec<String> = rest.split('.').map(str::to_owned).collect();
+                    if veta_core::display::field_type(root_type.data_type(), &names).is_none() {
+                        return Err(no_column());
+                    }
+                    let path: Vec<_> = names.into_iter().map(veta_core::PathPart::Field).collect();
+                    return Ok(df.set_at(row, root, &path, value.as_deref())?);
+                };
+                let value = veta_core::values::parse_value(value.as_deref(), field.data_type())
+                    .map_err(|e| in_column(&column, e))?;
                 Ok(df.set(row, column.as_str(), value)?)
             })
         }

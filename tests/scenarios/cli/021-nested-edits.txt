@@ -28,23 +28,34 @@ $ cat nested.ndjson
 {"id":5,"address":{"street":"Unter den Linden 7","city":"Berlin","zip":10117},"tags":["old","new","sale"],"counts":{"c":3,"a":0},"orders":[{"item":"Folder","qty":3,"price":0.85},{"item":"Pens","qty":null,"price":1.2},{"item":"Stapler","qty":1,"price":7.25}],"point":[52.5,13.4]}
 {"id":6,"address":{"street":"Gran Vía 30","city":"Madrid","zip":null},"tags":["sale",null],"counts":{"b":7},"orders":[{"item":null,"qty":1,"price":null}],"point":[40.4,-3.7]}
 
-# The form the table shows, {street: …}, can't be written back (#336).
+# The table shows nested values as JSON, so they can be written back; the
+# form without quotes is refused, pointing at where it goes wrong (#336).
 $! set-cell nested.parquet --row 0 --column address --value "{street: Main, city: Oslo, zip: 1}"
-veta-cli: not a valid struct<street: string, city: string, zip: int32> (write it as JSON, e.g. {"street": "text", "city": "text", "zip": 1}): key must be a string at line 1 column 2
+veta-cli: not valid JSON at character 1; write a struct<street: string, city: string, zip: int32> as JSON, e.g. {"street": "text", "city": "text", "zip": 1}
 
-# A struct field alone can't be set.
-$! set-cell nested.parquet --row 0 --column address.city --value Oslo
-veta-cli: no column named "address.city"
+# A struct field alone, by its path; a field that doesn't exist.
+$ set-cell nested.parquet --row 0 --column address.city --value Oslo
+Saved nested.parquet
 
-# Wrong shapes: messages in the JSON decoder's words (#336).
+$ head nested.parquet -n 1
+   id │ address                                  │ tags          │ counts             │ orders                                   │ point
+int64 │ struct<street: string, city: string, zi… │ list<string>  │ map<string, int64> │ list<struct<item: string, qty: int32, p… │ fixed_size_list<float64, 2>
+──────┼──────────────────────────────────────────┼───────────────┼────────────────────┼──────────────────────────────────────────┼────────────────────────────
+    1 │ {"street":"Calle Mayor 1","city":"Oslo"… │ ["new","vip"] │ {"a":1,"b":2}      │ [{"item":"Pens","qty":2,"price":1.2},{"… │ [40.4,-3.7]
+(1 of 6 rows)
+
+$! set-cell nested.parquet --row 0 --column address.town --value Oslo
+veta-cli: no column named "address.town"
+
+# Wrong shapes, named by where they are (#336).
 $! set-cell nested.parquet --row 0 --column point --value "[1.0]"
-veta-cli: not a valid fixed_size_list<float64, 2> (write it as JSON, e.g. [1.5]): Json error: whilst decoding field 'v': Incorrect number of elements for FixedSizeList, expected 2 but got 1
+veta-cli: fixed_size_list<float64, 2> needs 2 items, got 1
 
 $! set-cell nested.parquet --row 0 --column tags --value "a, b"
-veta-cli: not a valid list<string> (write it as JSON, e.g. ["text"]): expected value at line 1 column 1
+veta-cli: not valid JSON at character 0; write a list<string> as JSON, e.g. ["text"]
 
 $! set-cell nested.parquet --row 0 --column orders --value "[{""item"": ""Ink"", ""qty"": ""one""}]"
-veta-cli: not a valid list<struct<item: string, qty: int32, price: float64>> (write it as JSON, e.g. [{"item": "text", "qty": 1, "price": 1.5}]): Json error: whilst decoding field 'v': whilst decoding field 'qty': failed to parse "one" as Int32
+veta-cli: orders[0].qty: "one" is not a valid int32
 
 # A new nested column.
 $ add-column nested.parquet scores --type list<int64> -o more.parquet
@@ -54,11 +65,11 @@ $ set-cell more.parquet --row 0 --column scores --value "[1, 2, 3]"
 Saved more.parquet
 
 $ head more.parquet -n 2
-   id │ address                                  │ tags         │ counts             │ orders                                   │ point                       │ scores
-int64 │ struct<street: string, city: string, zi… │ list<string> │ map<string, int64> │ list<struct<item: string, qty: int32, p… │ fixed_size_list<float64, 2> │ list<int64>
-──────┼──────────────────────────────────────────┼──────────────┼────────────────────┼──────────────────────────────────────────┼─────────────────────────────┼────────────
-    1 │ {street: Calle Mayor 1, city: Madrid, z… │ [new, vip]   │ {a: 1, b: 2}       │ [{item: Pens, qty: 2, price: 1.2}, {ite… │ [40.4, -3.7]                │ [1, 2, 3]
-    2 │ {street: Main St 2, city: Oslo, zip: nu… │ [a, b, null] │ {x: 10, y: null}   │ [{item: Ink, qty: 1, price: 18.5}]       │ [59.9, 10.75]               │ null
+   id │ address                                  │ tags           │ counts             │ orders                                   │ point                       │ scores
+int64 │ struct<street: string, city: string, zi… │ list<string>   │ map<string, int64> │ list<struct<item: string, qty: int32, p… │ fixed_size_list<float64, 2> │ list<int64>
+──────┼──────────────────────────────────────────┼────────────────┼────────────────────┼──────────────────────────────────────────┼─────────────────────────────┼────────────
+    1 │ {"street":"Calle Mayor 1","city":"Oslo"… │ ["new","vip"]  │ {"a":1,"b":2}      │ [{"item":"Pens","qty":2,"price":1.2},{"… │ [40.4,-3.7]                 │ [1,2,3]
+    2 │ {"street":"Main St 2","city":"Oslo","zi… │ ["a","b",null] │ {"x":10,"y":null}  │ [{"item":"Ink","qty":1,"price":18.5}]    │ [59.9,10.75]                │ null
 (2 of 6 rows)
 
 $ schema more.parquet

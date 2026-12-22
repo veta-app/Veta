@@ -144,7 +144,22 @@ fn parse_json(text: &str, data_type: &DataType) -> Result<ArrayRef> {
         )
     };
     // Reject trailing text and non-JSON early, with a clear message.
-    serde_json::from_str::<serde_json::Value>(text).map_err(|e| invalid(e.to_string()))?;
+    let json = serde_json::from_str::<serde_json::Value>(text).map_err(|e| {
+        let (name, example) = (type_name(data_type), json_example(data_type));
+        match e.classify() {
+            serde_json::error::Category::Eof => {
+                invalid!(NotValidJsonEnd, data_type = name, example = example)
+            }
+            _ => invalid!(
+                NotValidJsonAt,
+                at = e.column().saturating_sub(1),
+                data_type = name,
+                example = example
+            ),
+        }
+    })?;
+    // Values that don't fit the type, named by where they are (#336).
+    check_json(&json, data_type, &mut String::new())?;
     // Maps with other than text keys are read with text keys, then cast.
     let json_type = crate::display::json_type(data_type);
     let read_type = json_type.as_ref().unwrap_or(data_type);
@@ -176,6 +191,96 @@ fn parse_json(text: &str, data_type: &DataType) -> Result<ArrayRef> {
     };
     cast_with_options(&value, data_type, &options)
         .map_err(|e| invalid!(KeyType, data_type = type_name(data_type), error = e))
+}
+
+/// Checks that `json` fits `data_type`, naming the place of what doesn't:
+/// `at` is the path so far (`[0].qty`; map entries as `{}`, so no values
+/// go into it). Types the JSON reader checks better are left to it.
+fn check_json(json: &serde_json::Value, data_type: &DataType, at: &mut String) -> Result<()> {
+    use serde_json::Value;
+    let place = |error: crate::Error, at: &str| match at.strip_prefix('.').unwrap_or(at) {
+        "" => error,
+        at => invalid!(NestedAt, at = at; cause = error),
+    };
+    let wrong = |at: &str| {
+        place(
+            invalid!(
+                NestedValueType,
+                value = json,
+                data_type = type_name(data_type)
+            ),
+            at,
+        )
+    };
+    let inside = |at: &mut String, part: &str, json: &Value, data_type: &DataType| {
+        let len = at.len();
+        at.push_str(part);
+        let result = check_json(json, data_type, at);
+        at.truncate(len);
+        result
+    };
+    match (data_type, json) {
+        (_, Value::Null) => Ok(()),
+        (DataType::Struct(fields), Value::Object(object)) => {
+            for (name, value) in object {
+                let Some(field) = fields.iter().find(|f| f.name() == name) else {
+                    let names: Vec<&str> = fields.iter().map(|f| f.name().as_str()).collect();
+                    return Err(place(
+                        invalid!(NestedUnknownField, field = name, fields = names.join(", ")),
+                        at,
+                    ));
+                };
+                inside(at, &format!(".{name}"), value, field.data_type())?;
+            }
+            Ok(())
+        }
+        (DataType::FixedSizeList(_, n), Value::Array(items)) if items.len() != *n as usize => {
+            Err(place(
+                invalid!(
+                    NestedListLength,
+                    data_type = type_name(data_type),
+                    n = n,
+                    got = items.len()
+                ),
+                at,
+            ))
+        }
+        (
+            DataType::List(item) | DataType::LargeList(item) | DataType::FixedSizeList(item, _),
+            Value::Array(items),
+        ) => {
+            for (i, value) in items.iter().enumerate() {
+                inside(at, &format!("[{i}]"), value, item.data_type())?;
+            }
+            Ok(())
+        }
+        (DataType::Map(entries, _), Value::Object(object)) => match entries.data_type() {
+            DataType::Struct(kv) if kv.len() == 2 => {
+                for value in object.values() {
+                    inside(at, "{}", value, kv[1].data_type())?;
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        },
+        (DataType::Struct(_) | DataType::List(_) | DataType::LargeList(_), _)
+        | (DataType::FixedSizeList(..) | DataType::Map(..), _) => Err(wrong(at)),
+        (t, Value::String(_)) if is_text(t) => Ok(()),
+        (t, _) if is_text(t) => Err(wrong(at)),
+        (DataType::Boolean, Value::Bool(_)) => Ok(()),
+        (DataType::Boolean, _) => Err(wrong(at)),
+        (t, Value::Number(n)) if t.is_integer() => {
+            // Whole and in range, as the column's type says.
+            match parse_value(Some(&n.to_string()), t) {
+                Ok(_) => Ok(()),
+                Err(_) => Err(wrong(at)),
+            }
+        }
+        (t, _) if t.is_integer() => Err(wrong(at)),
+        (t, Value::Number(_)) if t.is_floating() => Ok(()),
+        (t, _) if t.is_floating() => Err(wrong(at)),
+        _ => Ok(()),
+    }
 }
 
 /// The JSON of a nested cell with the leaf at `pointer` replaced by
@@ -448,8 +553,16 @@ pub fn json_example(data_type: &DataType) -> String {
                 .collect();
             format!("{{{}}}", parts.join(", "))
         }
-        DataType::List(item) | DataType::LargeList(item) | DataType::FixedSizeList(item, _) => {
+        DataType::List(item) | DataType::LargeList(item) => {
             format!("[{}]", json_example(item.data_type()))
+        }
+        // As many items as the type takes (#336).
+        DataType::FixedSizeList(item, n) => {
+            let items = vec![json_example(item.data_type()); (*n).clamp(1, 4) as usize];
+            match *n > 4 {
+                true => format!("[{}, …]", items.join(", ")),
+                false => format!("[{}]", items.join(", ")),
+            }
         }
         DataType::Map(entries, _) => match entries.data_type() {
             DataType::Struct(kv) if kv.len() == 2 => {

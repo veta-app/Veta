@@ -7,7 +7,7 @@ use veta_core::DataFrame;
 use veta_core::arrow::datatypes::{DataType, Field};
 
 use veta_core::arrow::array::{Array, AsArray};
-use veta_core::display::{format_batch, type_name};
+use veta_core::display::{format_batch, type_name, values_json};
 use veta_core::{Stat, StatValue};
 use veta_fmt::{abbreviate, format_float, format_stat_value, human_bytes};
 
@@ -117,7 +117,16 @@ pub(crate) fn schema(doc: &DataFrame, out: &mut impl Write) -> Result<(), Error>
 pub(crate) fn head(doc: &DataFrame, rows: usize, out: &mut impl Write) -> Result<(), Error> {
     let schema = doc.schema();
     let batch = doc.head(rows)?;
-    let cells = format_batch(&batch)?;
+    let mut cells = format_batch(&batch)?;
+    // Nested values as JSON, as set-cell takes them and copies give them
+    // (#336): `{"city":"Oslo"}`, with text quoted and nulls plain.
+    for (c, column) in batch.columns().iter().enumerate() {
+        if column.data_type().is_nested() {
+            for (row, json) in values_json(column.as_ref())?.into_iter().enumerate() {
+                cells[row][c] = json;
+            }
+        }
+    }
     let names: Vec<String> = schema.fields().iter().map(|f| f.name().clone()).collect();
     let types: Vec<String> = schema
         .fields()

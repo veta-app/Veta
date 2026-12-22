@@ -12,15 +12,15 @@ orders: list<struct<item: string, qty: int32, price: float64>>
 point: fixed_size_list<float64, 2>
 
 $ head nested.parquet
-   id │ address                                  │ tags             │ counts             │ orders                                   │ point
-int64 │ struct<street: string, city: string, zi… │ list<string>     │ map<string, int64> │ list<struct<item: string, qty: int32, p… │ fixed_size_list<float64, 2>
-──────┼──────────────────────────────────────────┼──────────────────┼────────────────────┼──────────────────────────────────────────┼────────────────────────────
-    1 │ {street: Calle Mayor 1, city: Madrid, z… │ [new, vip]       │ {a: 1, b: 2}       │ [{item: Pens, qty: 2, price: 1.2}, {ite… │ [40.4, -3.7]
-    2 │ {street: Rue de Rivoli 5, city: Paris, … │ []               │ {}                 │ []                                       │ [48.9, 2.35]
-    3 │ null                                     │ null             │ null               │ null                                     │ null
-    4 │ {street: null, city: Lisbon, zip: 1100}  │ [vip]            │ {a: 5}             │ [{item: Paper, qty: 10, price: 4.99}]    │ [38.7, -9.1]
-    5 │ {street: Unter den Linden 7, city: Berl… │ [old, new, sale] │ {c: 3, a: 0}       │ [{item: Folder, qty: 3, price: 0.85}, {… │ [52.5, 13.4]
-    6 │ {street: Gran Vía 30, city: Madrid, zip… │ [sale, null]     │ {b: 7}             │ [{item: null, qty: 1, price: null}]      │ [40.4, -3.7]
+   id │ address                                  │ tags                 │ counts             │ orders                                   │ point
+int64 │ struct<street: string, city: string, zi… │ list<string>         │ map<string, int64> │ list<struct<item: string, qty: int32, p… │ fixed_size_list<float64, 2>
+──────┼──────────────────────────────────────────┼──────────────────────┼────────────────────┼──────────────────────────────────────────┼────────────────────────────
+    1 │ {"street":"Calle Mayor 1","city":"Madri… │ ["new","vip"]        │ {"a":1,"b":2}      │ [{"item":"Pens","qty":2,"price":1.2},{"… │ [40.4,-3.7]
+    2 │ {"street":"Rue de Rivoli 5","city":"Par… │ []                   │ {}                 │ []                                       │ [48.9,2.35]
+    3 │ null                                     │ null                 │ null               │ null                                     │ null
+    4 │ {"street":null,"city":"Lisbon","zip":11… │ ["vip"]              │ {"a":5}            │ [{"item":"Paper","qty":10,"price":4.99}] │ [38.7,-9.1]
+    5 │ {"street":"Unter den Linden 7","city":"… │ ["old","new","sale"] │ {"c":3,"a":0}      │ [{"item":"Folder","qty":3,"price":0.85}… │ [52.5,13.4]
+    6 │ {"street":"Gran Vía 30","city":"Madrid"… │ ["sale",null]        │ {"b":7}            │ [{"item":null,"qty":1,"price":null}]     │ [40.4,-3.7]
 
 # NDJSON out: nested values become JSON objects and arrays.
 $ convert nested.parquet nested.ndjson
@@ -90,10 +90,10 @@ $ head events.parquet
    id │ user                                     │  amount │ extra
 int64 │ struct<name: string, langs: list<string… │ float64 │ string
 ──────┼──────────────────────────────────────────┼─────────┼─────────
-    1 │ {name: Ana, langs: [es, en]}             │    10.5 │ null
-    2 │ {name: Ben, langs: []}                   │    null │ null
+    1 │ {"name":"Ana","langs":["es","en"]}       │    10.5 │ null
+    2 │ {"name":"Ben","langs":[]}                │    null │ null
     3 │ null                                     │     3.0 │ null
-    4 │ {name: Carla, langs: [pt]}               │    7.25 │ late key
+    4 │ {"name":"Carla","langs":["pt"]}          │    7.25 │ late key
 
 # Stats of nested columns: counts and nulls only (#297).
 $ stats nested.parquet

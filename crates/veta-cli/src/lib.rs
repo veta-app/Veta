@@ -52,9 +52,10 @@ pub enum Command {
         file: PathBuf,
         #[arg(long)]
         row: usize,
+        /// The column, or a struct's field by its path (`address.city`).
         #[arg(long)]
         column: String,
-        /// New value, parsed as the column's type.
+        /// New value, parsed as the column's type; nested values as JSON.
         #[arg(
             long,
             required_unless_present = "null",
