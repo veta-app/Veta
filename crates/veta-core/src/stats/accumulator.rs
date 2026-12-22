@@ -17,6 +17,7 @@ use super::sample::{Sample, quantile, quantile_unsorted};
 use super::{ColumnStats, Quartiles, StatsOptions, TOP_VALUES, TextLengths};
 use crate::display::type_name;
 use crate::error::{Error, Result, invalid};
+use crate::stats::variance_of;
 
 /// Running statistics for one column.
 pub(super) struct Accumulator {
@@ -286,7 +287,7 @@ impl Accumulator {
             rows if rows.first().is_some_and(|(_, count)| *count > 1) => rows,
             _ => Vec::new(),
         };
-        let std_dev = (self.n > 1).then(|| (self.m2 / (self.n - 1) as f64).sqrt());
+        let std_dev = variance_of(self.n, self.m2, !self.options.population).map(f64::sqrt);
         let (mean, std_dev) = match self.moments {
             _ if self.n == 0 => (None, None),
             Moments::None => (None, None),

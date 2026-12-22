@@ -1,5 +1,5 @@
 # A typical sales file: decimals for money, a UTC timestamp, nulls in
-# discount. Stats (checked against pandas, std dev of the population:
+# discount. Stats (checked against pandas, std dev of a sample:
 # #299), a CSV for a spreadsheet, and a tight memory budget.
 $ info sales.parquet
 File:        sales.parquet

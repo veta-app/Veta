@@ -731,4 +731,7 @@ without running pending steps; the Stats pane shows them while the full
 pass runs (#226).
 `var`, `std`, `skew` and `kurtosis` take `sample: bool`: `false` for the
 values as the whole population (dividing by n; m₃/m₂^1.5; m₄/m₂² − 3),
-`true` for a sample (n − 1; bias-corrected, as pandas).
+`true` for a sample (n − 1; bias-corrected, as pandas). Formulas take a
+sample unless told otherwise (`skew([x], FALSE)`); so do the summaries,
+`describe()` and `StatsJob`, unless asked with `describe_as(false)` and
+`StatsOptions::population` (#299).

@@ -142,6 +142,9 @@ pub struct StatsOptions {
     pub text_lengths: bool,
     /// The values' distribution (histogram and density), for drawing.
     pub distribution: bool,
+    /// The standard deviation of the values as the whole population
+    /// (dividing by n) instead of a sample of it (n − 1).
+    pub population: bool,
 }
 
 impl StatsOptions {
@@ -152,6 +155,7 @@ impl StatsOptions {
         top_values: true,
         text_lengths: true,
         distribution: true,
+        population: false,
     };
 }
 

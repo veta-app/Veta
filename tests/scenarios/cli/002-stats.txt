@@ -1,6 +1,6 @@
 # Statistics of number columns, as a table and as JSON. Checked against
 # pandas: age mean 36.1667, quartiles 27.75 / 35 / 42; score skips its two
-# nulls (count 10, mean 7.225). Std dev is the population's (#299).
+# nulls (count 10, mean 7.225). Std dev is the sample's (n - 1, #299).
 $ stats people.parquet -c id -c age -c score
 column │ type    │ count │ nulls │ distinct │ min  │ max │    mean │ std dev │     q1 │ median │    q3
 ───────┼─────────┼───────┼───────┼──────────┼──────┼─────┼─────────┼─────────┼────────┼────────┼──────

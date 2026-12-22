@@ -103,6 +103,27 @@ fn column_stats() {
     );
 }
 
+/// The deviation is of a sample, or of the whole population when asked
+/// (#299).
+#[test]
+fn deviation_of_a_sample_or_the_population() {
+    let std_dev = |population| {
+        let options = StatsOptions {
+            population,
+            ..StatsOptions::default()
+        };
+        let stats = StatsJob::new(pipeline(4), vec!["id".into()])
+            .unwrap()
+            .with_options(options)
+            .run(&mut |_| true)
+            .unwrap();
+        float(&stats[0].std_dev)
+    };
+    // 0, 1, 2, 3: squared deviations add up to 5.
+    assert!((std_dev(false) - (5.0_f64 / 3.0).sqrt()).abs() < 1e-12);
+    assert!((std_dev(true) - (5.0_f64 / 4.0).sqrt()).abs() < 1e-12);
+}
+
 fn float(value: &Option<ArrayRef>) -> f64 {
     use arrow::array::AsArray;
     let value = value.as_ref().unwrap();

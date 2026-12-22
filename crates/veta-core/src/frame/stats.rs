@@ -136,11 +136,19 @@ impl DataFrame {
     /// where a statistic doesn't apply). In one pass.
     ///
     /// `count` is the values that aren't null; `std` is the sample standard
-    /// deviation (n − 1). Min, max, mean and quartiles are for numbers,
+    /// deviation (n − 1; [`Self::describe_as`] can give the population's).
+    /// Min, max, mean and quartiles are for numbers,
     /// dates and times only (#297); for dates and times, the mean and
     /// quartiles are in the column's type and `std` is in its underlying
     /// unit (days for dates, the unit of times and timestamps) (#298).
     pub fn describe(&self) -> Result<DataFrame> {
+        self.describe_as(true)
+    }
+
+    /// [`Self::describe`] with the standard deviation of a sample when
+    /// `sample` (dividing by n − 1), of the whole population otherwise
+    /// (dividing by n), as [`Column::std`].
+    pub fn describe_as(&self, sample: bool) -> Result<DataFrame> {
         const ROWS: [&str; 10] = [
             "count",
             "null_count",
@@ -228,7 +236,7 @@ impl DataFrame {
                     false => none(),
                 }?,
                 numeric
-                    .then(|| number(aggregate.variance(true).map(f64::sqrt)))
+                    .then(|| number(aggregate.variance(sample).map(f64::sqrt)))
                     .flatten(),
                 match numeric {
                     true => value(&mut aggregate, Stat::Min),

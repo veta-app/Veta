@@ -128,6 +128,18 @@ fn several_in_one_pass_and_describe() {
     assert_eq!(column("name")[3], None, "text has no mean");
     assert_eq!(column("f")[9].as_deref(), Some("500.0"));
     assert_eq!(column("f")[3].as_deref(), Some("250.25"));
+
+    // The deviation of a sample, or of the population when asked (#299).
+    let f = df.column("f").unwrap();
+    let std_of = |summary: &veta_core::DataFrame| {
+        let value = summary.value(4, "f").unwrap();
+        Some(value.as_string::<i32>().value(0).parse::<f64>().unwrap())
+    };
+    let (sample, population) = (f.std(true).unwrap(), f.std(false).unwrap());
+    assert!(sample > population);
+    assert!(close(std_of(&summary), sample.unwrap()));
+    let whole = df.describe_as(false).unwrap();
+    assert!(close(std_of(&whole), population.unwrap()));
 }
 
 #[test]
