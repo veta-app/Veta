@@ -519,3 +519,36 @@ fn csv_large_whole_numbers_keep_their_digits() {
     assert_eq!(cells[0][1].as_deref(), Some("-123456789012345678901234"));
     assert_eq!(preview.failures, [0, 0, 0]);
 }
+
+#[test]
+fn csv_times_with_an_offset_are_in_utc() {
+    let dir = TempDir::new();
+    let path = dir.join("times.csv");
+    std::fs::write(
+        &path,
+        "offset,z,mixed,dates,local\n\
+         2026-03-29T01:30:00+01:00,2026-03-29 01:30:00Z,2026-03-29T01:30:00+01:00,2026-03-29T01:30:00Z,2026-03-29T01:30:00\n\
+         ,2026-03-29T01:30:00.5Z,2026-03-29T01:30:00,2026-03-29,2026-03-30T01:30:00\n",
+    )
+    .unwrap();
+    let preview = preview_csv(&path, &CsvOptions::default(), 10).unwrap();
+    let types: Vec<String> = preview
+        .schema
+        .fields()
+        .iter()
+        .map(|f| crate::display::type_name(f.data_type()))
+        .collect();
+    assert_eq!(
+        types,
+        [
+            "timestamp[s, UTC]",
+            "timestamp[ms, UTC]",
+            "string",
+            "string",
+            "timestamp[s]"
+        ]
+    );
+    assert_eq!(preview.failures, [0; 5]);
+    let cells = crate::display::format_batch(&preview.rows).unwrap();
+    assert_eq!(cells[0][0].as_deref(), Some("2026-03-29T00:30:00Z"));
+}

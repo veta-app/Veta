@@ -36,7 +36,7 @@ pub use csv::{convert_csv, error_column_name, preview_csv};
 pub use encoding::TextEncoding;
 use encoding::*;
 pub(crate) use export::write_export;
-pub(crate) use guess::Wholes;
+pub(crate) use guess::{Wholes, offset_type};
 pub use json::preview_json;
 pub(crate) use json::read_json_data;
 

@@ -64,6 +64,12 @@ struct Times {
 }
 
 impl Times {
+    /// Whether some times have an offset from UTC and others don't: they
+    /// can't be put in one column of times.
+    fn mixed(&self) -> bool {
+        self.offset && (self.local || self.dates)
+    }
+
     /// ISO 8601 only, as CSV import guesses: `2026-03-29`, or with a time
     /// (`2026-03-29T01:30:00.5+01:00`, or a space for the `T`).
     fn add(&mut self, text: &str) {
@@ -122,6 +128,35 @@ impl Times {
             (true, false, false) => Some(DataType::Date32),
             _ => None,
         }
+    }
+}
+
+/// The type of a CSV column whose texts arrow or [`Cast::guess`] took for
+/// times (`guessed`): in UTC when they have an offset from it, text when
+/// only some do, `None` when it stays as guessed (#371).
+///
+/// [`Cast::guess`]: crate::transforms::cast::Cast::guess
+pub(crate) fn offset_type<'a>(
+    guessed: &DataType,
+    values: impl Iterator<Item = &'a str>,
+) -> Option<DataType> {
+    let DataType::Timestamp(unit, None) = guessed else {
+        return None;
+    };
+    let mut times = Times::default();
+    for value in values {
+        // One odd value doesn't hide the others' offsets.
+        let mut one = Times::default();
+        one.add(value.trim());
+        times.dates |= one.dates;
+        times.local |= one.local;
+        times.offset |= one.offset;
+    }
+    match times.mixed() {
+        true => Some(DataType::Utf8),
+        false => times
+            .offset
+            .then(|| DataType::Timestamp(*unit, Some("UTC".into()))),
     }
 }
 

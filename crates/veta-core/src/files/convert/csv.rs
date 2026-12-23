@@ -1,7 +1,9 @@
 //! CSV import: reading text columns and converting them to their types.
 
+use super::guess::offset_type;
 use super::*;
 use crate::error::invalid;
+use arrow::array::AsArray;
 
 // CSV.
 
@@ -186,10 +188,18 @@ pub(super) fn infer_csv(path: &Path, options: &CsvOptions) -> Result<SchemaRef> 
     if let Some(format) = &options.date_format {
         guesses.push((date_type(format), Some(format.clone())));
     }
-    if fields.iter().any(|f| f.data_type() == &DataType::Utf8) {
+    let check = |t: &DataType| matches!(t, DataType::Utf8 | DataType::Timestamp(..));
+    if fields.iter().any(|f| check(f.data_type())) {
         let sample = read_csv_text(path, options, &text_schema(&schema), INFER_ROWS)?;
         for (i, field) in fields.iter_mut().enumerate() {
             let column = sample.column(i);
+            // Arrow reads times with an offset without saying they are in
+            // UTC (#371).
+            let texts = column.as_string::<i32>().iter().flatten();
+            if let Some(to) = offset_type(field.data_type(), texts) {
+                *field = Field::new(field.name(), to, true);
+                continue;
+            }
             if field.data_type() != &DataType::Utf8 || column.len() == column.null_count() {
                 continue;
             }

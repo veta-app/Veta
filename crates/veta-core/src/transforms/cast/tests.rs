@@ -268,6 +268,10 @@ fn guesses_what_text_holds() {
     assert_eq!(guess(&["31/12/25"]), date("date", "%d/%m/%y"));
     let us = "timestamp[us]";
     assert_eq!(guess(&["2026-01-03 10:20:30"]), date(us, ""));
+    let offsets = ["2026-01-03 10:20:30+01:00"];
+    assert_eq!(guess(&offsets), date("timestamp[us, UTC]", ""));
+    let mixed = ["2026-01-03 10:20:30Z", "2026-01-03 10:20:30"];
+    assert_eq!(guess(&mixed), date("string", ""));
     assert_eq!(guess(&["31/12/2025 10:20"]), date(us, "%d/%m/%Y %H:%M"));
     assert_eq!(guess(&["10:20:30"]), date("time[us]", ""));
     // Most of them, not all; and nothing clear.

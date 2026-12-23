@@ -163,6 +163,27 @@ bin: string
 big_text: string
 dict: string
 
+# Through CSV, timestamps with an offset also come back in UTC (#371).
+$ convert types.parquet types.csv
+Wrote 4 rows to types.csv
+
+$ convert types.csv types-csv.parquet
+Saved types-csv.parquet
+
+$ schema types-csv.parquet
+i8: int64
+u16: int64
+u64: uint64
+f32: float64
+dec: float64
+time: string
+dur: string
+ts_tz: timestamp[s, UTC]
+ts_ms: timestamp[s]
+bin: int64
+big_text: string
+dict: string
+
 # The format can be named when the extension doesn't say it.
 $ convert people.parquet people.txt --format ndjson
 Wrote 12 rows to people.txt

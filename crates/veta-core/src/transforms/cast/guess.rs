@@ -5,7 +5,7 @@ use arrow::array::{Array, ArrayRef, AsArray};
 use arrow::datatypes::{DataType, TimeUnit};
 
 use super::{Cast, CastOptions};
-use crate::files::convert::Wholes;
+use crate::files::convert::{Wholes, offset_type};
 
 /// Ways to write dates that aren't ISO 8601. Two-digit years first: with
 /// `%Y`, `26` would be the year 26. Where day and month could be either,
@@ -63,6 +63,11 @@ impl Cast {
             let mut wholes = Wholes::default();
             values.iter().for_each(|v| wholes.add(v));
             cast.to = wholes.large_type().unwrap_or(cast.to);
+        }
+        if cast.options.format.is_none() {
+            // Times with an offset are in UTC, and stay text when only some
+            // have one (#371).
+            cast.to = offset_type(&cast.to, values.iter().copied()).unwrap_or(cast.to);
         }
         Some(cast)
     }
