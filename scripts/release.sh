@@ -115,6 +115,10 @@ installer() { # <bin dir> <arch>
     rm -rf "$src"
 }
 
+# The oldest macOS both builds run on (Rust's own default is 10.12 for Intel);
+# make-app.sh writes it in the app too.
+export MACOSX_DEPLOYMENT_TARGET=${MACOSX_DEPLOYMENT_TARGET:-11.0}
+
 mkdir -p dist
 for target in "${targets[@]}"; do
     echo "== $target"

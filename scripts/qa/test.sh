@@ -4,6 +4,7 @@
 #   - a summary for the run's page ($GITHUB_STEP_SUMMARY, or the screen):
 #     results per test program and, for each failing test, what it printed;
 #   - if veta-cli crashed, scripts/qa/crash.sh's findings in both (#352);
+#   - on macOS, scripts/qa/macos.sh checks the .dmg and runs its app;
 #   - then the large-file scenarios (tests/scenarios/*-large: a 2 GB file),
 #     in a release build without LTO, which builds faster. On CI the debug
 #     build is deleted first to free its ~5 GB of disk. VETA_QA_LARGE=0
@@ -24,6 +25,14 @@ crashed=false
 if [[ $status -ne 0 ]] && grep -qE 'crashed with|killed by signal' qa-report.txt; then
   crashed=true
   scripts/qa/crash.sh 2>&1 | tee crash.txt
+fi
+
+mac_app=""
+if [[ "$(uname -s)" == Darwin ]] && ls dist/Veta-*.dmg >/dev/null 2>&1; then
+  echo "== macOS app" | tee -a qa-report.txt
+  scripts/qa/macos.sh 2>&1 | tee macos-app.txt | tee -a qa-report.txt
+  mac_app=${PIPESTATUS[0]}
+  [[ $mac_app -ne 0 ]] && status=1
 fi
 
 if [[ "${VETA_QA_LARGE:-1}" != 0 ]]; then
@@ -73,6 +82,14 @@ summary=${GITHUB_STEP_SUMMARY:-/dev/stdout}
     echo '| Kind | Scenario | Result | Time |'
     echo '|---|---|---|---|'
     sort "$scenarios"
+  fi
+  if [[ -n "$mac_app" ]]; then
+    echo
+    echo "### macOS app"
+    echo
+    echo "The app in the .dmg, opened on this Mac; its screenshots are in the artifact, in dist/."
+    echo
+    grep -E '^(ok|FAILED|note): ' macos-app.txt | sed 's/^/- /'
   fi
   echo
   if [[ $status -eq 0 ]]; then

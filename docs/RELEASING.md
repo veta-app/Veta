@@ -45,7 +45,12 @@ printed, and the full log. Under Artifacts (kept 90 days): the packages,
 `qa-report.txt` (the full test output; `crash.txt` too if `veta-cli`
 crashed, with a stack trace where a debugger is available) and the
 usability screenshots, to look at by hand (`tests/scenarios/ux/REVIEW.md`).
-The installers (`.exe`, `.dmg`, AppImage) are built but not run.
+On macOS, `scripts/qa/macos.sh` then mounts the `.dmg`, checks the bundle
+(signature, version, oldest macOS, libraries), and starts the app and opens
+files with it; the run's page lists the checks, and `dist/qa-macos-*.png` in
+the artifact are its screenshots, to look at by hand. Only the Apple Silicon
+package is tried; the Intel one is built by the release workflow and run
+nowhere. The Windows installer and the AppImage are built but not run.
 
 The workflow files are changed by the owner on GitHub's web page, on
 `dv`, `qa` and `pr` (`pr`, the default branch, lists the workflows that can
@@ -121,7 +126,8 @@ be run by hand); pushing them needs a token with the `workflow` scope.
   Debian 11 (glibc 2.31), so it runs on Ubuntu 20.04, Debian 11 and newer;
   a local build needs a distribution at least as new as the build machine.
 - **macOS** (`packaging/macos/make-app.sh`): unsigned, ad-hoc signed
-  `Veta.app` in a `.dmg`; on first launch use right-click → Open.
+  `Veta.app` in a `.dmg`, for macOS 11 and later. macOS blocks it the first
+  time: the README says how to allow it.
   `veta-cli` is inside the bundle (`Veta.app/Contents/MacOS/veta-cli`).
   `Info.plist` declares `.parquet` (`org.apache.parquet`), so Finder offers
   Veta for it; Finder sends files as Apple Events, which Veta doesn't read

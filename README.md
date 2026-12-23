@@ -18,6 +18,17 @@ cargo run --release -p veta-cli -- --help    # command-line help
 
 Release archives: `scripts/release.sh` (see [docs/RELEASING.md](docs/RELEASING.md)).
 
+On macOS (11 or later), open the `.dmg` and drag Veta to Applications. The
+app isn't notarized by Apple, which needs a paid certificate, so macOS blocks
+it the first time:
+
+1. Open Veta once and close the warning.
+2. Go to System Settings → Privacy & Security, scroll down to the message
+   about Veta and click **Open Anyway**.
+
+On macOS 14 and earlier, right-click Veta → Open does the same. Or, in a
+terminal: `xattr -dr com.apple.quarantine /Applications/Veta.app`.
+
 Linux needs the usual desktop libraries at runtime (present on any desktop
 install): `libxkbcommon-x11` for X11, Wayland libraries for Wayland, and a
 Vulkan or OpenGL driver.

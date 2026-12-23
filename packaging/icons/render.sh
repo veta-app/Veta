@@ -20,7 +20,9 @@ python3 - "$tmp" <<'PY'
 import struct, sys
 tmp = sys.argv[1]
 chunks = b""
-for kind, size in [(b"ic07", 128), (b"ic08", 256), (b"ic09", 512), (b"ic10", 1024)]:
+# The second row: 16, 32, 128 and 256 points on Retina screens.
+for kind, size in [(b"ic07", 128), (b"ic08", 256), (b"ic09", 512), (b"ic10", 1024),
+                   (b"ic11", 32), (b"ic12", 64), (b"ic13", 256), (b"ic14", 512)]:
     data = open(f"{tmp}/{size}.png", "rb").read()
     chunks += kind + struct.pack(">I", len(data) + 8) + data
 open("veta.icns", "wb").write(b"icns" + struct.pack(">I", len(chunks) + 8) + chunks)
