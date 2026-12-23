@@ -26,8 +26,9 @@ use arrow::compute::{SortOptions, cast, concat as concat_arrays, take};
 use arrow::datatypes::{DataType, Field, FieldRef};
 use arrow::row::{RowConverter, Rows, SortField};
 
+use super::exact::{self, Digits};
 pub use super::items::{element, filter, map};
-use super::types::{cant_compare, common, needs_text_or_null, to, whole};
+use super::types::{cant_compare, common, common_with, needs_text_or_null, to, whole};
 use super::{Eval, Expr, Function};
 use crate::Order;
 use crate::display::type_name;
@@ -110,12 +111,23 @@ enum Op {
 }
 
 #[derive(Debug)]
-struct ListFn(Op);
+struct ListFn {
+    op: Op,
+    /// The digits of the value looked for when it is a constant.
+    value: Option<Digits>,
+}
+
+impl ListFn {
+    /// The type items and the value looked for are compared as.
+    fn common(&self, item: &DataType, value: &DataType) -> Result<DataType> {
+        common_with(item, value, [None, self.value]).ok_or_else(|| cant_compare(item, value))
+    }
+}
 
 impl Function for ListFn {
     fn formula(&self, args: &[String]) -> Option<String> {
         use super::formula::{call, quoted};
-        match self.0 {
+        match self.op {
             Op::Sort(order) => {
                 let order = match order {
                     Order::Asc => "asc",
@@ -128,7 +140,7 @@ impl Function for ListFn {
     }
 
     fn name(&self) -> &str {
-        match self.0 {
+        match self.op {
             Op::Len => "len",
             Op::Get => "get",
             Op::Slice => "slice",
@@ -142,7 +154,7 @@ impl Function for ListFn {
 
     fn data_type(&self, args: &[DataType]) -> Result<DataType> {
         let item = needs_list(self.name(), &args[0])?;
-        let whole_args = match self.0 {
+        let whole_args = match self.op {
             Op::Get => &args[1..2],
             Op::Slice => &args[1..3],
             _ => &[],
@@ -156,16 +168,15 @@ impl Function for ListFn {
                 ));
             }
         }
-        if matches!(self.0, Op::Contains | Op::Find) {
-            common(item.data_type(), &args[1])
-                .ok_or_else(|| cant_compare(item.data_type(), &args[1]))?;
+        if matches!(self.op, Op::Contains | Op::Find) {
+            self.common(item.data_type(), &args[1])?;
         }
-        if matches!(self.0, Op::Sort(_) | Op::Unique)
+        if matches!(self.op, Op::Sort(_) | Op::Unique)
             && !RowConverter::supports_fields(&[SortField::new(item.data_type().clone())])
         {
             return Err(cant_compare(item.data_type(), item.data_type()));
         }
-        Ok(match self.0 {
+        Ok(match self.op {
             Op::Len | Op::Find => DataType::Int64,
             Op::Contains => DataType::Boolean,
             Op::Get => item.data_type().clone(),
@@ -183,7 +194,7 @@ impl Function for ListFn {
         let item = needs_list("list", list.data_type())?;
         let items = list.values().clone();
         let valid = |i: usize| list.is_valid(i);
-        Ok(match self.0 {
+        Ok(match self.op {
             Op::Len => Arc::new(
                 (0..at.rows)
                     .map(|i| valid(i).then(|| range(&list, i).len() as i64))
@@ -215,8 +226,7 @@ impl Function for ListFn {
                 rebuild(item, &items, rows)?
             }
             Op::Contains | Op::Find => {
-                let common =
-                    common(item.data_type(), args[1].data_type()).unwrap_or(DataType::Null);
+                let common = self.common(item.data_type(), args[1].data_type())?;
                 let options = SortOptions::default();
                 let item_rows = rows_of(&cast(&items, &common)?, options)?;
                 let value_rows = rows_of(&cast(&args[1], &common)?, options)?;
@@ -229,7 +239,7 @@ impl Function for ListFn {
                             items.is_valid(j) && item_rows.row(j) == value_rows.row(i)
                         }))
                     };
-                match self.0 {
+                match self.op {
                     Op::Contains => Arc::new(
                         (0..at.rows)
                             .map(|i| found(i).map(|f| f.is_some()))
@@ -298,7 +308,8 @@ fn clamp(at: i64, len: usize) -> usize {
 }
 
 fn call(op: Op, args: Vec<Expr>) -> Expr {
-    Expr::call(ListFn(op), args)
+    let value = args.get(1).and_then(exact::constant);
+    Expr::call(ListFn { op, value }, args)
 }
 
 /// The number of items.
@@ -498,11 +509,16 @@ impl Function for Sets {
 
 /// A list of the values in each row (nulls kept as items).
 pub fn of(values: impl IntoIterator<Item = impl Into<Expr>>) -> Expr {
-    Expr::call(Of, values.into_iter().map(Into::into).collect())
+    let values: Vec<Expr> = values.into_iter().map(Into::into).collect();
+    let constants = values.iter().map(exact::constant).collect();
+    Expr::call(Of { constants }, values)
 }
 
 #[derive(Debug)]
-struct Of;
+struct Of {
+    /// The digits of each value that is a constant number.
+    constants: Vec<Option<Digits>>,
+}
 
 impl Function for Of {
     fn formula(&self, args: &[String]) -> Option<String> {
@@ -518,6 +534,8 @@ impl Function for Of {
         for a in args {
             t = common(&t, a).ok_or_else(|| cant_compare(&t, a))?;
         }
+        let digits = self.constants.iter().copied();
+        let t = exact::lossless_type(args.iter().zip(digits)).unwrap_or(t);
         Ok(list_type(Arc::new(Field::new("item", t, true))))
     }
 

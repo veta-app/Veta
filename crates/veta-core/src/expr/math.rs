@@ -12,8 +12,9 @@
 //! Functions of decimals give decimals (`Float64`); with no real result
 //! (`sqrt(-1)`, `ln(0)`) they give NaN or infinity, or stop the step under
 //! [`Invalid::Fail`](super::Invalid::Fail). Rounding, `abs`, `sign`,
-//! `clip`, `floor_div` keep whole numbers whole; `gcd`, `lcm` and the
-//! bitwise functions take whole numbers only.
+//! `clip`, `floor_div` keep whole numbers whole, and all but `sign` and
+//! `floor_div` are exact on fixed decimals ([`super::exact::round`]);
+//! `gcd`, `lcm` and the bitwise functions take whole numbers only.
 
 use std::f64::consts::{FRAC_PI_2, PI};
 use std::sync::Arc;
@@ -22,6 +23,7 @@ use arrow::array::{Array, ArrayRef, BooleanArray, Float64Array, Int64Array};
 use arrow::compute::binary;
 use arrow::datatypes::DataType;
 
+use super::exact::round::{Exact, Op, Way};
 use super::types::{decimals, is_decimal, is_number, is_whole, needs_number, number_type, whole};
 use super::{Eval, Expr, Function};
 use crate::display::type_name;
@@ -148,12 +150,14 @@ impl Function for Whole {
     }
 }
 
-/// A function that keeps whole numbers whole: `whole` for them, `decimal`
-/// for decimals. Arguments after the first are its parameters (digits,
+/// A function that keeps whole numbers whole and fixed decimals exact:
+/// `whole` and `exact` for them, `decimal` for floats. Arguments after the first are its parameters (digits,
 /// bounds), of any number type.
 #[derive(Debug)]
 struct Keeps {
     name: &'static str,
+    /// How it is worked out on fixed decimals; `None` in floats.
+    exact: Option<Exact>,
     whole: fn(i64, &[f64]) -> Option<i64>,
     decimal: fn(f64, &[f64]) -> f64,
 }
@@ -169,10 +173,19 @@ impl Function for Keeps {
 
     fn data_type(&self, args: &[DataType]) -> Result<DataType> {
         numbers(self.name, args)?;
-        Ok(number_type(&args[0], &args[0]))
+        let exact = self.exact.as_ref().and_then(|e| e.data_type(args));
+        Ok(exact.unwrap_or_else(|| number_type(&args[0], &args[0])))
     }
 
     fn eval(&self, args: &[ArrayRef], at: &Eval) -> Result<ArrayRef> {
+        let types: Vec<DataType> = args.iter().map(|a| a.data_type().clone()).collect();
+        if let Some(exact) = &self.exact
+            && let Some(t) = exact.data_type(&types)
+        {
+            let result = exact.eval(args, &t)?;
+            at.check(self.name, args, &result)?;
+            return Ok(result);
+        }
         let params = args[1..].iter().map(decimals).collect::<Result<Vec<_>>>()?;
         let mut p = vec![0.0; params.len()];
         // Row `i`'s parameters into `p`; false if one is null.
@@ -333,13 +346,16 @@ pub(super) fn whole2(
 
 fn keeps(
     name: &'static str,
+    exact: Option<Op>,
     whole: fn(i64, &[f64]) -> Option<i64>,
     decimal: fn(f64, &[f64]) -> f64,
     args: Vec<Expr>,
 ) -> Expr {
+    let exact = exact.map(|op| Exact::new(op, &args));
     call(
         Keeps {
             name,
+            exact,
             whole,
             decimal,
         },
@@ -566,6 +582,7 @@ pub fn hypot(a: impl Into<Expr>, b: impl Into<Expr>) -> Expr {
 pub fn round(x: impl Into<Expr>, digits: impl Into<Expr>) -> Expr {
     keeps(
         "round",
+        Some(Op::Places(Way::Nearest)),
         |x, p| round_whole(x, p[0], f64::round),
         |x, p| round_decimal(x, p[0], f64::round),
         vec![x.into(), digits.into()],
@@ -576,6 +593,7 @@ pub fn round(x: impl Into<Expr>, digits: impl Into<Expr>) -> Expr {
 pub fn round_up(x: impl Into<Expr>, digits: impl Into<Expr>) -> Expr {
     keeps(
         "round_up",
+        Some(Op::Places(Way::AwayFromZero)),
         |x, p| round_whole(x, p[0], away),
         |x, p| round_decimal(x, p[0], away),
         vec![x.into(), digits.into()],
@@ -586,6 +604,7 @@ pub fn round_up(x: impl Into<Expr>, digits: impl Into<Expr>) -> Expr {
 pub fn round_down(x: impl Into<Expr>, digits: impl Into<Expr>) -> Expr {
     keeps(
         "round_down",
+        Some(Op::Places(Way::TowardsZero)),
         |x, p| round_whole(x, p[0], f64::trunc),
         |x, p| round_decimal(x, p[0], f64::trunc),
         vec![x.into(), digits.into()],
@@ -596,6 +615,7 @@ pub fn round_down(x: impl Into<Expr>, digits: impl Into<Expr>) -> Expr {
 pub fn round_to(x: impl Into<Expr>, multiple: impl Into<Expr>) -> Expr {
     keeps(
         "round_to",
+        Some(Op::Multiple),
         |x, p| {
             let m = p[0];
             let r = sig15(x as f64 / m).round() * m;
@@ -610,6 +630,7 @@ pub fn round_to(x: impl Into<Expr>, multiple: impl Into<Expr>) -> Expr {
 pub fn round_sig(x: impl Into<Expr>, figures: impl Into<Expr>) -> Expr {
     keeps(
         "round_sig",
+        Some(Op::Figures),
         |x, p| {
             let digits = p[0] - (x.unsigned_abs() as f64).log10().floor() - 1.0;
             match x {
@@ -627,17 +648,35 @@ pub fn round_sig(x: impl Into<Expr>, figures: impl Into<Expr>) -> Expr {
 
 /// The largest whole value not above `x`.
 pub fn floor(x: impl Into<Expr>) -> Expr {
-    keeps("floor", same, |x, _| x.floor(), vec![x.into()])
+    keeps(
+        "floor",
+        Some(Op::Places(Way::Down)),
+        same,
+        |x, _| x.floor(),
+        vec![x.into()],
+    )
 }
 
 /// The smallest whole value not below `x`.
 pub fn ceil(x: impl Into<Expr>) -> Expr {
-    keeps("ceil", same, |x, _| x.ceil(), vec![x.into()])
+    keeps(
+        "ceil",
+        Some(Op::Places(Way::Up)),
+        same,
+        |x, _| x.ceil(),
+        vec![x.into()],
+    )
 }
 
 /// `x` without its decimals (towards zero).
 pub fn trunc(x: impl Into<Expr>) -> Expr {
-    keeps("trunc", same, |x, _| x.trunc(), vec![x.into()])
+    keeps(
+        "trunc",
+        Some(Op::Places(Way::TowardsZero)),
+        same,
+        |x, _| x.trunc(),
+        vec![x.into()],
+    )
 }
 
 fn away(x: f64) -> f64 {
@@ -695,6 +734,7 @@ fn round_whole(x: i64, digits: f64, how: fn(f64) -> f64) -> Option<i64> {
 pub fn abs(x: impl Into<Expr>) -> Expr {
     keeps(
         "abs",
+        Some(Op::Abs),
         |x, _| x.checked_abs(),
         |x, _| x.abs(),
         vec![x.into()],
@@ -705,6 +745,7 @@ pub fn abs(x: impl Into<Expr>) -> Expr {
 pub fn sign(x: impl Into<Expr>) -> Expr {
     keeps(
         "sign",
+        None,
         |x, _| Some(x.signum()),
         |x, _| match x {
             x if x.is_nan() || x == 0.0 => x,
@@ -718,6 +759,7 @@ pub fn sign(x: impl Into<Expr>) -> Expr {
 pub fn clip(x: impl Into<Expr>, low: impl Into<Expr>, high: impl Into<Expr>) -> Expr {
     keeps(
         "clip",
+        Some(Op::Clip),
         |x, p| {
             let v = (x as f64).clamp(p[0].min(p[1]), p[1].max(p[0]));
             Some(match v == x as f64 {

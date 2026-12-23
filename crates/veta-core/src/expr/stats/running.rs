@@ -6,20 +6,28 @@
 
 use std::sync::Arc;
 
-use arrow::array::{Array, ArrayRef, Float64Array, Int64Array};
-use arrow::datatypes::DataType;
+use arrow::array::{Array, ArrayRef, Decimal256Array, Float64Array, Int64Array};
+use arrow::compute::shift;
+use arrow::datatypes::{DataType, i256};
 use arrow::row::{RowConverter, SortField};
 
+use super::super::exact;
 use super::super::math::numbers;
 use super::super::types::{cant_compare, decimals, is_decimal, whole};
 use super::super::{Carry, Eval, Function, Pass};
 use super::across::Of;
-use super::windows::{decimals_in_one_pass, whole_in_one_pass};
+use super::windows::{decimals_in_one_pass, exact_in_one_pass, whole_in_one_pass};
 use crate::error::{Result, invalid};
 
 /// Whether `t` computes as whole numbers.
 fn is_whole_type(t: &DataType) -> bool {
     !is_decimal(t)
+}
+
+/// The type of statistic `of` of values of type `t`.
+fn kept_type(of: Of, t: &DataType) -> DataType {
+    of.exact_type([(t, None)].into_iter())
+        .unwrap_or_else(|| of.data_type(is_whole_type(t)))
 }
 
 /// A running statistic: sum, product, min, max or count so far.
@@ -48,7 +56,7 @@ impl Function for Cum {
             return Ok(DataType::Int64);
         }
         numbers(self.name(), args)?;
-        Ok(self.of.data_type(is_whole_type(&args[0])))
+        Ok(kept_type(self.of, &args[0]))
     }
 
     fn whole_column(&self) -> bool {
@@ -60,6 +68,7 @@ impl Function for Cum {
             of: self.of,
             count: 0,
             whole: None,
+            exact: None,
             decimal: None,
         })))
     }
@@ -69,6 +78,7 @@ impl Function for Cum {
             of: self.of,
             count: 0,
             whole: None,
+            exact: None,
             decimal: None,
         };
         state.next(args, at)
@@ -82,6 +92,8 @@ struct CumState {
     /// For whole numbers: `None` before the first value, `Some(None)`
     /// after an overflow (no running value from there).
     whole: Option<Option<i64>>,
+    /// The same for fixed decimals.
+    exact: Option<Option<i256>>,
     decimal: Option<f64>,
 }
 
@@ -119,6 +131,22 @@ impl Carry for CumState {
                         .collect::<Int64Array>(),
                 )
             }
+            t if exact::is_fixed(&t) => {
+                let so_far = &mut self.exact;
+                let values = exact::wide(x, &t)?
+                    .iter()
+                    .map(|v| {
+                        let v = v?;
+                        let next = match *so_far {
+                            None => Some(v),
+                            Some(acc) => acc.and_then(|acc| of.of_exact(&[acc, v])),
+                        };
+                        *so_far = Some(next);
+                        next
+                    })
+                    .collect::<Decimal256Array>();
+                exact::narrow(values, &t)?
+            }
             _ => {
                 let so_far = &mut self.decimal;
                 Arc::new(
@@ -149,6 +177,16 @@ pub(super) struct Diff {
     pub(super) pct: bool,
 }
 
+impl Diff {
+    /// The type of a difference of fixed decimals.
+    fn exact_type(&self, t: &DataType) -> Option<DataType> {
+        match self.pct {
+            true => None,
+            false => exact::arith_type(exact::Op::Sub, [t, t], [None, None]),
+        }
+    }
+}
+
 impl Function for Diff {
     fn formula(&self, args: &[String]) -> Option<String> {
         let n = crate::expr::formula::number(self.n);
@@ -168,7 +206,7 @@ impl Function for Diff {
     fn data_type(&self, args: &[DataType]) -> Result<DataType> {
         numbers(self.name(), args)?;
         Ok(match self.pct || is_decimal(&args[0]) {
-            true => DataType::Float64,
+            true => self.exact_type(&args[0]).unwrap_or(DataType::Float64),
             false => DataType::Int64,
         })
     }
@@ -202,6 +240,10 @@ impl Function for Diff {
                         .map(|i| value(i)?.checked_sub(value(before(i)?)?))
                         .collect::<Int64Array>(),
                 )
+            }
+            t if exact::is_fixed(&t) => {
+                let then = shift(x, self.n)?;
+                exact::arith(exact::Op::Sub, x, &then, [None, None], &t)?
             }
             _ => {
                 let x = decimals(x)?;
@@ -354,7 +396,7 @@ impl Function for Rolling {
         if self.window == 0 {
             return Err(invalid!(FormulaTooSmall, what = "window", min = 1));
         }
-        Ok(self.of.data_type(is_whole_type(&args[0])))
+        Ok(kept_type(self.of, &args[0]))
     }
 
     fn whole_column(&self) -> bool {
@@ -395,6 +437,27 @@ impl Function for Rolling {
                         .collect(),
                 };
                 Arc::new(Int64Array::from(out))
+            }
+            t if exact::is_fixed(&t) => {
+                let x = exact::wide(x, &t)?;
+                let mut values = Vec::with_capacity(size);
+                let out = match exact_in_one_pass(self.of, &x, w) {
+                    Some(out) => out,
+                    None => (0..x.len())
+                        .map(|i| {
+                            (i + 1 >= w).then(|| {
+                                values.clear();
+                                values.extend(
+                                    (i + 1 - w..=i)
+                                        .filter(|&j| x.is_valid(j))
+                                        .map(|j| x.value(j)),
+                                );
+                                self.of.of_exact(&values)
+                            })?
+                        })
+                        .collect(),
+                };
+                exact::narrow(Decimal256Array::from(out), &t)?
             }
             _ => {
                 let x = decimals(x)?;

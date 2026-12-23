@@ -13,6 +13,7 @@ use arrow::array::{Array, ArrayRef, BooleanArray, Scalar, StringArray, UInt64Arr
 use arrow::compute::kernels::cmp;
 use arrow::datatypes::DataType;
 
+use super::exact;
 use super::types::{compared, to};
 use super::{Expr, Kind};
 
@@ -263,7 +264,11 @@ fn compare_value(order: Order, c: &ColumnStats, v: &ArrayRef, groups: usize) -> 
         // A comparison with null is null: true nowhere.
         return Some(Cond::constant(false, groups));
     }
-    let t = compared(c.min.data_type(), v.data_type())?;
+    let t = compared(
+        c.min.data_type(),
+        v.data_type(),
+        [None, exact::value_digits(v)],
+    )?;
     if is_float(&t) {
         let as_float = to(v, &DataType::Float64).ok()?;
         let value = as_float
@@ -307,7 +312,7 @@ fn compare_value(order: Order, c: &ColumnStats, v: &ArrayRef, groups: usize) -> 
 /// the highest `a` is above the lowest `b`, and holds where the lowest `a`
 /// is above the highest `b`.
 fn compare_columns(order: Order, a: &ColumnStats, b: &ColumnStats, groups: usize) -> Option<Cond> {
-    let t = compared(a.min.data_type(), b.min.data_type())?;
+    let t = compared(a.min.data_type(), b.min.data_type(), [None, None])?;
     if t.is_nested() || t == DataType::Null {
         return None;
     }

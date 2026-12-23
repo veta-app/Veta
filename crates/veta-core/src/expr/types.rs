@@ -1,7 +1,8 @@
 //! Which types go together in expressions, and converting values to them.
 //!
 //! Whole numbers of any width compute as `Int64`, decimals (floats and
-//! fixed decimals) as `Float64`, text as `Utf8`. Null fits any type.
+//! fixed decimals) as `Float64` unless the function is exact on fixed
+//! decimals ([`super::exact`]), text as `Utf8`. Null fits any type.
 
 use std::collections::HashMap;
 
@@ -12,6 +13,7 @@ use arrow::compute::{cast, prep_null_mask_filter};
 use arrow::datatypes::DataType;
 use arrow::util::display::{ArrayFormatter, FormatOptions};
 
+use super::exact::{self, Digits};
 use crate::display::type_name;
 use crate::error::{Error, Result, invalid};
 use crate::values::is_text;
@@ -44,13 +46,17 @@ pub(super) fn number_type(a: &DataType, b: &DataType) -> DataType {
 }
 
 /// The type two values are compared or chosen between as, if any: numbers
-/// as [`number_type`], text as `Utf8`, a date with a time as the time;
+/// as a fixed decimal that holds both ([`exact::lossless_type`]) or as
+/// [`number_type`], text as `Utf8`, a date with a time as the time;
 /// otherwise only the same type.
 pub(super) fn common(a: &DataType, b: &DataType) -> Option<DataType> {
     use DataType::*;
     Some(match (a, b) {
         (Null, t) | (t, Null) => t.clone(),
-        (a, b) if is_number(a) && is_number(b) => number_type(a, b),
+        (a, b) if is_number(a) && is_number(b) => {
+            exact::lossless_type([(a, None), (b, None)].into_iter())
+                .unwrap_or_else(|| number_type(a, b))
+        }
         (a, b) if is_text(a) && is_text(b) => Utf8,
         (Date32 | Date64, t @ Timestamp(..)) | (t @ Timestamp(..), Date32 | Date64) => t.clone(),
         (a, b) if a == b => a.clone(),
@@ -58,12 +64,27 @@ pub(super) fn common(a: &DataType, b: &DataType) -> Option<DataType> {
     })
 }
 
-/// The type `a` and `b` are compared as: their common type, or a date,
+/// [`common`], given the digits of `a` and `b` when they are constants:
+/// `0.95` with a fixed decimal is one too.
+pub(super) fn common_with(
+    a: &DataType,
+    b: &DataType,
+    constants: [Option<Digits>; 2],
+) -> Option<DataType> {
+    exact::lossless_type([a, b].into_iter().zip(constants)).or_else(|| common(a, b))
+}
+
+/// The type `a` and `b` (with the digits of `constants`, as in
+/// [`common_with`]) are compared as: their common type, or a date,
 /// time or true/false type when the other is text, read as that type
 /// (`[day] = "2024-01-31"`); a struct, list or map with text reads the
 /// text as JSON (`[point] = "{\"x\": 1}"`).
-pub(super) fn compared(a: &DataType, b: &DataType) -> Option<DataType> {
-    common(a, b).or_else(|| match (a, b) {
+pub(super) fn compared(
+    a: &DataType,
+    b: &DataType,
+    constants: [Option<Digits>; 2],
+) -> Option<DataType> {
+    common_with(a, b, constants).or_else(|| match (a, b) {
         (t, u) | (u, t)
             if is_text(u) && (t.is_temporal() || t.is_nested() || *t == DataType::Boolean) =>
         {

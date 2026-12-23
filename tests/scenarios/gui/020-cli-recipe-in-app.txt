@@ -17,12 +17,12 @@ $ steps
 7. Added column ref = concat_with("-", upper(left([customer], 3)), pad_start(cast([order_id] - 1000, "string"), 3, "0"))
 8. Kept 9 columns
 $ show 0-3
-row │ ref      │ day        │ month   │ weekday │ due        │ qty   │ size   │ net     │ running
-    │ string   │ date       │ string  │ int64   │ date       │ int32 │ string │ float64 │ float64
-0   │ ▸STA-013 │ 2026-01-02 │ 2026-01 │ 5       │ 2026-02-01 │ 8     │ large  │ 6.46    │ 6.46
-1   │ HOO-026  │ 2026-01-03 │ 2026-01 │ 6       │ 2026-02-02 │ 6     │ medium │ 39.15   │ 45.61
-2   │ UMB-039  │ 2026-01-04 │ 2026-01 │ 7       │ 2026-02-03 │ 4     │ medium │ 62.9    │ 108.50999999999999
-3   │ STA-001  │ 2026-01-08 │ 2026-01 │ 4       │ 2026-02-07 │ 5     │ medium │ 34.44   │ 142.95
+row │ ref      │ day        │ month   │ weekday │ due        │ qty   │ size   │ net            │ running
+    │ string   │ date       │ string  │ int64   │ date       │ int32 │ string │ decimal(37, 2) │ decimal(38, 2)
+0   │ ▸STA-013 │ 2026-01-02 │ 2026-01 │ 5       │ 2026-02-01 │ 8     │ large  │ 6.46           │ 6.46
+1   │ HOO-026  │ 2026-01-03 │ 2026-01 │ 6       │ 2026-02-02 │ 6     │ medium │ 39.15          │ 45.61
+2   │ UMB-039  │ 2026-01-04 │ 2026-01 │ 7       │ 2026-02-03 │ 4     │ medium │ 62.90          │ 108.51
+3   │ STA-001  │ 2026-01-08 │ 2026-01 │ 4       │ 2026-02-07 │ 5     │ medium │ 34.44          │ 142.95
 (40 rows)
 
 # Net without the discount: the running total, computed from net, follows.
@@ -44,12 +44,12 @@ $ steps
 7. Added column ref = concat_with("-", upper(left([customer], 3)), pad_start(cast([order_id] - 1000, "string"), 3, "0"))
 8. Kept 9 columns
 $ show 0-3
-row │ ref      │ day        │ month   │ weekday │ due        │ qty   │ size   │ net     │ running
-    │ string   │ date       │ string  │ int64   │ date       │ int32 │ string │ float64 │ float64
-0   │ ▸STA-013 │ 2026-01-02 │ 2026-01 │ 5       │ 2026-02-01 │ 8     │ large  │ 6.8     │ 6.8
-1   │ HOO-026  │ 2026-01-03 │ 2026-01 │ 6       │ 2026-02-02 │ 6     │ medium │ 43.5    │ 50.3
-2   │ UMB-039  │ 2026-01-04 │ 2026-01 │ 7       │ 2026-02-03 │ 4     │ medium │ 74.0    │ 124.3
-3   │ STA-001  │ 2026-01-08 │ 2026-01 │ 4       │ 2026-02-07 │ 5     │ medium │ 36.25   │ 160.55
+row │ ref      │ day        │ month   │ weekday │ due        │ qty   │ size   │ net            │ running
+    │ string   │ date       │ string  │ int64   │ date       │ int32 │ string │ decimal(18, 2) │ decimal(38, 2)
+0   │ ▸STA-013 │ 2026-01-02 │ 2026-01 │ 5       │ 2026-02-01 │ 8     │ large  │ 6.80           │ 6.80
+1   │ HOO-026  │ 2026-01-03 │ 2026-01 │ 6       │ 2026-02-02 │ 6     │ medium │ 43.50          │ 50.30
+2   │ UMB-039  │ 2026-01-04 │ 2026-01 │ 7       │ 2026-02-03 │ 4     │ medium │ 74.00          │ 124.30
+3   │ STA-001  │ 2026-01-08 │ 2026-01 │ 4       │ 2026-02-07 │ 5     │ medium │ 36.25          │ 160.55
 (40 rows)
 
 # Saved as a copy and read back.

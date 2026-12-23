@@ -5,10 +5,13 @@
 
 use std::sync::Arc;
 
-use arrow::array::{Array, ArrayRef, Float64Array, Int64Array, new_null_array};
+use arrow::array::{
+    Array, ArrayRef, ArrowNativeTypeOp, Decimal256Array, Float64Array, Int64Array, new_null_array,
+};
 use arrow::compute::sum_checked;
-use arrow::datatypes::DataType;
+use arrow::datatypes::{DataType, i256};
 
+use super::super::exact;
 use super::super::math::numbers;
 use super::super::types::{decimals, is_decimal, is_number, is_whole, needs_number, whole};
 use super::super::{Eval, Function, Partial, Pass, downcast};
@@ -78,6 +81,7 @@ impl Function for Total {
         }
         Ok(match self.stat {
             Stat::Sum if is_whole(t) || *t == DataType::Null => DataType::Int64,
+            Stat::Sum => exact::sum_type([(t, None)].into_iter()).unwrap_or(DataType::Float64),
             _ => DataType::Float64,
         })
     }
@@ -109,8 +113,9 @@ struct TotalPart {
     stat: Stat,
     /// The result's type.
     to: DataType,
-    /// Whole numbers summed exactly: `None` after an overflow.
-    whole_sum: Option<i64>,
+    /// Whole numbers or fixed decimals summed exactly: `None` after an
+    /// overflow.
+    exact_sum: Option<i256>,
     aggregate: Aggregate,
     /// Decimals that are NaN or infinite, which the statistics of the
     /// frame leave out but IEEE 754 doesn't.
@@ -132,10 +137,22 @@ impl TotalPart {
         Ok(Self {
             stat,
             to: to.clone(),
-            whole_sum: Some(0),
+            exact_sum: Some(i256::ZERO),
             aggregate: Aggregate::new(needs, aggregate_type, name)?,
             not_finite: Vec::new(),
         })
+    }
+
+    /// Whether it is a sum of whole numbers or fixed decimals.
+    fn sums_exactly(&self) -> bool {
+        self.stat == Stat::Sum && self.to != DataType::Float64
+    }
+
+    fn add_exactly(&mut self, sum: Option<i256>) {
+        self.exact_sum = self
+            .exact_sum
+            .zip(sum)
+            .and_then(|(a, b)| a.add_checked(b).ok());
     }
 
     /// Whether NaN and infinity follow IEEE 754 for it.
@@ -153,10 +170,14 @@ impl Partial for TotalPart {
         if x.data_type() == &DataType::Null {
             return Ok(());
         }
-        if self.stat == Stat::Sum && self.to == DataType::Int64 {
-            // Exact, null on overflow.
-            let sum = sum_checked(&whole(x)?).ok().map(|s| s.unwrap_or(0));
-            self.whole_sum = self.whole_sum.zip(sum).and_then(|(a, b)| a.checked_add(b));
+        if self.sums_exactly() {
+            let sum = match self.to {
+                DataType::Int64 => sum_checked(&whole(x)?)
+                    .ok()
+                    .map(|s| i256::from(s.unwrap_or(0))),
+                _ => exact::sum(x, &self.to)?,
+            };
+            self.add_exactly(sum);
             return Ok(());
         }
         if self.ieee() && is_decimal(x.data_type()) {
@@ -169,10 +190,7 @@ impl Partial for TotalPart {
 
     fn merge(&mut self, later: Box<dyn Partial>) -> Result<()> {
         let later = downcast::<TotalPart>(later)?;
-        self.whole_sum = self
-            .whole_sum
-            .zip(later.whole_sum)
-            .and_then(|(a, b)| a.checked_add(b));
+        self.add_exactly(later.exact_sum);
         self.not_finite.extend(later.not_finite);
         self.aggregate.merge(later.aggregate)
     }
@@ -185,8 +203,15 @@ impl Partial for TotalPart {
         if self.to == DataType::Null {
             return Ok(new_null_array(&DataType::Null, 1));
         }
-        if self.stat == Stat::Sum && self.to == DataType::Int64 {
-            return Ok(Arc::new(Int64Array::from(vec![self.whole_sum])));
+        if self.sums_exactly() {
+            let sum = self.exact_sum;
+            return match self.to {
+                DataType::Int64 => {
+                    let sum = sum.and_then(|s| i64::try_from(s.to_i128()?).ok());
+                    Ok(Arc::new(Int64Array::from(vec![sum])))
+                }
+                _ => exact::narrow(Decimal256Array::from(vec![sum]), &self.to),
+            };
         }
         if !self.not_finite.is_empty() {
             return Ok(Arc::new(Float64Array::from(vec![self.ieee_value()?])));

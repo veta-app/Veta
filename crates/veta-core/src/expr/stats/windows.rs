@@ -6,7 +6,8 @@
 use std::cmp::{Ordering, Reverse};
 use std::collections::{BinaryHeap, VecDeque};
 
-use arrow::array::{Array, Float64Array, Int64Array};
+use arrow::array::{Array, ArrowNativeTypeOp, Decimal256Array, Float64Array, Int64Array};
+use arrow::datatypes::i256;
 
 use super::across::Of;
 use crate::stats::variance_of;
@@ -35,6 +36,36 @@ pub(super) fn whole_in_one_pass(of: Of, x: &Int64Array, w: usize) -> Option<Vec<
             Some(out)
         }
         Of::Min | Of::Max => Some(extremes(x.len(), w, value, i64::cmp, of == Of::Max)),
+        _ => None,
+    }
+}
+
+/// [`whole_in_one_pass`] of fixed decimals of one scale; `None` too when a
+/// sum leaves 256 bits.
+pub(super) fn exact_in_one_pass(
+    of: Of,
+    x: &Decimal256Array,
+    w: usize,
+) -> Option<Vec<Option<i256>>> {
+    let value = |i: usize| x.is_valid(i).then(|| x.value(i));
+    match of {
+        Of::Sum => {
+            let (mut sum, mut count) = (i256::ZERO, 0usize);
+            let mut out = Vec::with_capacity(x.len());
+            for i in 0..x.len() {
+                if let Some(v) = value(i) {
+                    sum = sum.add_checked(v).ok()?;
+                    count += 1;
+                }
+                if let Some(v) = i.checked_sub(w).and_then(value) {
+                    sum = sum.sub_checked(v).ok()?;
+                    count -= 1;
+                }
+                out.push((i + 1 >= w && count > 0).then_some(sum));
+            }
+            Some(out)
+        }
+        Of::Min | Of::Max => Some(extremes(x.len(), w, value, i256::cmp, of == Of::Max)),
         _ => None,
     }
 }

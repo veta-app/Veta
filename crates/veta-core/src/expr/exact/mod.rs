@@ -2,12 +2,16 @@
 //! decimals, whole numbers and constants give a fixed decimal wide enough
 //! for every result, and choosing between them (`fill_null`, `when`) keeps
 //! all their digits. With a float among them the result is a float.
+//! Rounding ([`round`]), minimums, maximums, sums and comparisons are exact
+//! too (decision 142).
+
+pub(super) mod round;
 
 use std::sync::Arc;
 
-use arrow::array::{Array, ArrayRef, ArrowNativeTypeOp, AsArray, PrimitiveArray};
-use arrow::compute::try_binary;
-use arrow::datatypes::{DataType, Decimal128Type, Decimal256Type, DecimalType};
+use arrow::array::{Array, ArrayRef, ArrowNativeTypeOp, AsArray, Decimal256Array, PrimitiveArray};
+use arrow::compute::{sum_checked, try_binary};
+use arrow::datatypes::{DataType, Decimal128Type, Decimal256Type, DecimalType, i256};
 
 use super::types::{decimals, is_whole, to, whole};
 use super::{Expr, Kind};
@@ -115,27 +119,7 @@ impl Digits {
 pub(super) fn constant(expr: &Expr) -> Option<Digits> {
     let digits = match &expr.0 {
         Kind::Formula(_, expr) => return constant(expr),
-        Kind::Value(value) if value.is_null(0) => return None,
-        Kind::Value(value) if is_whole(value.data_type()) => {
-            let whole = whole(value).ok()?;
-            return whole.is_valid(0).then(|| Digits {
-                whole: whole.value(0).unsigned_abs().to_string().len() as i16,
-                scale: 0,
-            });
-        }
-        Kind::Value(value) if value.data_type().is_floating() => {
-            let value = decimals(value).ok()?.value(0);
-            if !value.is_finite() {
-                return None;
-            }
-            // The fewest digits that read back as the same number.
-            let text = value.abs().to_string();
-            let (whole, fraction) = text.split_once('.').unwrap_or((&text, ""));
-            Digits {
-                whole: whole.trim_start_matches('0').len() as i16,
-                scale: fraction.len() as i16,
-            }
-        }
+        Kind::Value(value) => return value_digits(value),
         Kind::Call(function, args) => match (function.name(), args.as_slice()) {
             ("-", [a]) => return constant(a),
             ("+", [a, b]) => constant(a)?.after(Op::Add, constant(b)?),
@@ -148,7 +132,50 @@ pub(super) fn constant(expr: &Expr) -> Option<Digits> {
     (digits.total() <= i16::from(FLOAT_DIGITS)).then_some(digits)
 }
 
-fn is_fixed(t: &DataType) -> bool {
+/// [`constant`]'s digits of `value` (an array of one value).
+pub(super) fn value_digits(value: &ArrayRef) -> Option<Digits> {
+    if value.is_null(0) {
+        return None;
+    }
+    if is_whole(value.data_type()) {
+        let whole = whole(value).ok()?;
+        return whole.is_valid(0).then(|| Digits {
+            whole: whole.value(0).unsigned_abs().to_string().len() as i16,
+            scale: 0,
+        });
+    }
+    if !value.data_type().is_floating() {
+        return None;
+    }
+    let value = decimals(value).ok()?.value(0);
+    if !value.is_finite() {
+        return None;
+    }
+    // The fewest digits that read back as the same number.
+    let text = value.abs().to_string();
+    let (whole, fraction) = text.split_once('.').unwrap_or((&text, ""));
+    let digits = Digits {
+        whole: whole.trim_start_matches('0').len() as i16,
+        scale: fraction.len() as i16,
+    };
+    (digits.total() <= i16::from(FLOAT_DIGITS)).then_some(digits)
+}
+
+/// Enough digits for each of `values` that isn't null, all constants;
+/// `None` if one has too many.
+pub(super) fn values_digits(values: &ArrayRef) -> Option<Digits> {
+    if !values.data_type().is_floating() {
+        return None;
+    }
+    let mut digits: Option<Digits> = None;
+    for i in (0..values.len()).filter(|&i| values.is_valid(i)) {
+        let more = value_digits(&values.slice(i, 1))?;
+        digits = Some(digits.map_or(more, |d| d.either(more)));
+    }
+    digits
+}
+
+pub(super) fn is_fixed(t: &DataType) -> bool {
     matches!(t, DataType::Decimal128(..) | DataType::Decimal256(..))
 }
 
@@ -187,6 +214,92 @@ pub(super) fn common_type<'a>(
     digits.into_iter().reduce(Digits::either)?.data_type(wide)
 }
 
+/// [`common_type`] that is never too narrow for a value, to compare or
+/// choose without losing any: 76 digits when 38 aren't enough, `None` past
+/// that.
+pub(super) fn lossless_type<'a>(
+    args: impl Iterator<Item = (&'a DataType, Option<Digits>)> + Clone,
+) -> Option<DataType> {
+    let digits = all_digits(args.clone())?
+        .into_iter()
+        .reduce(Digits::either)?;
+    let wide = args
+        .clone()
+        .any(|(t, _)| matches!(t, DataType::Decimal256(..)))
+        || digits.total() > i16::from(Decimal128Type::MAX_PRECISION);
+    match digits.total() <= i16::from(Decimal256Type::MAX_PRECISION) {
+        true => digits.data_type(wide),
+        false => None,
+    }
+}
+
+/// The decimal type of a sum of values of `args` types: the most digits,
+/// as there may be any number of them.
+pub(super) fn sum_type<'a>(
+    args: impl Iterator<Item = (&'a DataType, Option<Digits>)> + Clone,
+) -> Option<DataType> {
+    let t = lossless_type(args)?;
+    widest(Digits::of_type(&t)?, matches!(t, DataType::Decimal256(..)))
+}
+
+/// The decimal type with `digits`' scale and the most digits.
+fn widest(digits: Digits, wide: bool) -> Option<DataType> {
+    let scale = i8::try_from(digits.scale).ok()?;
+    Some(match wide {
+        true => DataType::Decimal256(Decimal256Type::MAX_PRECISION, scale),
+        false => DataType::Decimal128(Decimal128Type::MAX_PRECISION, scale),
+    })
+}
+
+/// `x` as decimals of `scale` digits after the point and the most digits.
+fn read<T: DecimalType>(x: &ArrayRef, scale: i8) -> Result<PrimitiveArray<T>> {
+    let x = to(x, &T::TYPE_CONSTRUCTOR(T::MAX_PRECISION, scale))?;
+    Ok(x.as_primitive::<T>().clone())
+}
+
+/// `values` as decimals of `precision` and `scale`; one of too many digits
+/// is null.
+fn finish<T: DecimalType>(values: PrimitiveArray<T>, precision: u8, scale: i8) -> Result<ArrayRef> {
+    let values = match precision == T::MAX_PRECISION {
+        // The only width a result may not fit.
+        true => values.null_if_overflow_precision(precision),
+        false => values,
+    };
+    Ok(Arc::new(values.with_precision_and_scale(precision, scale)?))
+}
+
+fn scale_of(t: &DataType) -> i8 {
+    match t {
+        DataType::Decimal128(_, s) | DataType::Decimal256(_, s) => *s,
+        _ => 0,
+    }
+}
+
+/// `x`'s values in 256 bits at the scale of the decimal type `t`, for
+/// statistics.
+pub(super) fn wide(x: &ArrayRef, t: &DataType) -> Result<Decimal256Array> {
+    read::<Decimal256Type>(x, scale_of(t))
+}
+
+/// [`wide`] values as the decimal type `t`; one that doesn't fit is null.
+pub(super) fn narrow(values: Decimal256Array, t: &DataType) -> Result<ArrayRef> {
+    let values = finish(values, Decimal256Type::MAX_PRECISION, scale_of(t))?;
+    to(&values, t)
+}
+
+/// The sum of `x`'s values at the scale of the decimal type `t`; `None`
+/// when it is too large.
+pub(super) fn sum(x: &ArrayRef, t: &DataType) -> Result<Option<i256>> {
+    if let DataType::Decimal128(_, scale) = t
+        && let Ok(sum) = sum_checked(&read::<Decimal128Type>(x, *scale)?)
+    {
+        return Ok(Some(i256::from_i128(sum.unwrap_or(0))));
+    }
+    Ok(sum_checked(&wide(x, t)?)
+        .ok()
+        .map(|sum| sum.unwrap_or(i256::ZERO)))
+}
+
 /// `a op b` as the decimal type `t` ([`arith_type`]); a result that doesn't
 /// fit is null.
 pub(super) fn arith(
@@ -218,8 +331,7 @@ fn arith_as<T: DecimalType>(
             (Op::Mul, Some(digits)) => digits.scale as i8,
             _ => scale,
         };
-        let x = to(x, &T::TYPE_CONSTRUCTOR(T::MAX_PRECISION, at))?;
-        Ok(x.as_primitive::<T>().clone())
+        self::read::<T>(x, at)
     };
     let (a, b) = (read(a, constants[0])?, read(b, constants[1])?);
     let f = match op {
@@ -232,12 +344,7 @@ fn arith_as<T: DecimalType>(
         // Row by row, an overflow is null.
         Err(_) => a.iter().zip(&b).map(|(a, b)| f(a?, b?).ok()).collect(),
     };
-    let result = match precision == T::MAX_PRECISION {
-        // The only width a result may not fit.
-        true => result.null_if_overflow_precision(precision),
-        false => result,
-    };
-    Ok(Arc::new(result.with_precision_and_scale(precision, scale)?))
+    finish(result, precision, scale)
 }
 
 #[cfg(test)]

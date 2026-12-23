@@ -81,6 +81,11 @@ impl Function for FillNull {
     }
 }
 
+/// Whether values of type `t` can be NaN.
+fn has_nan(t: &DataType) -> bool {
+    is_decimal(t) && !exact::is_fixed(t)
+}
+
 /// `a`, or `b` where `a` is NaN.
 #[derive(Debug)]
 struct FillNan;
@@ -104,16 +109,18 @@ impl Function for FillNan {
                 ));
             }
         }
-        Ok(match is_decimal(&args[0]) {
+        Ok(match has_nan(&args[0]) {
             true => DataType::Float64,
+            false if is_decimal(&args[0]) => args[0].clone(),
             false => computed(&args[0]),
         })
     }
 
     fn eval(&self, args: &[ArrayRef], _at: &Eval) -> Result<ArrayRef> {
-        if !is_decimal(args[0].data_type()) {
-            // Whole numbers have no NaN.
-            return to(&args[0], &computed(args[0].data_type()));
+        if !has_nan(args[0].data_type()) {
+            // Whole numbers and fixed decimals have no NaN.
+            let t = self.data_type(&[args[0].data_type().clone()])?;
+            return to(&args[0], &t);
         }
         let (a, b) = (decimals(&args[0])?, decimals(&args[1])?);
         let nan: BooleanArray = a.iter().map(|v| Some(v.is_some_and(f64::is_nan))).collect();
