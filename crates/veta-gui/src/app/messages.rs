@@ -178,7 +178,10 @@ impl Message {
             M::Menu(item) => (Info, format!("menu {item:?}")),
             M::CloseMenu => (Debug, "menu closed".into()),
             M::FilesPicked(files) => (Info, format!("{} files chosen to open", files.len())),
-            M::Remote(files) => (Info, format!("{} files from another launch", files.len())),
+            M::Remote(files) => (
+                Info,
+                format!("{} files from another launch or Finder", files.len()),
+            ),
             M::SaveTo(_, path) => (Info, format!("save as: {}", chosen(path))),
             M::ExportTo(_, path) => (Info, format!("export to: {}", chosen(path))),
             M::ImportPicked(path) => (Info, format!("import file: {}", chosen(path))),

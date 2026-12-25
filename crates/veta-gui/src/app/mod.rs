@@ -43,7 +43,7 @@ use crate::grid::{GRID_ID, GridEvent, GridView, MenuTarget, Nav, Selection};
 use crate::i18n::errors::error_text;
 use crate::i18n::{tr, tr_with};
 use crate::platform::files::FileKind;
-use crate::platform::{files, icon, instance, update};
+use crate::platform::{files, finder, icon, instance, update};
 use crate::ribbon::{Action, Ribbon, RibbonMessage};
 use crate::settings::config::Config;
 #[cfg(test)]
@@ -92,6 +92,7 @@ pub fn run(files: Vec<PathBuf>) -> iced::Result {
             instance::Claim::Alone => {}
         }
     }
+    finder::listen();
     // Temp files from earlier sessions that crashed.
     std::thread::spawn(veta_core::io::remove_stale_temp_files);
     let startup = Startup::load();
@@ -408,6 +409,7 @@ impl App {
             window::close_requests().map(|_| Message::CloseRequested),
             iced::system::theme_changes().map(Message::SystemMode),
             Subscription::run(instance::incoming).map(Message::Remote),
+            Subscription::run(finder::incoming).map(Message::Remote),
             window::resize_events().map(|(_, size)| Message::WindowResized(size)),
         ])
     }

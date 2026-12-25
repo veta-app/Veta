@@ -121,14 +121,18 @@ if [[ -n "$pid" ]]; then
   if within 30 opened 2; then ok "a second start opens its file in the same window"; else fail "a second start doesn't open its file"; fi
   # As double-clicking does: an Apple Event, not an argument.
   open -a "$app" "$files/nested.parquet"
-  if within 15 opened 3; then
-    ok "it opens a file from Finder"
-  else
-    note "it doesn't open files from Finder yet (#288)"
-  fi
+  if within 30 opened 3; then ok "it opens a file from Finder"; else fail "it doesn't open a file from Finder"; fi
   sleep 3
   shot 2-files
   if kill -0 "$pid" 2>/dev/null; then ok "it is still running"; else fail "it stopped"; fi
+  # A double-click that also starts the app: the file comes while it starts.
+  kill "$pid" 2>/dev/null
+  within 20 eval '! kill -0 "$pid" 2>/dev/null'
+  pid=""
+  open -n --env "VETA_CONFIG_DIR=$VETA_CONFIG_DIR" -a "$app" "$files/types.parquet"
+  if within 60 running && within 60 opened 4; then ok "a file from Finder starts it and opens"; else fail "a file from Finder doesn't open when it starts the app"; fi
+  sleep 3
+  shot 3-started-by-a-file
 fi
 if grep ' ERROR ' "$log"; then fail "errors in its log"; fi
 echo "== its log"

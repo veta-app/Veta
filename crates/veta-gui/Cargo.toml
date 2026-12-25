@@ -10,6 +10,7 @@ repository.workspace = true
 [dependencies]
 veta-core.workspace = true
 veta-fmt.workspace = true
+veta-macos.workspace = true
 iced.workspace = true
 rfd.workspace = true
 log.workspace = true

@@ -31,6 +31,8 @@ crates/
   veta-fmt/    library: display formatting shared by the GUI and the CLI.
   veta-gui/    library: iced application (views + message → command mapping).
   veta-cli/    library: clap definitions + command runners.
+  veta-macos/  library: files opened from Finder; the only `unsafe` code
+               (decision 143), empty on other systems.
   veta/        binary: the desktop app (`veta [FILE]...`); arguments are for
                the GUI only. The command line is `veta-cli`.
   veta-testkit/ dev-only: Parquet fixture generators, temp dirs.
@@ -180,8 +182,8 @@ veta-gui/src/
                          choices.rs (fonts, date formats, languages),
                          view.rs (Settings and About dialogs),
                          config.toml (config.rs), themes (theme.rs)
-  platform/              native file dialogs, single instance, system
-                         language, icon font, update.rs (the check for
+  platform/              native file dialogs, single instance, files
+                         from Finder, system language, icon font, update.rs (the check for
                          new versions, opening links in the browser)
   ribbon/                the ribbon: mod.rs (Actions, tabs, what is
                          enabled, the shortcut tables), layout.rs (each
@@ -204,6 +206,8 @@ veta-cli/tests/cli.rs    runs the real binary
 
 veta-fmt/src/lib.rs      display formatting both front ends share: sizes,
                          shortened values, statistics, alignment
+veta-macos/src/lib.rs    files opened from Finder (macOS), the only unsafe
+                         code
 veta/src/main.rs         the desktop binary
 veta-testkit/            Parquet fixtures and temp dirs for tests
 ```
@@ -411,6 +415,11 @@ then NUL-terminated absolute paths; the server answers `ok`, opens them as
 tabs and focuses the window. A socket left by a crash is replaced. If
 anything fails, the launch simply opens its own window. Windows uses
 `uds_windows` until `std::os::windows::net` is stable.
+
+On macOS, files opened from Finder (double-click, Open With, the Dock) aren't
+arguments but a message to the running app. `veta-macos` signs up for it, and
+`veta-gui::platform::finder` passes the files on the same way
+(`Message::Remote`), keeping those that come before the window is up.
 
 ## Checking for new versions
 

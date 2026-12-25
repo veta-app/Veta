@@ -130,8 +130,7 @@ be run by hand); pushing them needs a token with the `workflow` scope.
   time: the README says how to allow it.
   `veta-cli` is inside the bundle (`Veta.app/Contents/MacOS/veta-cli`).
   `Info.plist` declares `.parquet` (`org.apache.parquet`), so Finder offers
-  Veta for it; Finder sends files as Apple Events, which Veta doesn't read
-  yet (#84).
+  Veta for it; `crates/veta-macos` receives the files Finder sends (#288).
 - **Flatpak**: the only Linux store package planned, for Flathub
   (decision 34, #242); not built yet.
 - **Icon**: edit `packaging/icons/veta.svg`, then run
