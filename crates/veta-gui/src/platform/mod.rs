@@ -3,8 +3,8 @@
 //! check for new versions (opened in the browser).
 
 pub mod files;
-pub mod finder;
 pub mod icon;
 pub mod instance;
 pub mod locale;
+pub mod macos_finder;
 pub mod update;

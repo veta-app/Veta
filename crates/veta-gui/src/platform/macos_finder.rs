@@ -1,30 +1,62 @@
 //! Files opened from Finder on macOS (#288): a double-click, "Open With" or a
 //! drop on the Dock icon. macOS doesn't pass them as arguments: it sends the
 //! app a message (the Apple Event "open documents"), which winit doesn't hand
-//! on, so [`on_open_files`] signs up for it.
+//! on, so `event` signs up for it. The files wait here until the window is up
+//! and go on like those of a second launch ([`instance`](super::instance)).
+//! On other systems files come as arguments, and this does nothing.
 //!
-//! **The only `unsafe` code in Veta** (decision 143). Every other crate
-//! forbids it, and this one does nothing else. Another exception needs the
-//! owner's study and approval first, also if it would go in this file. Each `unsafe` says why it holds.
+//! **The only `unsafe` code in Veta** (decision 143) is in `event`, which
+//! does nothing else. Another exception needs the owner's study and approval
+//! first, also if it would go in this file. Each `unsafe` says why it holds.
 
+use iced::futures::StreamExt;
+use iced::futures::channel::mpsc;
 use std::path::PathBuf;
+use std::sync::Mutex;
 
-/// From now on calls `open`, on the main thread, with the files macOS asks
-/// this app to open, those it was started with included. Call it once, on the
-/// main thread, before the event loop runs. Returns whether it will: never on
-/// other systems, where files come as arguments.
-pub fn on_open_files(open: impl Fn(Vec<PathBuf>) + 'static) -> bool {
+/// The files waiting, picked up by [`incoming`].
+static OPENED: Mutex<Option<mpsc::UnboundedReceiver<Vec<PathBuf>>>> = Mutex::new(None);
+
+/// Starts listening. Call it once, on the main thread, before the window
+/// opens: the files Veta was started with come while it starts.
+pub fn listen() {
     #[cfg(target_os = "macos")]
-    return macos::sign_up(Box::new(open));
-    #[cfg(not(target_os = "macos"))]
     {
-        drop(open);
-        false
+        let sender = queue();
+        let listening = event::sign_up(Box::new(move |files| {
+            let _ = sender.unbounded_send(files);
+        }));
+        if !listening {
+            log::warn!("files opened from Finder won't arrive");
+        }
     }
 }
 
+/// A new queue for [`incoming`] to read.
+#[cfg(any(target_os = "macos", test))]
+fn queue() -> mpsc::UnboundedSender<Vec<PathBuf>> {
+    let (sender, receiver) = mpsc::unbounded();
+    if let Ok(mut slot) = OPENED.lock() {
+        *slot = Some(receiver);
+    }
+    sender
+}
+
+/// The files opened from Finder; none on other systems.
+pub fn incoming() -> impl iced::futures::Stream<Item = Vec<PathBuf>> {
+    let opened = OPENED.lock().ok().and_then(|mut slot| slot.take());
+    iced::futures::stream::iter(opened).flatten()
+}
+
+/// The `unsafe` part: signs up for the event at macOS.
 #[cfg(target_os = "macos")]
-mod macos {
+mod event {
+    #![allow(unsafe_code)]
+    #![deny(
+        clippy::multiple_unsafe_ops_per_block,
+        clippy::undocumented_unsafe_blocks
+    )]
+
     use objc2::rc::Retained;
     use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
     use objc2_foundation::{
@@ -101,6 +133,8 @@ mod macos {
         }
     }
 
+    /// From now on calls `open`, on the main thread, with the files macOS
+    /// asks this app to open. Returns false if not on the main thread.
     pub fn sign_up(open: Box<dyn Fn(Vec<PathBuf>)>) -> bool {
         let Some(main_thread) = MainThreadMarker::new() else {
             return false;
@@ -155,5 +189,24 @@ mod macos {
                 ]
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use iced::futures::FutureExt;
+
+    #[test]
+    fn files_opened_before_the_window_is_up_wait_for_it() {
+        let sender = queue();
+        let early = vec![PathBuf::from("/a.parquet"), PathBuf::from("/b.parquet")];
+        sender.unbounded_send(early.clone()).unwrap();
+        let mut incoming = std::pin::pin!(incoming());
+        assert_eq!(incoming.next().now_or_never(), Some(Some(early)));
+        assert_eq!(incoming.next().now_or_never(), None, "waits for more");
+        let late = vec![PathBuf::from("/c.parquet")];
+        sender.unbounded_send(late.clone()).unwrap();
+        assert_eq!(incoming.next().now_or_never(), Some(Some(late)));
     }
 }

@@ -10,7 +10,6 @@ repository.workspace = true
 [dependencies]
 veta-core.workspace = true
 veta-fmt.workspace = true
-veta-macos.workspace = true
 iced.workspace = true
 rfd.workspace = true
 log.workspace = true
@@ -23,6 +22,12 @@ rustls.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 uds_windows.workspace = true
+
+# Decision 143: files opened from Finder (`platform/macos_finder.rs`). winit
+# and rfd already build both.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-foundation.workspace = true
 
 [dev-dependencies]
 veta-testkit.workspace = true

@@ -4156,6 +4156,8 @@ version = "1.0.0-beta.1"
 dependencies = [
  "iced",
  "log",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
  "rfd",
  "rustls",
  "serde",
@@ -4165,16 +4167,7 @@ dependencies = [
  "ureq",
  "veta-core",
  "veta-fmt",
- "veta-macos",
  "veta-testkit",
-]
-
-[[package]]
-name = "veta-macos"
-version = "1.0.0-beta.1"
-dependencies = [
- "objc2 0.6.5",
- "objc2-foundation 0.3.2",
 ]
 
 [[package]]
