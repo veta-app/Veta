@@ -123,7 +123,12 @@ mod event {
 
     /// The paths in an event's list of files, or in a single file.
     fn paths(list: &NSAppleEventDescriptor) -> Vec<PathBuf> {
-        let path = |item: &NSAppleEventDescriptor| item.fileURLValue()?.to_file_path();
+        // Not `to_file_path`, which splits accents from their letters: the
+        // same file to macOS, but not the name as written.
+        let path = |item: &NSAppleEventDescriptor| {
+            let url = item.fileURLValue().filter(|url| url.isFileURL())?;
+            Some(PathBuf::from(url.path()?.to_string()))
+        };
         match list.numberOfItems() {
             0 => path(list).into_iter().collect(),
             // Counted from 1.
