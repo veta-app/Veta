@@ -550,13 +550,24 @@ fn csv_times_with_an_offset_are_in_utc() {
     assert_eq!(
         names,
         [
-            "timestamp[s, UTC]",
-            "timestamp[ms, UTC]",
+            "timestamp[us, UTC]",
+            "timestamp[us, UTC]",
             "string",
             "string",
-            "timestamp[s]"
+            "timestamp[us]"
         ]
     );
     let cells = cells(&doc);
     assert_eq!(cells[0][0].as_deref(), Some("2026-03-29T00:30:00Z"));
+}
+
+#[test]
+fn csv_times_keep_digits_that_first_appear_past_the_sample() {
+    let dir = TempDir::new();
+    let path = dir.join("late.csv");
+    let whole = "2026-03-29T01:30:00\n".repeat(INFER_ROWS);
+    let late = "2026-03-29T01:30:00.123456";
+    std::fs::write(&path, format!("at\n{whole}{late}\n")).unwrap();
+    let doc = import_csv(&path, &CsvOptions::default(), &CastOptions::default()).unwrap();
+    assert_eq!(cells(&doc)[INFER_ROWS][0].as_deref(), Some(late));
 }

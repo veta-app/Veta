@@ -6,6 +6,7 @@ use std::collections::HashSet;
 use super::guess::offset_type;
 use super::*;
 use arrow::array::AsArray;
+use arrow::datatypes::TimeUnit;
 
 // CSV.
 
@@ -72,6 +73,12 @@ pub fn guess_csv_types(
             // A column with no values at all (or a file with only its
             // header) is text, as in other tools, not Arrow's null (#330).
             DataType::Null => Field::new(f.name(), DataType::Utf8, true),
+            // Later times may have more digits than the first rows', which
+            // would be cut (#379).
+            DataType::Timestamp(TimeUnit::Second | TimeUnit::Millisecond, zone) => {
+                let to = DataType::Timestamp(TimeUnit::Microsecond, zone.clone());
+                Field::new(f.name(), to, true)
+            }
             t => Field::new(f.name(), t.clone(), true),
         })
         .collect();
@@ -145,7 +152,7 @@ fn mostly_fit(preview: &crate::transforms::cast::CastPreview, values: usize) -> 
 fn date_type(format: &str) -> DataType {
     let time = ["%H", "%I", "%M", "%S", "%T", "%R", "%f", "%p", "%s"];
     match time.iter().any(|code| format.contains(code)) {
-        true => DataType::Timestamp(arrow::datatypes::TimeUnit::Microsecond, None),
+        true => DataType::Timestamp(TimeUnit::Microsecond, None),
         false => DataType::Date32,
     }
 }
