@@ -53,8 +53,9 @@ pub struct ColumnStats {
     /// times and timestamps.
     #[serde(serialize_with = "value_as_json")]
     pub std_dev: Option<ArrayRef>,
-    /// Lengths of text values, in characters.
-    pub text_lengths: Option<TextLengths>,
+    /// Lengths of text values (in characters), lists (in items) and maps
+    /// (in entries).
+    pub lengths: Option<Lengths>,
     /// Quartiles of numbers, dates, times and durations.
     pub quartiles: Option<Quartiles>,
     /// How those values are spread (histogram and density), in their
@@ -108,9 +109,9 @@ pub struct Quartiles {
     pub estimated: bool,
 }
 
-/// Lengths of a text column's values, in characters.
+/// Lengths of a column's values.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct TextLengths {
+pub struct Lengths {
     pub min: u64,
     pub max: u64,
     pub mean: f64,
@@ -138,8 +139,8 @@ pub struct StatsOptions {
     pub exact: bool,
     /// The most frequent values.
     pub top_values: bool,
-    /// Text lengths.
-    pub text_lengths: bool,
+    /// Lengths of text, lists and maps.
+    pub lengths: bool,
     /// The values' distribution (histogram and density), for drawing.
     pub distribution: bool,
     /// The standard deviation of the values as the whole population
@@ -153,7 +154,7 @@ impl StatsOptions {
     pub const ALL: StatsOptions = StatsOptions {
         exact: false,
         top_values: true,
-        text_lengths: true,
+        lengths: true,
         distribution: true,
         population: false,
     };

@@ -153,6 +153,12 @@ impl Args<'_> {
         })
     }
 
+    /// Whether argument `i` is a map.
+    pub(super) fn is_map(&self, i: usize) -> bool {
+        self.data_type(i)
+            .is_ok_and(|t| matches!(t, DataType::Map(..)))
+    }
+
     /// Whether argument `i` is a date or time.
     pub(super) fn is_date(&self, i: usize) -> bool {
         self.data_type(i).is_ok_and(|t| {

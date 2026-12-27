@@ -12,7 +12,7 @@ use crate::i18n::errors::error_text;
 use crate::i18n::model::Labeled;
 use crate::i18n::{tr, tr_count, tr_with};
 use iced::widget::{Space, button, container, row, scrollable};
-use iced::{Alignment, Border, Element, Length, Theme};
+use iced::{Alignment, Border, Element, Length, Size, Theme};
 use veta_core::arrow::array::ArrayRef;
 use veta_core::arrow::datatypes::SchemaRef;
 use veta_core::arrow::datatypes::{DataType, TimeUnit};
@@ -121,7 +121,7 @@ pub enum StepMessage {
 pub(crate) fn card<'a, Message: 'a>(
     content: Element<'a, Message>,
     tokens: Tokens,
-    width: f32,
+    width: impl Into<Length>,
 ) -> Element<'a, Message> {
     let card = container(content)
         .padding(24)

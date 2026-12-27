@@ -613,7 +613,7 @@ static FUNCTIONS: &[Function] = &[
     // Text, and lists where a name is shared (by the first argument).
     f!("text", "len", "len(x)", |a| {
         a.count(1, 1)?;
-        ok(match a.is_list(0) {
+        ok(match a.is_list(0) || a.is_map(0) {
             true => list::len(a.expr(0)?),
             false => text::len(a.expr(0)?),
         })

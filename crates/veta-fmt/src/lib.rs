@@ -74,6 +74,26 @@ pub fn format_stat_value(value: &ArrayRef) -> String {
     }
 }
 
+/// A standard deviation for display: as [`format_stat_value`], lengths of
+/// time (of dates, times and durations) as [`format_duration`].
+pub fn format_std_dev(value: &ArrayRef) -> String {
+    use veta_core::arrow::array::AsArray;
+    use veta_core::arrow::compute::cast;
+    use veta_core::arrow::datatypes::{DurationMillisecondType, TimeUnit};
+    let millis = DataType::Duration(TimeUnit::Millisecond);
+    match value.data_type() {
+        DataType::Duration(_) if !value.is_empty() && value.is_valid(0) => {
+            match cast(value, &millis) {
+                Ok(v) => format_duration(
+                    v.as_primitive::<DurationMillisecondType>().value(0) as f64 / 1_000.0,
+                ),
+                Err(_) => format_stat_value(value),
+            }
+        }
+        _ => format_stat_value(value),
+    }
+}
+
 /// A length of time in seconds for display (a standard deviation), as
 /// cells show durations: `845 days 21:16:34`, `00:00:12.5`. To the second
 /// from a minute up, to the millisecond below.
@@ -135,6 +155,8 @@ pub fn format_distinct(stats: &ColumnStats) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
 
     #[test]
@@ -152,6 +174,16 @@ mod tests {
             format_duration(-3.0 * 86_400.0 - 4.0 * 3600.0),
             "-3 days 04:00:00"
         );
+        // A deviation to the second, or the millisecond below a minute.
+        use veta_core::arrow::array::{DurationMicrosecondArray, Float64Array};
+        let deviation = |micros: i64| {
+            let value: ArrayRef = Arc::new(DurationMicrosecondArray::from(vec![micros]));
+            format_std_dev(&value)
+        };
+        assert_eq!(deviation(512_743_222_286), "5 days 22:25:43");
+        assert_eq!(deviation(1_500_400), "00:00:01.5");
+        let number: ArrayRef = Arc::new(Float64Array::from(vec![1.25]));
+        assert_eq!(format_std_dev(&number), "1.25");
     }
 
     #[test]

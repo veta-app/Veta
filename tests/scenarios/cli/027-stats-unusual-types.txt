@@ -2,8 +2,8 @@
 # integers, float32, decimal, time, duration, time zone timestamps,
 # binary, dictionary) and on nested columns (nested.parquet), as a table
 # and as JSON. Times, durations and timestamps give their mean, std dev
-# and quartiles as raw numbers (#298); lists compare as text and "most
-# frequent" names the first value when none repeats (#346).
+# and quartiles as dates and lengths of time (#298). Lists have lengths, in
+# items, and "most frequent" is null when no value repeats (#346).
 $ stats types.parquet
 column   │ type                         │ count │ nulls │ distinct │ min                       │ max                       │                      mean │             std dev │                        q1 │                    median │                        q3
 ─────────┼──────────────────────────────┼───────┼───────┼──────────┼───────────────────────────┼───────────────────────────┼───────────────────────────┼─────────────────────┼───────────────────────────┼───────────────────────────┼──────────────────────────
@@ -73,7 +73,9 @@ tags    │ list<string>                             │     5 │     1 │    
 counts  │ map<string, int64>                       │     5 │     1 │        5 │ null │ null │ null │    null │ null │   null │ null
 orders  │ list<struct<item: string, qty: int32, p… │     5 │     1 │        5 │ null │ null │ null │    null │ null │   null │ null
 point   │ fixed_size_list<float64, 2>              │     5 │     1 │        4 │ null │ null │ null │    null │ null │   null │ null
-$ stats nested.parquet -c tags --top --lengths
-column │ type         │ count │ nulls │ distinct │ min  │ max  │ mean │ std dev │   q1 │ median │   q3 │ length │ most frequent
-───────┼──────────────┼───────┼───────┼──────────┼──────┼──────┼──────┼─────────┼──────┼────────┼──────┼────────┼──────────────
-tags   │ list<string> │     5 │     1 │        5 │ null │ null │ null │    null │ null │   null │ null │ null   │ [new, vip]
+$ stats nested.parquet -c tags -c counts -c point --top --lengths
+column │ type                        │ count │ nulls │ distinct │ min  │ max  │ mean │ std dev │   q1 │ median │   q3 │ length         │ most frequent
+───────┼─────────────────────────────┼───────┼───────┼──────────┼──────┼──────┼──────┼─────────┼──────┼────────┼──────┼────────────────┼──────────────
+tags   │ list<string>                │     5 │     1 │        5 │ null │ null │ null │    null │ null │   null │ null │ 0–3 (mean 1.6) │ null
+counts │ map<string, int64>          │     5 │     1 │        5 │ null │ null │ null │    null │ null │   null │ null │ 0–2 (mean 1.2) │ null
+point  │ fixed_size_list<float64, 2> │     5 │     1 │        4 │ null │ null │ null │    null │ null │   null │ null │ null           │ [40.4, -3.7]

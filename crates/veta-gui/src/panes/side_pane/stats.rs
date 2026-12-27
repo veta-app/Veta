@@ -3,6 +3,11 @@
 use super::*;
 use iced::widget::column;
 
+/// Width of a column's card without its padding.
+const CARD_WIDTH: f32 = super::SIDE_PANE_WIDTH - 2.0 * (12.0 + 8.0);
+/// Average width of a character, in font sizes.
+const CHARACTER_WIDTH: f32 = 0.6;
+
 /// What the statistics tab shows.
 #[derive(Debug, Default)]
 pub struct StatsView {
@@ -15,10 +20,31 @@ pub struct StatsView {
     pub waiting: Option<String>,
 }
 
+/// The labels at the ends of the plot of `stats`: its smallest and largest
+/// values, timestamps on different days without the time (#323).
+fn range_labels(stats: &ColumnStats) -> [String; 2] {
+    let [low, high] = [&stats.min, &stats.max].map(|v| {
+        v.as_ref()
+            .map(veta_fmt::format_stat_value)
+            .unwrap_or_default()
+    });
+    if let (Some((first, _)), Some((last, _))) = (low.split_once('T'), high.split_once('T'))
+        && first != last
+        && stats
+            .min
+            .as_ref()
+            .is_some_and(|v| matches!(v.data_type(), DataType::Timestamp(..)))
+    {
+        return [first.to_owned(), last.to_owned()];
+    }
+    [low, high]
+}
+
 /// Statistics of the selected columns.
 pub(super) fn stats_pane<'a>(view: StatsView, ui: Ui) -> Element<'a, Message> {
     use veta_fmt::{
         format_distinct, format_float, format_median, format_quartiles, format_stat_value,
+        format_std_dev,
     };
     let t = ui.tokens;
     let mut content = column![].spacing(10).padding([0, 12]);
@@ -95,7 +121,7 @@ pub(super) fn stats_pane<'a>(view: StatsView, ui: Ui) -> Element<'a, Message> {
                     s.min.as_ref().map(format_stat_value),
                     s.max.as_ref().map(format_stat_value),
                     later(s.mean.as_ref().map(format_stat_value)),
-                    later(s.std_dev.as_ref().map(format_stat_value)),
+                    later(s.std_dev.as_ref().map(format_std_dev)),
                 )
             }
             None => {
@@ -149,21 +175,23 @@ pub(super) fn stats_pane<'a>(view: StatsView, ui: Ui) -> Element<'a, Message> {
             .and_then(|s| Some((s, s.distribution.as_ref()?)))
             .filter(|_| !partial)
         {
-            let label = |v: &Option<veta_core::arrow::array::ArrayRef>| {
-                text(v.as_ref().map(format_stat_value).unwrap_or_default())
-                    .size(ui.small())
-                    .color(t.muted_text)
+            let [low, high] = range_labels(s);
+            // Side by side where they fit, else one under the other.
+            let room = CARD_WIDTH / (ui.small() * CHARACTER_WIDTH);
+            let fits = ((low.chars().count() + high.chars().count() + 2) as f32) < room;
+            let label = |v: String| text(v).size(ui.small()).color(t.muted_text);
+            let left = container(label(low)).width(Length::Fill);
+            let labels: Element<'a, Message> = match fits {
+                true => row![left, label(high)].into(),
+                false => column![left, container(label(high)).align_right(Length::Fill)].into(),
             };
             card = card.push(
-                column![
-                    super::plot::distribution_plot(d, t),
-                    row![label(&s.min).width(Length::Fill), label(&s.max),],
-                ]
-                .spacing(2)
-                .padding([6, 0]),
+                column![super::plot::distribution_plot(d, t), labels,]
+                    .spacing(2)
+                    .padding([6, 0]),
             );
         }
-        if let Some(l) = stats.as_ref().and_then(|s| s.text_lengths.as_ref()) {
+        if let Some(l) = stats.as_ref().and_then(|s| s.lengths.as_ref()) {
             let value = tr_with(
                 "ST_STATS_LENGTH_VALUE",
                 &[
@@ -187,4 +215,34 @@ pub(super) fn stats_pane<'a>(view: StatsView, ui: Ui) -> Element<'a, Message> {
         ));
     }
     scrollable(content).height(Length::Fill).into()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use veta_core::arrow::array::{ArrayRef, RecordBatch, TimestampSecondArray};
+    use veta_core::stats::StatsJob;
+
+    use super::*;
+
+    #[test]
+    fn timestamps_on_different_days_are_labelled_by_day() {
+        let labels = |seconds: Vec<i64>| {
+            let at: ArrayRef = Arc::new(TimestampSecondArray::from(seconds));
+            let batch = RecordBatch::try_from_iter([("at", at)]).unwrap();
+            let frame =
+                veta_core::DataFrame::from_batches(batch.schema(), vec![batch.clone()]).unwrap();
+            let stats = StatsJob::new(frame, vec![])
+                .unwrap()
+                .run(&mut |_| true)
+                .unwrap();
+            range_labels(&stats[0])
+        };
+        assert_eq!(labels(vec![0, 3 * 86_400]), ["1970-01-01", "1970-01-04"]);
+        assert_eq!(
+            labels(vec![0, 90]),
+            ["1970-01-01T00:00:00", "1970-01-01T00:01:30"]
+        );
+    }
 }

@@ -9,11 +9,18 @@ use veta_fmt::{format_distinct, format_median, format_stat_value, format_top_val
 /// only the quick ones (or none yet).
 pub type SummaryRow = (String, Option<ColumnStats>, bool);
 
-/// The summary of `rows`, with the progress of the pass computing them.
+/// Room left around the dialog, and what it takes above and below its table
+/// (in font sizes).
+const MARGIN: f32 = 40.0;
+const AROUND_TABLE: f32 = 14.0;
+
+/// The summary of `rows`, with the progress of the pass computing them: as
+/// large as its table, up to the `window`.
 pub fn summary<'a, Message: Clone + 'a>(
     rows: Vec<SummaryRow>,
     progress: Option<f32>,
     close: Message,
+    window: Size,
     tokens: Tokens,
 ) -> Element<'a, Message> {
     let cell = |value: Option<String>| -> Element<'a, Message> {
@@ -101,17 +108,23 @@ pub fn summary<'a, Message: Clone + 'a>(
         );
     }
     let grid = table(columns, rows).padding_x(10).padding_y(4).separator(1);
+    // Room for the scrollbars, which are drawn over it.
+    let grid = container(grid).padding(iced::Padding::default().right(12).bottom(12));
     body = body
         .push(
             container(scrollable(grid).direction(scrollable::Direction::Both {
                 vertical: scrollable::Scrollbar::default(),
                 horizontal: scrollable::Scrollbar::default(),
             }))
-            .max_height(520.0),
+            .max_height(
+                (window.height - MARGIN - crate::fonts::scaled(14.0) * AROUND_TABLE).max(120.0),
+            ),
         )
         .push(row![
             Space::new().width(Length::Fill),
             button(text(tr("ST_COMMON_CLOSE"))).on_press(close),
         ]);
-    card(body.into(), tokens, 980.0)
+    container(card(body.into(), tokens, Length::Shrink))
+        .max_width(window.width - MARGIN)
+        .into()
 }

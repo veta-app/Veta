@@ -163,8 +163,8 @@ pub enum Command {
     /// Show writer settings, or change them with the options below.
     WriterSettings(meta::WriterArgs),
     /// Column statistics, exact: count, nulls, distinct, min, max, mean,
-    /// std dev, median and quartiles (and, on request, text lengths and the
-    /// most frequent value).
+    /// std dev, median and quartiles (and, on request, the lengths of
+    /// text and lists and the most frequent value).
     Stats {
         /// The Parquet file.
         file: PathBuf,
@@ -174,10 +174,10 @@ pub enum Command {
         /// Print JSON instead of a table.
         #[arg(long)]
         json: bool,
-        /// Also the most frequent value.
+        /// Also the most frequent value (null if none is there twice).
         #[arg(long)]
         top: bool,
-        /// Also text lengths.
+        /// Also lengths: characters of text, items of lists and maps.
         #[arg(long)]
         lengths: bool,
     },

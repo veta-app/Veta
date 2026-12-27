@@ -251,7 +251,13 @@ impl App {
             Dialog::About => settings::about(Message::CloseDialog, ui.tokens),
             Dialog::Summary { document } => {
                 let view = self.stats_view(*document, true);
-                dialogs::summary(view.columns, view.progress, Message::CloseDialog, ui.tokens)
+                dialogs::summary(
+                    view.columns,
+                    view.progress,
+                    Message::CloseDialog,
+                    self.window_size,
+                    ui.tokens,
+                )
             }
             Dialog::Step { dialog, .. } => dialog.view(ui.tokens).map(Message::Step),
             Dialog::Import(dialog) => dialog.view(ui.tokens).map(Message::Import),

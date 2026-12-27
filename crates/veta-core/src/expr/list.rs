@@ -118,6 +118,11 @@ struct ListFn {
 }
 
 impl ListFn {
+    /// Whether it is the length of a map: its number of entries.
+    fn counts_entries(&self, t: &DataType) -> bool {
+        self.op == Op::Len && matches!(t, DataType::Map(..))
+    }
+
     /// The type items and the value looked for are compared as.
     fn common(&self, item: &DataType, value: &DataType) -> Result<DataType> {
         common_with(item, value, [None, self.value]).ok_or_else(|| cant_compare(item, value))
@@ -153,6 +158,9 @@ impl Function for ListFn {
     }
 
     fn data_type(&self, args: &[DataType]) -> Result<DataType> {
+        if self.counts_entries(&args[0]) {
+            return Ok(DataType::Int64);
+        }
         let item = needs_list(self.name(), &args[0])?;
         let whole_args = match self.op {
             Op::Get => &args[1..2],
@@ -189,6 +197,11 @@ impl Function for ListFn {
         let t = self.data_type(&types)?;
         if args[0].data_type() == &DataType::Null {
             return Ok(new_null_array(&t, at.rows));
+        }
+        if self.counts_entries(args[0].data_type()) {
+            let map = args[0].as_map();
+            let entries = |i| map.is_valid(i).then(|| i64::from(map.value_length(i)));
+            return Ok(Arc::new((0..at.rows).map(entries).collect::<Int64Array>()));
         }
         let list = lists(&args[0])?;
         let item = needs_list("list", list.data_type())?;
@@ -312,7 +325,7 @@ fn call(op: Op, args: Vec<Expr>) -> Expr {
     Expr::call(ListFn { op, value }, args)
 }
 
-/// The number of items.
+/// The number of items of a list, or entries of a map.
 pub fn len(x: impl Into<Expr>) -> Expr {
     call(Op::Len, vec![x.into()])
 }

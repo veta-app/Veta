@@ -833,7 +833,7 @@
   "ST_FN_TEXT_FROM_JSON_EX": "from_json(\"{\"\"x\"\": 1}\", \"struct<x: int64>\") → {x: 1}",
   "ST_FN_TEXT_LEFT": "The first n characters (negative: all but the last n).",
   "ST_FN_TEXT_LEFT_EX": "left(\"Veta\", 2) → Ve",
-  "ST_FN_TEXT_LEN": "The characters in a text, or the items in a list.",
+  "ST_FN_TEXT_LEN": "The characters in a text, the items in a list or the entries in a map.",
   "ST_FN_TEXT_LEN_EX": "len(\"hello\") → 5",
   "ST_FN_TEXT_LOWER": "In small letters.",
   "ST_FN_TEXT_LOWER_EX": "lower(\"ABC\") → abc",

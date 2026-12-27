@@ -312,6 +312,10 @@ fn nested_values_equal_json_text() {
         assert_eq!(rows(r#"[tags] = "[]""#), 1);
         assert_eq!(rows(r#""[1.5]" = [tags]"#), 1);
         assert_eq!(rows(r#"[counts] = "{""a"": 1}""#), 1);
+        // Items of lists, entries of maps.
+        assert_eq!(rows("len([tags]) = 2"), 1);
+        assert_eq!(rows("len([counts]) = 2"), 1);
+        assert_eq!(rows("is_null(len([counts]))"), 1);
         // Text that isn't a value of the type matches nothing.
         assert_eq!(rows(r#"[point] = "x""#), 0);
         // JSON text for text tests.

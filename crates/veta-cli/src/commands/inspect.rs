@@ -150,9 +150,9 @@ pub(crate) fn head(doc: &DataFrame, rows: usize, out: &mut impl Write) -> Result
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct StatsOptions {
     pub json: bool,
-    /// The most frequent value.
+    /// The most frequent value, if any is there twice.
     pub top: bool,
-    /// Text lengths.
+    /// Lengths of text, lists and maps.
     pub lengths: bool,
 }
 
@@ -226,12 +226,16 @@ pub(crate) fn stats(
     }
     if options.top {
         headers.push(("most frequent".into(), false));
+        // Not where every value is different: none is more frequent (#346).
+        let (counts, distinct) = (statistic("count")?, statistic("n_unique")?);
+        let repeated: Vec<bool> = counts.iter().zip(&distinct).map(|(c, d)| c != d).collect();
         let modes = doc.stats(.., &[Stat::Mode])?;
         values.push(
             modes
                 .iter()
-                .map(|m| match &m[0] {
-                    StatValue::Value(v) if v.is_valid(0) => {
+                .zip(&repeated)
+                .map(|(m, repeated)| match &m[0] {
+                    StatValue::Value(v) if *repeated && v.is_valid(0) => {
                         Some(abbreviate(&format_stat_value(v), 30))
                     }
                     _ => None,
@@ -293,18 +297,25 @@ fn seconds_per_unit(data_type: &DataType) -> Option<f64> {
     }
 }
 
-/// The lengths of each text column's values: lowest, highest and mean.
+/// The lengths of each column's values (characters of text, items of lists,
+/// entries of maps): lowest, highest and mean.
 fn lengths(doc: &DataFrame) -> Result<Vec<Option<String>>, Error> {
-    use veta_core::expr::{col, text};
+    use veta_core::expr::{col, list, text};
     doc.column_types()
         .iter()
         .map(|(name, t)| {
-            if !matches!(t, DataType::Utf8 | DataType::LargeUtf8 | DataType::Utf8View) {
-                return Ok(None);
-            }
+            let length = match t {
+                DataType::Utf8 | DataType::LargeUtf8 | DataType::Utf8View => {
+                    text::len(col(name.as_str()))
+                }
+                DataType::List(_) | DataType::LargeList(_) | DataType::Map(..) => {
+                    list::len(col(name.as_str()))
+                }
+                _ => return Ok(None),
+            };
             let lengths = doc.keep_columns([name.as_str()])?.apply_formula(
                 name,
-                text::len(col(name.as_str())),
+                length,
                 veta_core::Invalid::Nan,
             )?;
             let stats = lengths.stats(.., &[Stat::Min, Stat::Max, Stat::Mean])?;
