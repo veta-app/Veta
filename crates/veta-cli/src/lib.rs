@@ -184,8 +184,8 @@ pub enum Command {
     /// Convert between Parquet, CSV and JSON (formats from the file
     /// extensions unless --format is given).
     ///
-    /// The columns of a CSV are read as text: a recipe with a cast_columns
-    /// step gives them types (see apply).
+    /// The columns of a CSV are text, as in the file, unless --type or --types
+    /// gives their type.
     Convert(convert::ConvertArgs),
     /// Apply a recipe (steps saved from the desktop app) to a file.
     Apply {
@@ -296,6 +296,7 @@ fn io_text(e: &std::io::Error) -> String {
 /// `e`, naming `path` when it is an I/O error or the file isn't of its
 /// kind.
 pub(crate) fn file_error(path: &std::path::Path, e: veta_core::Error) -> Error {
+    use veta_core::error::ErrorCode;
     match e {
         veta_core::Error::Io(io) => Error::File(
             path.to_path_buf(),
@@ -305,7 +306,11 @@ pub(crate) fn file_error(path: &std::path::Path, e: veta_core::Error) -> Error {
         veta_core::Error::Invalid(ref invalid)
             if matches!(
                 invalid.code,
-                veta_core::error::ErrorCode::NotParquet | veta_core::error::ErrorCode::NotARecipe
+                ErrorCode::NotParquet
+                    | ErrorCode::NotARecipe
+                    | ErrorCode::NotTypes
+                    | ErrorCode::Types
+                    | ErrorCode::TypesColumn
             ) =>
         {
             Error::Usage(format!("{}: {}", path.display(), e.message()))

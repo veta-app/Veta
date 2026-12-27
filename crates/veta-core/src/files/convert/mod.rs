@@ -29,7 +29,7 @@ use parquet::arrow::arrow_reader::{ArrowReaderMetadata, ParquetRecordBatchReader
 use crate::error::{Error, Result};
 use crate::files::temp::{Checkpoint, TempFile};
 use crate::source::{DataSource, MemorySource};
-use crate::transforms::cast::{Cast, CastOptions};
+use crate::transforms::cast::{Cast, CastOptions, cast_fields};
 
 pub(crate) use csv::read_csv_data;
 pub use csv::{convert_csv, guess_csv_types, preview_csv};

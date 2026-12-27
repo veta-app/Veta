@@ -141,13 +141,7 @@ fn csv_converts_straight_to_parquet() {
     }
     std::fs::write(&path, &text).unwrap();
     let target = dir.join("direct.parquet");
-    convert_csv(&path, &CsvOptions::default(), &target, &mut |_| true).unwrap();
-    // The same file as reading and saving.
-    let doc = crate::read_csv(&path, CsvOptions::default()).unwrap();
-    assert_eq!(doc.num_rows().unwrap(), 3000);
     let saved = dir.join("saved.parquet");
-    doc.write_parquet(&saved, &crate::WriterSettings::default())
-        .unwrap();
     let read = |p: &Path| {
         let frame = crate::read_parquet(p, false).unwrap();
         (
@@ -155,12 +149,37 @@ fn csv_converts_straight_to_parquet() {
             frame.rows(0..frame.num_rows().unwrap()).unwrap(),
         )
     };
-    assert_eq!(read(&target), read(&saved));
+    // The same file as reading, casting (one column with its errors) and
+    // saving.
+    let options = CsvOptions::default();
+    let cast = |column: &str, to, on_error| {
+        let options = CastOptions {
+            on_error,
+            ..CastOptions::default()
+        };
+        Cast::new(column, to, &options)
+    };
+    let casts = [
+        cast("score", DataType::Float64, crate::OnError::Fail),
+        cast("name", DataType::Int64, crate::OnError::ErrorColumn),
+    ];
+    for casts in [&casts[..], &[]] {
+        convert_csv(&path, &options, casts, &target).unwrap();
+        let mut doc = crate::read_csv(&path, options.clone()).unwrap();
+        if !casts.is_empty() {
+            doc = doc.cast_columns(casts.to_vec()).unwrap();
+        }
+        assert_eq!(doc.num_rows().unwrap(), 3000);
+        doc.write_parquet(&saved, &crate::WriterSettings::default())
+            .unwrap();
+        assert_eq!(read(&target), read(&saved));
+    }
 
-    // Cancelled: nothing written.
+    // A value that doesn't fit: nothing written.
     let other = dir.join("other.parquet");
-    let result = convert_csv(&path, &CsvOptions::default(), &other, &mut |_| false);
-    assert!(matches!(result, Err(Error::Cancelled)));
+    let strict = [cast("name", DataType::Int64, crate::OnError::Fail)];
+    let error = convert_csv(&path, &options, &strict, &other).unwrap_err();
+    assert_eq!(error.code(), Some(crate::error::ErrorCode::CastValue));
     assert!(!other.exists());
     let files = dir.path().read_dir().unwrap().count();
     assert_eq!(files, 3, "no temporary files");

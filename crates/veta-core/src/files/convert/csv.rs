@@ -164,26 +164,29 @@ pub fn preview_csv(path: &Path, options: &CsvOptions, rows: usize) -> Result<Rec
     }
 }
 
-/// Hands a CSV file's columns and its batches, parsed on all cores, to
-/// `write`.
+/// Hands a CSV file's columns and its batches, parsed and converted as
+/// `casts` say on all cores, to `write`.
 fn read_batches<T>(
     path: &Path,
     options: &CsvOptions,
+    casts: &[Cast],
     progress: &mut dyn FnMut(f32) -> bool,
     write: impl FnOnce(&SchemaRef, &mut dyn Iterator<Item = Result<RecordBatch>>) -> Result<T>,
 ) -> Result<T> {
     let schema = csv_schema(path, options)?;
+    let typed: SchemaRef = Arc::new(Schema::new(cast_fields(casts, &schema)?));
     let mut input = Input::open(path, options.encoding, Some(progress))?;
     let written = {
         let mut reader = super::chunks::ParallelCsv::new(
             &mut input,
             schema.clone(),
+            casts,
             csv_format(options),
             options.header,
             options.quote,
             BATCH_ROWS,
         );
-        write(&schema, &mut reader)
+        write(&typed, &mut reader)
     };
     cancelled(written, input.cancelled)
 }
@@ -196,20 +199,17 @@ pub(crate) fn read_csv_data(
     memory_budget: usize,
     progress: &mut dyn FnMut(f32) -> bool,
 ) -> Result<Arc<dyn DataSource>> {
-    read_batches(path, options, progress, |schema, batches| {
+    read_batches(path, options, &[], progress, |schema, batches| {
         store(schema, batches, memory_budget)
     })
 }
 
-/// Converts a CSV file straight into a new Parquet file at `target`, as
-/// reading and then saving it would, without the temporary copy in between.
-pub fn convert_csv(
-    path: &Path,
-    options: &CsvOptions,
-    target: &Path,
-    progress: &mut dyn FnMut(f32) -> bool,
-) -> Result<()> {
-    read_batches(path, options, progress, |schema, batches| {
+/// Converts a CSV file straight into a new Parquet file at `target`, its
+/// columns text but for those `casts` give a type: as reading it, casting
+/// and saving would, without the copy of the text in between (#376: half
+/// the time and memory).
+pub fn convert_csv(path: &Path, options: &CsvOptions, casts: &[Cast], target: &Path) -> Result<()> {
+    read_batches(path, options, casts, &mut |_| true, |schema, batches| {
         crate::files::parquet::write_new_file(schema, batches, target)
     })
 }

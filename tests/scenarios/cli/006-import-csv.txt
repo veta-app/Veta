@@ -20,9 +20,28 @@ string │ string         │ string │ string   │ string
 4      │ Stapler, heavy │ 7.25   │ true     │ null
 5      │ Folder         │ 0.85   │ null     │ 2026-03-10
 
-# Types come from a recipe: its step says the type of each column.
-$ apply product-types.json products.parquet -o typed.parquet
-Applied 1 steps; saved typed.parquet
+# Types are given, never guessed: --type for a column (repeatable), or
+# --types with a file that says them.
+$ convert products.csv price.parquet --type price=float64 --type added=date
+Saved price.parquet
+
+$ schema price.parquet
+id: string
+product: string
+price: float64
+in_stock: string
+added: date
+
+$ cat product-types.json
+{
+  "id": "int64",
+  "price": "float64",
+  "in_stock": "bool",
+  "added": "date"
+}
+
+$ convert products.csv typed.parquet --types product-types.json
+Saved typed.parquet
 
 $ schema typed.parquet
 id: int64
@@ -63,3 +82,39 @@ $ cat products.ndjson
 {"id":"3","product":"Ink","price":"18.50","in_stock":"false","added":"2026-02-01"}
 {"id":"4","product":"Stapler, heavy","price":"7.25","in_stock":"true","added":null}
 {"id":"5","product":"Folder","price":"0.85","in_stock":null,"added":"2026-03-10"}
+
+# Which types work there too, and from any format.
+$ convert products.ndjson typed-again.parquet --types product-types.json --type product=string
+Saved typed-again.parquet
+
+$ schema typed-again.parquet
+id: int64
+product: string
+price: float64
+in_stock: bool
+added: date
+
+# Mistakes in the types, with nothing written.
+$! convert products.csv bad.parquet --type price
+veta-cli: --type takes a column and its type, e.g. price=float64, not "price"
+
+$! convert products.csv bad.parquet --type price=money
+veta-cli: unknown type "money"; use e.g. string, int64, float64, bool, date, timestamp[ms], decimal(10, 2)
+
+$! convert products.csv bad.parquet --type cost=float64
+veta-cli: no column named "cost"
+
+$! convert products.csv bad.parquet --types product-types.json --type price=float32
+veta-cli: price is listed twice
+
+$! convert products.csv bad.parquet --type product=int64
+veta-cli: "Pens" in column product is not a valid int64
+
+$! convert products.csv bad.parquet --types clean-messy.json
+veta-cli: clean-messy.json: this is not a list of types, e.g. {"price": "float64", "added": "date"}
+
+$! convert products.csv bad.parquet --types products.csv
+veta-cli: products.csv: this is not a list of types, e.g. {"price": "float64", "added": "date"}
+
+$! schema bad.parquet
+veta-cli: bad.parquet: no such file or folder

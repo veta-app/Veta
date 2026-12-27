@@ -468,6 +468,7 @@ veta-cli stats <file> [-c NAME]... [--json] [--top] [--lengths]
 veta-cli convert <in> <out> [--from F] [--format parquet|csv|json|ndjson]
           [--delimiter C] [--quote C|none] [--decimal C] [--no-header]
           [--encoding utf8|latin1|windows1252|utf16le|utf16be] [--date-format F]
+          [--type COLUMN=TYPE]... [--types types.json] [--thousands C]
 veta-cli apply <recipe.json> <file>        # run steps saved from the GUI
 ```
 
@@ -481,9 +482,19 @@ command's steps and writes the result (to a temporary file renamed over the
 original). `stats` gives exact statistics from `describe()` (count is of
 values, nulls apart). Recipes are version 2 (see "Step lists and recipes");
 a step that fails stops `apply`, naming it, before anything is written.
-`convert` reads a CSV as text and never guesses types: a recipe with a
-`cast_columns` step gives them (decision 146); `--decimal` and
-`--date-format` are for writing a CSV.
+`convert` reads a CSV as text and never guesses types: `--type` and
+`--types` give them (decision 146), with `--decimal`, `--thousands` and
+`--date-format` saying how the CSV writes its numbers and dates. A types file
+(`recipe::types_from_json`) holds the type of each column, alone or with how
+it is written; a value that doesn't fit stops the command unless the file
+says otherwise:
+
+```json
+{ "price": "float64",
+  "added": { "type": "date", "format": "%d/%m/%Y" },
+  "total": { "type": "float64", "decimal": ",", "thousands": "." },
+  "units": { "type": "int64", "on_error": "error_column" } }
+```
 
 ## Testing
 

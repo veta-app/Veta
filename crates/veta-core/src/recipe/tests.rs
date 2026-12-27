@@ -8,6 +8,7 @@ use arrow::datatypes::{DataType, Field, Fields, Int64Type, Schema};
 use arrow::record_batch::RecordBatch;
 
 use super::*;
+use crate::display::type_name;
 use crate::display::{PathPart, format_batch};
 use crate::error::ErrorCode;
 use crate::expr::{Invalid, col, parse};
@@ -372,4 +373,84 @@ fn mistakes_name_their_step() {
             .starts_with("Recipe step 0 (rename): unknown field `columns`")
     );
     assert!(recipe("[1]").starts_with("Recipe step 0 must be an object with one key"));
+}
+
+#[test]
+fn types_say_how_their_columns_are_written() {
+    let read = CastOptions {
+        decimal: ',',
+        format: Some("%d/%m/%Y".into()),
+        on_error: OnError::Fail,
+        ..CastOptions::default()
+    };
+    let casts = types_from_json(
+        r#"{"day": "date", "price": "float64",
+            "total": {"type": "decimal(10, 2)", "decimal": ".", "thousands": ","},
+            "seen": {"type": "timestamp[ms]", "format": "%Y-%m-%d", "on_error": "error_column"}}"#,
+        &read,
+    )
+    .unwrap();
+    let said: Vec<_> = casts
+        .iter()
+        .map(|c| {
+            let o = &c.options;
+            let format = o.format.as_deref();
+            (
+                c.column.as_str(),
+                type_name(&c.to),
+                o.decimal,
+                o.thousands,
+                format,
+                o.on_error,
+            )
+        })
+        .collect();
+    let day = Some("%d/%m/%Y");
+    assert_eq!(
+        said,
+        [
+            ("day", "date".into(), ',', None, day, OnError::Fail),
+            ("price", "float64".into(), ',', None, None, OnError::Fail),
+            (
+                "total",
+                "decimal(10, 2)".into(),
+                '.',
+                Some(','),
+                None,
+                OnError::Fail
+            ),
+            (
+                "seen",
+                "timestamp[ms]".into(),
+                ',',
+                None,
+                Some("%Y-%m-%d"),
+                OnError::ErrorColumn
+            ),
+        ]
+    );
+}
+
+#[test]
+fn mistakes_in_types_are_named() {
+    let error = |text: &str| {
+        types_from_json(text, &CastOptions::default())
+            .unwrap_err()
+            .to_string()
+    };
+    let shape = "This is not a list of types";
+    assert!(error("id,price").starts_with(shape));
+    assert!(error("[\"id\"]").starts_with(shape));
+    assert!(error(r#"{"id": 64}"#).starts_with(shape));
+    let recipe = Recipe::new("r", vec![Op::Reverse]).to_json().unwrap();
+    assert!(error(&recipe).starts_with(shape));
+    assert!(error(r#"{"id": "#).starts_with("Types: EOF"));
+    assert_eq!(
+        error(r#"{"id": "colour"}"#),
+        "Type of id: unknown type \"colour\""
+    );
+    assert!(
+        error(r#"{"id": {"type": "int64", "sep": "."}}"#)
+            .starts_with("Type of id: unknown field `sep`")
+    );
 }

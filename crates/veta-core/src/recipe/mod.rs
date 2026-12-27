@@ -25,6 +25,7 @@
 
 mod op;
 mod text;
+mod types;
 
 use std::path::Path;
 
@@ -33,6 +34,7 @@ use serde::{Deserialize, Serialize};
 pub(crate) use op::value_text;
 pub use op::{Cell, FillWith, Op};
 pub(crate) use text::type_text;
+pub use types::types_from_json;
 
 use crate::error::{Result, invalid};
 use crate::frame::DataFrame;
