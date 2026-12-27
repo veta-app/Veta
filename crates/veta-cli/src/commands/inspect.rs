@@ -7,7 +7,7 @@ use veta_core::DataFrame;
 use veta_core::arrow::datatypes::{DataType, Field};
 
 use veta_core::arrow::array::{Array, AsArray};
-use veta_core::display::{format_batch, type_name, values_json};
+use veta_core::display::{field_type_name, format_batch, values_json};
 use veta_core::{Stat, StatValue};
 use veta_fmt::{abbreviate, format_float, format_stat_value, human_bytes};
 
@@ -98,7 +98,7 @@ pub(crate) fn schema(doc: &DataFrame, out: &mut impl Write) -> Result<(), Error>
         let required = if f.is_nullable() { "" } else { " (required)" };
         let ty = match f.data_type() {
             DataType::Struct(_) => "struct".to_owned(),
-            other => type_name(other),
+            _ => field_type_name(f),
         };
         writeln!(out, "{indent}{}: {ty}{required}", f.name())?;
         if let DataType::Struct(children) = f.data_type() {
@@ -128,11 +128,7 @@ pub(crate) fn head(doc: &DataFrame, rows: usize, out: &mut impl Write) -> Result
         }
     }
     let names: Vec<String> = schema.fields().iter().map(|f| f.name().clone()).collect();
-    let types: Vec<String> = schema
-        .fields()
-        .iter()
-        .map(|f| type_name(f.data_type()))
-        .collect();
+    let types: Vec<String> = schema.fields().iter().map(|f| field_type_name(f)).collect();
     let right: Vec<bool> = schema
         .fields()
         .iter()
@@ -198,9 +194,10 @@ pub(crate) fn stats(
     let mut headers: Vec<(String, bool)> = vec![("column".into(), false), ("type".into(), false)];
     let mut values: Vec<Vec<Option<String>>> = vec![
         names.iter().cloned().map(Some).collect(),
-        doc.column_types()
+        doc.schema()
+            .fields()
             .iter()
-            .map(|(_, t)| Some(type_name(t)))
+            .map(|f| Some(field_type_name(f)))
             .collect(),
     ];
     let types = doc.column_types();

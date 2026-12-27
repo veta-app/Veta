@@ -5,6 +5,7 @@ use crate::error::invalid;
 use std::sync::Mutex;
 
 use crate::plan::Output;
+use crate::values::uuid::batch_uuids_as_text;
 
 // Export.
 
@@ -69,7 +70,7 @@ pub(crate) fn write_export(
                 .build::<_, arrow::json::writer::JsonArray>(file);
             for piece in pieces {
                 for batch in piece? {
-                    writer.write(&batch)?;
+                    writer.write(&batch_uuids_as_text(&batch)?)?;
                     tick(batch.num_rows())?;
                 }
             }
@@ -114,7 +115,8 @@ fn format_piece(
             };
             let mut writer = builder.build(&mut out);
             for batch in batches {
-                writer.write(&decimal_text(&nested_json(batch)?, options.decimal)?)?;
+                let batch = nested_json(&batch_uuids_as_text(batch)?)?;
+                writer.write(&decimal_text(&batch, options.decimal)?)?;
             }
         }
         ExportFormat::JsonLines => {
@@ -122,7 +124,7 @@ fn format_piece(
                 .with_explicit_nulls(true)
                 .build::<_, arrow::json::writer::LineDelimited>(&mut out);
             for batch in batches {
-                writer.write(batch)?;
+                writer.write(&batch_uuids_as_text(batch)?)?;
             }
             writer.finish()?;
         }

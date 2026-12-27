@@ -78,7 +78,8 @@ pub(super) fn common_with(
 /// [`common_with`]) are compared as: their common type, or a date,
 /// time or true/false type when the other is text, read as that type
 /// (`[day] = "2024-01-31"`); a struct, list or map with text reads the
-/// text as JSON (`[point] = "{\"x\": 1}"`).
+/// text as JSON (`[point] = "{\"x\": 1}"`), and bytes with text as hex or
+/// a UUID (#363).
 pub(super) fn compared(
     a: &DataType,
     b: &DataType,
@@ -86,7 +87,11 @@ pub(super) fn compared(
 ) -> Option<DataType> {
     common_with(a, b, constants).or_else(|| match (a, b) {
         (t, u) | (u, t)
-            if is_text(u) && (t.is_temporal() || t.is_nested() || *t == DataType::Boolean) =>
+            if is_text(u)
+                && (t.is_temporal()
+                    || t.is_nested()
+                    || t.is_binary()
+                    || *t == DataType::Boolean) =>
         {
             Some(t.clone())
         }
@@ -105,17 +110,20 @@ pub(super) fn computed(t: &DataType) -> DataType {
 }
 
 /// `array` as type `t` (values that don't convert become null). Text
-/// becomes a struct, list or map read as JSON.
+/// becomes a struct, list or map read as JSON, and bytes read as hex.
 pub(super) fn to(array: &ArrayRef, t: &DataType) -> Result<ArrayRef> {
     match array.data_type() == t {
         true => Ok(array.clone()),
-        false if t.is_nested() && is_text(array.data_type()) => from_json(array, t),
+        false if (t.is_nested() || t.is_binary()) && is_text(array.data_type()) => {
+            from_text(array, t)
+        }
         false => Ok(cast(array, t)?),
     }
 }
 
-/// Text read as JSON values of type `t`, each different text once.
-fn from_json(array: &ArrayRef, t: &DataType) -> Result<ArrayRef> {
+/// Text read as values of type `t`, as typed in a cell, each different text
+/// once.
+fn from_text(array: &ArrayRef, t: &DataType) -> Result<ArrayRef> {
     let text = cast(array, &DataType::Utf8)?;
     let text = text.as_string::<i32>();
     let mut seen: HashMap<&str, usize> = HashMap::new();

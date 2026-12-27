@@ -34,7 +34,7 @@ use veta_core::arrow::record_batch::{RecordBatch, RecordBatchOptions};
 
 use crate::platform::icon::{self, Icon};
 use crate::settings::theme::Tokens;
-use veta_core::display::{has_items, type_name};
+use veta_core::display::{field_type_name, has_items};
 use veta_fmt::is_numeric;
 
 mod draw;

@@ -126,7 +126,8 @@ veta-core/src/
                          (CSV, JSON, encodings, export)
   values/                display/ (cell text, types, paths, durations), node (one
                          value and its children, at any depth), parse/
-                         (text to values, nested edits), clipboard
+                         (text to values, nested edits), uuid (UUID
+                         columns), clipboard
 veta-core/tests/         integration tests through the public API: one
                          file per area (frame, rows, columns, edits,
                          formula, history, lazy, stats), workflows,

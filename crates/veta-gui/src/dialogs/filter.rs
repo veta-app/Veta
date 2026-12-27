@@ -228,8 +228,8 @@ impl FilterDialog {
                 continue;
             };
             if compared && !is_text(field.data_type()) {
-                veta_core::values::parse_value(Some(c.value.trim()), field.data_type()).map_err(
-                    |e| match self.is_nested(&c.column) {
+                veta_core::values::parse_field_value(Some(c.value.trim()), field).map_err(|e| {
+                    match self.is_nested(&c.column) {
                         // The error shows a JSON example already.
                         true => error_text(&e),
                         false => {
@@ -242,8 +242,8 @@ impl FilterDialog {
                                 ],
                             )
                         }
-                    },
-                )?;
+                    }
+                })?;
             }
         }
         Ok(())

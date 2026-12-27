@@ -91,7 +91,8 @@ fn check_decimal_places(text: &str, data_type: &DataType) -> Result<()> {
 }
 
 /// Bytes typed as hex, as binary cells are shown (#313): `0aff` is the
-/// bytes 0x0a 0xff. `None` for other types.
+/// bytes 0x0a 0xff. 16 bytes can have the dashes of a UUID (#363). `None`
+/// for other types.
 fn parse_hex(text: &str, data_type: &DataType) -> Option<Result<ArrayRef>> {
     let width = match data_type {
         DataType::Binary | DataType::LargeBinary | DataType::BinaryView => None,
@@ -99,7 +100,14 @@ fn parse_hex(text: &str, data_type: &DataType) -> Option<Result<ArrayRef>> {
         _ => return None,
     };
     let invalid = || invalid!(InvalidValue, value = text, data_type = type_name(data_type));
-    let digits: Vec<u8> = text.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+    let digits = match width {
+        Some(16) => super::uuid::without_dashes(text),
+        _ => text.to_owned(),
+    };
+    let digits: Vec<u8> = digits
+        .bytes()
+        .filter(|b| !b.is_ascii_whitespace())
+        .collect();
     let bytes: Option<Vec<u8>> = digits
         .len()
         .is_multiple_of(2)

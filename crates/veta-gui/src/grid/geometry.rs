@@ -62,7 +62,7 @@ pub(super) fn display_columns(schema: &Schema, expanded: &BTreeSet<Vec<String>>)
             expandable: matches!(data_type, DataType::Struct(c) if !c.is_empty()),
             items: veta_core::values::node::NodeKind::of(data_type).is_container(),
             data_type: data_type.clone(),
-            type_name: type_name(data_type),
+            type_name: field_type_name(field),
             numeric: is_numeric(data_type),
             width: MIN_COLUMN_WIDTH,
             collapses,

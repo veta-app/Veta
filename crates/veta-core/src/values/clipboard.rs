@@ -8,7 +8,7 @@ use arrow::array::Array;
 use arrow::datatypes::Schema;
 
 use crate::display::PathPart;
-use crate::display::{field_array, json_column};
+use crate::display::{field_array, field_at, json_column, uuids_as_text};
 use crate::error::Result;
 use crate::frame::DataFrame;
 use crate::values::node::Node;
@@ -41,9 +41,14 @@ pub fn copy_fields(
     if !rows.is_empty() {
         let batch = df.rows(rows)?;
         let missing = || invalid!(FieldGone);
+        let schema = batch.schema();
         let arrays = targets
             .iter()
-            .map(|(c, path)| field_array(batch.column(*c), path).ok_or_else(missing))
+            .map(|(c, path)| {
+                let array = field_array(batch.column(*c), path).ok_or_else(missing)?;
+                let field = field_at(schema.field(*c), path).ok_or_else(missing)?;
+                Ok(uuids_as_text(field, &array))
+            })
             .collect::<Result<Vec<_>>>()?;
         let columns = arrays
             .iter()
@@ -95,7 +100,10 @@ fn header_line<'a>(
 /// JSON for nested values, empty for null.
 pub fn copy_value(df: &DataFrame, row: usize, column: usize, path: &[PathPart]) -> Result<String> {
     let batch = df.rows(row..row + 1)?;
-    let node = Node::new(batch.column(column).clone(), 0)
+    let schema = batch.schema();
+    // A UUID inside a nested value is copied as shown, in bytes.
+    let array = uuids_as_text(schema.field(column), batch.column(column));
+    let node = Node::new(array, 0)
         .get(path)
         .ok_or_else(|| invalid!(EntryGone))?;
     let text = match node.value() {

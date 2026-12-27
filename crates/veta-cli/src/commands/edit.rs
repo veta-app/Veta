@@ -131,7 +131,7 @@ pub(crate) fn run(command: crate::Command, out: &mut impl Write) -> Result<(), E
                     let path: Vec<_> = names.into_iter().map(veta_core::PathPart::Field).collect();
                     return Ok(df.set_at(row, root, &path, value.as_deref())?);
                 };
-                let value = veta_core::values::parse_value(value.as_deref(), field.data_type())
+                let value = veta_core::values::parse_field_value(value.as_deref(), field)
                     .map_err(|e| in_column(&column, e))?;
                 Ok(df.set(row, column.as_str(), value)?)
             })

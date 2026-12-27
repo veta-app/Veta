@@ -103,7 +103,7 @@ big            │ snappy      │ plain    │ no         │ chunk      │ no
 $ schema from-duckdb.parquet
 id: int32
 amount: decimal(18, 3)
-uid: binary[16]
+uid: uuid
 mood: string
 counts: map<string, int32>
 nums: list<int32>
@@ -111,18 +111,38 @@ seen: timestamp[us, UTC]
 big: float64
 
 $ head from-duckdb.parquet
-   id │         amount │ uid                              │ mood   │ counts             │ nums        │ seen                 │                   big
-int32 │ decimal(18, 3) │ binary[16]                       │ string │ map<string, int32> │ list<int32> │ timestamp[us, UTC]   │               float64
-──────┼────────────────┼──────────────────────────────────┼────────┼────────────────────┼─────────────┼──────────────────────┼──────────────────────
-    1 │         12.345 │ f47ac10b58cc4372a5670e02b2c3d479 │ ok     │ {"a":1,"b":2}      │ [1,2,3]     │ 2026-03-01T10:00:00Z │ 1.7014118346046923e38
-    2 │         -0.500 │ 00000000000000000000000000000000 │ happy  │ {"c":3}            │ []          │ 2026-03-02T23:59:59Z │                   0.0
-    3 │           null │ null                             │ null   │ null               │ null        │ null                 │                  null
-    4 │    1000000.001 │ a0eebc999c0b4ef8bb6d6bb9bd380a11 │ sad    │ {}                 │ [4]         │ 2000-01-01T00:00:00Z │                  -1.0
+   id │         amount │ uid                                  │ mood   │ counts             │ nums        │ seen                 │                   big
+int32 │ decimal(18, 3) │ uuid                                 │ string │ map<string, int32> │ list<int32> │ timestamp[us, UTC]   │               float64
+──────┼────────────────┼──────────────────────────────────────┼────────┼────────────────────┼─────────────┼──────────────────────┼──────────────────────
+    1 │         12.345 │ f47ac10b-58cc-4372-a567-0e02b2c3d479 │ ok     │ {"a":1,"b":2}      │ [1,2,3]     │ 2026-03-01T10:00:00Z │ 1.7014118346046923e38
+    2 │         -0.500 │ 00000000-0000-0000-0000-000000000000 │ happy  │ {"c":3}            │ []          │ 2026-03-02T23:59:59Z │                   0.0
+    3 │           null │ null                                 │ null   │ null               │ null        │ null                 │                  null
+    4 │    1000000.001 │ a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11 │ sad    │ {}                 │ [4]         │ 2000-01-01T00:00:00Z │                  -1.0
 
 $ stats from-duckdb.parquet --column amount
 column │ type           │ count │ nulls │ distinct │ min    │ max         │       mean │     std dev │     q1 │ median │         q3
 ───────┼────────────────┼───────┼───────┼──────────┼────────┼─────────────┼────────────┼─────────────┼────────┼────────┼───────────
 amount │ decimal(18, 3) │     3 │     1 │        3 │ -0.500 │ 1000000.001 │ 333337.282 │ 577346.8504 │ 5.9225 │ 12.345 │ 500006.173
+
+$ stats from-duckdb.parquet --column uid --top
+column │ type │ count │ nulls │ distinct │ min  │ max  │ mean │ std dev │   q1 │ median │   q3 │ most frequent
+───────┼──────┼───────┼───────┼──────────┼──────┼──────┼──────┼─────────┼──────┼────────┼──────┼──────────────
+uid    │ uuid │     3 │     1 │        3 │ null │ null │ null │    null │ null │   null │ null │ null
+
+$ set-cell from-duckdb.parquet --row 2 --column uid --value 11111111-2222-3333-4444-555555555555 -o duckdb-uuid.parquet
+Saved duckdb-uuid.parquet
+
+$ head duckdb-uuid.parquet
+   id │         amount │ uid                                  │ mood   │ counts             │ nums        │ seen                 │                   big
+int32 │ decimal(18, 3) │ uuid                                 │ string │ map<string, int32> │ list<int32> │ timestamp[us, UTC]   │               float64
+──────┼────────────────┼──────────────────────────────────────┼────────┼────────────────────┼─────────────┼──────────────────────┼──────────────────────
+    1 │         12.345 │ f47ac10b-58cc-4372-a567-0e02b2c3d479 │ ok     │ {"a":1,"b":2}      │ [1,2,3]     │ 2026-03-01T10:00:00Z │ 1.7014118346046923e38
+    2 │         -0.500 │ 00000000-0000-0000-0000-000000000000 │ happy  │ {"c":3}            │ []          │ 2026-03-02T23:59:59Z │                   0.0
+    3 │           null │ 11111111-2222-3333-4444-555555555555 │ null   │ null               │ null        │ null                 │                  null
+    4 │    1000000.001 │ a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11 │ sad    │ {}                 │ [4]         │ 2000-01-01T00:00:00Z │                  -1.0
+
+$! set-cell from-duckdb.parquet --row 2 --column uid --value 1111
+veta-cli: "1111" is not a valid uuid
 
 $ set-cell from-duckdb.parquet --row 0 --column id --value 10 -o duckdb-edited.parquet
 Saved duckdb-edited.parquet
@@ -130,7 +150,7 @@ Saved duckdb-edited.parquet
 $ schema duckdb-edited.parquet
 id: int32
 amount: decimal(18, 3)
-uid: binary[16]
+uid: uuid
 mood: string
 counts: map<string, int32>
 nums: list<int32>
@@ -138,21 +158,21 @@ seen: timestamp[us, UTC]
 big: float64
 
 $ head duckdb-edited.parquet -n 2
-   id │         amount │ uid                              │ mood   │ counts             │ nums        │ seen                 │                   big
-int32 │ decimal(18, 3) │ binary[16]                       │ string │ map<string, int32> │ list<int32> │ timestamp[us, UTC]   │               float64
-──────┼────────────────┼──────────────────────────────────┼────────┼────────────────────┼─────────────┼──────────────────────┼──────────────────────
-   10 │         12.345 │ f47ac10b58cc4372a5670e02b2c3d479 │ ok     │ {"a":1,"b":2}      │ [1,2,3]     │ 2026-03-01T10:00:00Z │ 1.7014118346046923e38
-    2 │         -0.500 │ 00000000000000000000000000000000 │ happy  │ {"c":3}            │ []          │ 2026-03-02T23:59:59Z │                   0.0
+   id │         amount │ uid                                  │ mood   │ counts             │ nums        │ seen                 │                   big
+int32 │ decimal(18, 3) │ uuid                                 │ string │ map<string, int32> │ list<int32> │ timestamp[us, UTC]   │               float64
+──────┼────────────────┼──────────────────────────────────────┼────────┼────────────────────┼─────────────┼──────────────────────┼──────────────────────
+   10 │         12.345 │ f47ac10b-58cc-4372-a567-0e02b2c3d479 │ ok     │ {"a":1,"b":2}      │ [1,2,3]     │ 2026-03-01T10:00:00Z │ 1.7014118346046923e38
+    2 │         -0.500 │ 00000000-0000-0000-0000-000000000000 │ happy  │ {"c":3}            │ []          │ 2026-03-02T23:59:59Z │                   0.0
 (2 of 4 rows)
 
 $ convert from-duckdb.parquet duckdb.ndjson
 Wrote 4 rows to duckdb.ndjson
 
 $ cat duckdb.ndjson
-{"id":1,"amount":12.345,"uid":"f47ac10b58cc4372a5670e02b2c3d479","mood":"ok","counts":{"a":1,"b":2},"nums":[1,2,3],"seen":"2026-03-01T10:00:00Z","big":1.7014118346046923e38}
-{"id":2,"amount":-0.500,"uid":"00000000000000000000000000000000","mood":"happy","counts":{"c":3},"nums":[],"seen":"2026-03-02T23:59:59Z","big":0.0}
+{"id":1,"amount":12.345,"uid":"f47ac10b-58cc-4372-a567-0e02b2c3d479","mood":"ok","counts":{"a":1,"b":2},"nums":[1,2,3],"seen":"2026-03-01T10:00:00Z","big":1.7014118346046923e38}
+{"id":2,"amount":-0.500,"uid":"00000000-0000-0000-0000-000000000000","mood":"happy","counts":{"c":3},"nums":[],"seen":"2026-03-02T23:59:59Z","big":0.0}
 {"id":3,"amount":null,"uid":null,"mood":null,"counts":null,"nums":null,"seen":null,"big":null}
-{"id":4,"amount":1000000.001,"uid":"a0eebc999c0b4ef8bb6d6bb9bd380a11","mood":"sad","counts":{},"nums":[4],"seen":"2000-01-01T00:00:00Z","big":-1.0}
+{"id":4,"amount":1000000.001,"uid":"a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11","mood":"sad","counts":{},"nums":[4],"seen":"2000-01-01T00:00:00Z","big":-1.0}
 
 $ info legacy.parquet
 File:        legacy.parquet

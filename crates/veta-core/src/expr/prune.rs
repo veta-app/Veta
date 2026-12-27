@@ -16,6 +16,7 @@ use arrow::datatypes::DataType;
 use super::exact;
 use super::types::{compared, to};
 use super::{Expr, Kind};
+use crate::values::is_text;
 
 /// What a file's statistics say about one column, one value per row group
 /// (null where the file doesn't say).
@@ -259,6 +260,13 @@ fn is_float(t: &DataType) -> bool {
     matches!(t, DataType::Float16 | DataType::Float32 | DataType::Float64)
 }
 
+/// Whether `c` is a text column read as another type `t` (a date, bytes):
+/// its lowest and highest text needn't be its lowest and highest values
+/// (as text `FF` comes before `aa`, as bytes after).
+fn text_read_as(c: &ColumnStats, t: &DataType) -> bool {
+    is_text(c.min.data_type()) && !is_text(t)
+}
+
 fn compare_value(order: Order, c: &ColumnStats, v: &ArrayRef, groups: usize) -> Option<Cond> {
     if v.is_null(0) || *v.data_type() == DataType::Null {
         // A comparison with null is null: true nowhere.
@@ -269,6 +277,9 @@ fn compare_value(order: Order, c: &ColumnStats, v: &ArrayRef, groups: usize) -> 
         v.data_type(),
         [None, exact::value_digits(v)],
     )?;
+    if text_read_as(c, &t) {
+        return None;
+    }
     if is_float(&t) {
         let as_float = to(v, &DataType::Float64).ok()?;
         let value = as_float
@@ -313,7 +324,7 @@ fn compare_value(order: Order, c: &ColumnStats, v: &ArrayRef, groups: usize) -> 
 /// is above the highest `b`.
 fn compare_columns(order: Order, a: &ColumnStats, b: &ColumnStats, groups: usize) -> Option<Cond> {
     let t = compared(a.min.data_type(), b.min.data_type(), [None, None])?;
-    if t.is_nested() || t == DataType::Null {
+    if t.is_nested() || t == DataType::Null || text_read_as(a, &t) || text_read_as(b, &t) {
         return None;
     }
     let cast = |x: &ArrayRef| to(x, &t).ok();

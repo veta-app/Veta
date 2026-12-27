@@ -146,3 +146,50 @@ fn anything_else_may_hold() {
     assert_eq!(may(col("other").greater(100)), [true; 3]);
     assert_eq!(may(col("x").greater(1) ^ col("x").less(1)), [true; 3]);
 }
+
+#[test]
+fn text_read_as_another_type_may_hold() {
+    use crate::expr::parse;
+    use arrow::array::{BinaryArray, Date32Array};
+    use arrow::datatypes::{DataType, Field, Schema};
+    // In both text columns, the first text isn't the lowest value: `FF`,
+    // `aa` as bytes, `2024-1-10`, `2024-1-9` as dates.
+    let stats = |min: ArrayRef, max: ArrayRef| ColumnStats {
+        min,
+        max,
+        nulls: UInt64Array::from(vec![0]),
+        nans: UInt64Array::from(vec![None]),
+    };
+    let text = |v: &str| -> ArrayRef { Arc::new(StringArray::from(vec![v])) };
+    let bytes = |v: u8| -> ArrayRef { Arc::new(BinaryArray::from(vec![&[v][..]])) };
+    let day = |v: i32| -> ArrayRef { Arc::new(Date32Array::from(vec![v])) };
+    let columns = [
+        ("hex", stats(text("FF"), text("aa"))),
+        ("bytes", stats(bytes(0xaa), bytes(0xaa))),
+        ("written", stats(text("2024-1-10"), text("2024-1-9"))),
+        ("day", stats(day(19_731), day(19_731))),
+    ];
+    let schema = Schema::new(vec![
+        Field::new("hex", DataType::Utf8, true),
+        Field::new("bytes", DataType::Binary, true),
+        Field::new("written", DataType::Utf8, true),
+        Field::new("day", DataType::Date32, true),
+    ]);
+    let groups = Groups {
+        rows: std::iter::once(0..10).collect(),
+        columns: columns.map(|(n, s)| (n.to_owned(), s)).into(),
+        moved: None,
+    };
+    for (condition, may) in [
+        ("[hex] = [bytes]", true),
+        ("[hex] < [bytes]", true),
+        ("[written] = [day]", true),
+        // Constants are read once, so bytes can still be ruled out.
+        ("[bytes] = \"aa\"", true),
+        ("[bytes] = \"ab\"", false),
+        ("[bytes] > \"aa\"", false),
+    ] {
+        let condition = parse(condition, &schema).unwrap();
+        assert_eq!(condition.may_hold(&groups), [may], "{condition:?}");
+    }
+}

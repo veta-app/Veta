@@ -382,7 +382,13 @@ impl GridView {
                 // Out of step with the document; the next refresh fixes it.
                 return Ok(batch);
             };
-            fields.push(Field::new(format!("c{i}"), array.data_type().clone(), true));
+            // With what marks it as a UUID, if it is one.
+            let schema = batch.schema();
+            let marks = veta_core::display::field_at(schema.field(column.source), column.path())
+                .map(|f| f.metadata().clone())
+                .unwrap_or_default();
+            let field = Field::new(format!("c{i}"), array.data_type().clone(), true);
+            fields.push(field.with_metadata(marks));
             arrays.push(array);
         }
         let options = RecordBatchOptions::new().with_row_count(Some(batch.num_rows()));

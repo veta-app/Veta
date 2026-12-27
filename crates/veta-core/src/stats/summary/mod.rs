@@ -283,6 +283,7 @@ impl StatsJob {
                 return Err(Error::Cancelled);
             }
         }
+        let schema = self.frame.schema();
         let mut stats = Vec::with_capacity(accumulators.len());
         for (k, acc) in accumulators.into_iter().enumerate() {
             let column = [acc.column.clone()];
@@ -308,11 +309,18 @@ impl StatsJob {
             // The most frequent values, read back from a row holding each.
             let mut sorting = |f: f32| column_progress(0.8 + 0.2 * f);
             let (mut column_stats, top) = acc.finish(full, &mut sorting)?;
+            let field = schema.field_with_name(&column[0]).ok();
+            if let Some(field) = field {
+                column_stats.type_name = crate::display::field_type_name(field);
+            }
             for (row, count) in top {
                 let row = row as usize;
                 let batch = self.frame.rows(row..row + 1)?;
                 if let (1, Some(value)) = (batch.num_rows(), batch.column_by_name(&column[0])) {
-                    let value = value.clone();
+                    let value = match field {
+                        Some(field) => crate::display::uuids_as_text(field, value),
+                        None => value.clone(),
+                    };
                     column_stats.top_values.push(TopValue { value, count });
                 }
             }
