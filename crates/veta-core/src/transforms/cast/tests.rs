@@ -283,3 +283,77 @@ fn guesses_what_text_holds() {
     assert_eq!(guess(&["Ana", "Ben", "3"]), None);
     assert_eq!(guess(&["", " "]), None);
 }
+
+#[test]
+fn values_inside_nested_ones_that_dont_fit_are_failures() {
+    // Rows, as JSON text, of the type `from`, converted to `to`.
+    let failed = |rows: &[&str], from: &str, to: &str| {
+        let named = |name: &str| crate::display::parse_type_name(name).unwrap();
+        let rows: Vec<Option<&str>> = rows.iter().map(|r| Some(*r)).collect();
+        let input = cast(named(from), CastOptions::default())
+            .convert(&text(&rows))
+            .unwrap();
+        // Sliced: rows don't start where the items do.
+        let input = input.slice(1, input.len() - 1);
+        let c = cast(named(to), CastOptions::default());
+        c.preview(&input).examples
+    };
+    let lists = [
+        r#"["x"]"#,
+        r#"["1", "2"]"#,
+        r#"["3", "x"]"#,
+        "[]",
+        r#"[null]"#,
+        "null",
+    ];
+    let wrong = [r#"["3","x"]"#];
+    assert_eq!(failed(&lists, "list<string>", "list<int64>"), wrong);
+    assert_eq!(failed(&lists, "list<string>", "list<string>"), [""; 0]);
+    let structs = [
+        r#"{"a": "x", "b": ["1"]}"#,
+        r#"{"a": "2026-01-05", "b": ["1"]}"#,
+        r#"{"a": "soon", "b": []}"#,
+        r#"{"a": null, "b": ["1", "y"]}"#,
+    ];
+    assert_eq!(
+        failed(
+            &structs,
+            "struct<a: string, b: list<string>>",
+            "struct<a: date, b: list<int64>>"
+        ),
+        [r#"{"a":"soon","b":[]}"#, r#"{"a":null,"b":["1","y"]}"#]
+    );
+    let maps = [r#"{"k": "x"}"#, r#"{"k": "1"}"#, r#"{"k": "1", "l": "z"}"#];
+    assert_eq!(
+        failed(&maps, "map<string, string>", "map<string, int64>"),
+        [r#"{"k":"1","l":"z"}"#]
+    );
+}
+
+#[test]
+fn nested_failures_stop_or_are_kept_as_json() {
+    let input = cast(
+        crate::display::parse_type_name("list<string>").unwrap(),
+        CastOptions::default(),
+    )
+    .convert(&text(&[Some(r#"["1"]"#), Some(r#"["2", "x"]"#)]))
+    .unwrap();
+    let to = crate::display::parse_type_name("list<int64>").unwrap();
+    let run = |on_error| {
+        let options = CastOptions {
+            on_error,
+            ..CastOptions::default()
+        };
+        cast(to.clone(), options).run(&input)
+    };
+    assert_eq!(
+        run(OnError::Fail).unwrap_err().to_string(),
+        "\"[\"2\",\"x\"]\" in column c is not a valid list<int64>"
+    );
+    let (output, errors) = run(OnError::ErrorColumn).unwrap();
+    let shown = values_json(&output).unwrap();
+    assert_eq!(shown[1].as_deref(), Some("[2,null]"));
+    let errors = errors.unwrap();
+    let errors: Vec<_> = errors.as_string::<i32>().iter().collect();
+    assert_eq!(errors, [None, Some(r#"["2","x"]"#)]);
+}

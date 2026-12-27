@@ -56,3 +56,11 @@ $ apply-recipe order-lines.json nested.parquet -o lines.parquet
 Applied 8 steps; saved lines.parquet
 $ convert-file lines.parquet lines.csv
 Wrote 3 rows to lines.csv
+
+# A value inside a list or a struct that doesn't fit its type stops the
+# command too, rather than becoming null.
+$! convert-file nested.ndjson bad.parquet --type tags=list<int64>
+veta-cli: "["new","vip"]" in column tags is not a valid list<int64>
+
+$ convert-file nested.ndjson typed.parquet --type point=list<float32>
+Saved typed.parquet

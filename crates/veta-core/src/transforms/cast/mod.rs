@@ -6,14 +6,14 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use arrow::array::{
-    Array, ArrayRef, Date32Array, StringArray, TimestampMicrosecondArray,
+    Array, ArrayRef, AsArray, Date32Array, OffsetSizeTrait, StringArray, TimestampMicrosecondArray,
     TimestampMillisecondArray, TimestampNanosecondArray, TimestampSecondArray,
 };
 use arrow::compute::{CastOptions as ArrowCastOptions, can_cast_types, cast_with_options};
 use arrow::datatypes::{DataType, Field, Schema, TimeUnit};
 use arrow::record_batch::{RecordBatch, RecordBatchOptions};
 
-use crate::display::type_name;
+use crate::display::{type_name, values_json};
 use crate::error::{Result, invalid};
 use crate::values::is_text;
 
@@ -151,14 +151,11 @@ impl Cast {
         // The failing values as text, the column converted once.
         let text = match failed.is_empty() {
             true => None,
-            false => Some(arrow::compute::cast(input, &DataType::Utf8)?),
+            false => Some(as_text(input)?),
         };
-        let text = text
-            .as_ref()
-            .and_then(|t| t.as_any().downcast_ref::<StringArray>());
         let mut errors: Vec<Option<&str>> = vec![None; input.len()];
         for &row in &failed {
-            errors[row] = text.map(|t| t.value(row));
+            errors[row] = text.as_ref().map(|t| t.value(row));
         }
         Ok((output, Some(Arc::new(StringArray::from(errors)))))
     }
@@ -402,23 +399,111 @@ fn parse_json_column(strings: &StringArray, to: &DataType) -> Result<ArrayRef> {
     Ok(arrow::compute::concat(&refs)?)
 }
 
-/// Rows where a non-null input became null.
+/// Rows where a value became null: the row's own, or one inside it.
 fn failures(input: &ArrayRef, output: &ArrayRef) -> Vec<usize> {
+    let inside = match (input.data_type(), output.data_type()) {
+        (DataType::Struct(from), DataType::Struct(to)) => {
+            let (input, output) = (input.as_struct(), output.as_struct());
+            // Arrow pairs the fields by name, or in order if some differ.
+            let named = to.iter().all(|f| from.find(f.name()).is_some());
+            let mut rows = HashSet::new();
+            for (i, field) in to.iter().enumerate() {
+                let from = match named {
+                    true => input.column_by_name(field.name()),
+                    false => input.columns().get(i),
+                };
+                rows.extend(from.map_or(Vec::new(), |from| failures(from, output.column(i))));
+            }
+            rows
+        }
+        _ => match (Items::of(input), Items::of(output)) {
+            (Some(from), Some(to)) => from.failures(&to),
+            _ => HashSet::new(),
+        },
+    };
     (0..input.len())
-        .filter(|&i| input.is_valid(i) && output.is_null(i))
+        .filter(|i| input.is_valid(*i) && (output.is_null(*i) || inside.contains(i)))
         .collect()
 }
 
+/// The items of an array of lists or maps, and where each row's start and
+/// end.
+struct Items {
+    values: ArrayRef,
+    ends: Vec<(usize, usize)>,
+}
+
+impl Items {
+    fn of(array: &ArrayRef) -> Option<Self> {
+        fn ends<O: OffsetSizeTrait>(offsets: &[O]) -> Vec<(usize, usize)> {
+            let pairs = offsets.windows(2);
+            pairs.map(|w| (w[0].as_usize(), w[1].as_usize())).collect()
+        }
+        let (values, ends) = match array.data_type() {
+            DataType::List(_) => {
+                let list = array.as_list::<i32>();
+                (list.values().clone(), ends(list.value_offsets()))
+            }
+            DataType::LargeList(_) => {
+                let list = array.as_list::<i64>();
+                (list.values().clone(), ends(list.value_offsets()))
+            }
+            DataType::FixedSizeList(_, size) => {
+                let list = array.as_fixed_size_list();
+                let size = usize::try_from(*size).unwrap_or(0);
+                let ends = (0..list.len()).map(|i| (i * size, (i + 1) * size));
+                (list.values().clone(), ends.collect())
+            }
+            DataType::Map(..) => {
+                let map = array.as_map();
+                let entries: ArrayRef = Arc::new(map.entries().clone());
+                (entries, ends(map.value_offsets()))
+            }
+            _ => return None,
+        };
+        Some(Self { values, ends })
+    }
+
+    /// The rows with an item that became null in `output`.
+    fn failures(&self, output: &Self) -> HashSet<usize> {
+        let mut rows = HashSet::new();
+        // Most casts leave the items where they are.
+        if self.ends == output.ends {
+            let failed = failures(&self.values, &output.values);
+            for (row, &(start, end)) in self.ends.iter().enumerate() {
+                let next = failed.partition_point(|&i| i < start);
+                if failed.get(next).is_some_and(|&i| i < end) {
+                    rows.insert(row);
+                }
+            }
+            return rows;
+        }
+        for (row, (from, to)) in self.ends.iter().zip(&output.ends).enumerate() {
+            let length = (from.1 - from.0).min(to.1 - to.0);
+            let from = self.values.slice(from.0, length);
+            if !failures(&from, &output.values.slice(to.0, length)).is_empty() {
+                rows.insert(row);
+            }
+        }
+        rows
+    }
+}
+
+/// `array`'s values as text, nested ones as JSON.
+fn as_text(array: &ArrayRef) -> Result<StringArray> {
+    if array.data_type().is_nested() {
+        return Ok(values_json(array)?.into_iter().collect());
+    }
+    Ok(arrow::compute::cast(array, &DataType::Utf8)?
+        .as_string()
+        .clone())
+}
+
 fn text_at(array: &ArrayRef, row: usize) -> String {
-    let slice = array.slice(row, 1);
-    arrow::compute::cast(&slice, &DataType::Utf8)
+    as_text(&array.slice(row, 1))
         .ok()
-        .and_then(|a| {
-            a.as_any()
-                .downcast_ref::<StringArray>()
-                .filter(|s| s.is_valid(0))
-                .map(|s| s.value(0).to_owned())
-        })
+        .filter(|text| text.is_valid(0))
+        .map(|text| text.value(0).to_owned())
         .unwrap_or_default()
 }
 
