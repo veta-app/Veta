@@ -2,7 +2,7 @@
 # collapse double spaces, lower-case emails, read amounts with a thousands
 # comma and dates as dd/mm/yyyy (what doesn't fit becomes null), split
 # codes into three parts, rename, fill and drop nulls, sort.
-$ apply clean-messy.json messy.parquet -o clean.parquet
+$ apply-recipe clean-messy.json messy.parquet -o clean.parquet
 Applied 11 steps; saved clean.parquet
 
 $ schema clean.parquet
@@ -42,17 +42,17 @@ column │ type   │ count │ nulls │ distinct │ min  │ max  │ mean �
 ───────┼────────┼───────┼───────┼──────────┼──────┼──────┼──────┼─────────┼──────┼────────┼──────┼───────────────────┼──────────────
 code.2 │ string │     7 │     2 │        5 │ null │ null │ null │    null │ null │   null │ null │ 2–4 (mean 2.2857) │ ES
 
-# apply takes Parquet only, and says to convert first (#320).
-$ convert messy.parquet messy.csv
+# apply-recipe takes Parquet only, and says to convert first (#320).
+$ convert-file messy.parquet messy.csv
 Wrote 10 rows to messy.csv
 
-$! apply clean-messy.json messy.csv -o clean2.parquet
-veta-cli: messy.csv is a CSV file and this command works on Parquet files; convert it first: veta-cli convert messy.csv messy.parquet
+$! apply-recipe clean-messy.json messy.csv -o clean2.parquet
+veta-cli: messy.csv is a CSV file and this command works on Parquet files; convert it first: veta-cli convert-file messy.csv messy.parquet
 
-$ convert messy.csv messy2.parquet
+$ convert-file messy.csv messy2.parquet
 Saved messy2.parquet
 
-$ apply clean-messy.json messy2.parquet -o clean2.parquet
+$ apply-recipe clean-messy.json messy2.parquet -o clean2.parquet
 Applied 11 steps; saved clean2.parquet
 
 # 8 rows, not 9: CSV has no empty text apart from null, so the empty name
@@ -68,7 +68,7 @@ Eva Lopez  │    35.0 │ 2026-02-01 │ E      │ 005    │ DE     │ eva@e
 
 # A formula naming a column renamed by an earlier step; the file is not
 # changed.
-$! apply stale-column-recipe.json messy.parquet
+$! apply-recipe stale-column-recipe.json messy.parquet
 veta-cli: recipe step 1: at character 0: no column named "amount_text"
 
 $ schema messy.parquet
@@ -79,5 +79,5 @@ code: string
 email: string
 
 # A step written by hand with a mistake (#321).
-$! apply typo-recipe.json messy.parquet
+$! apply-recipe typo-recipe.json messy.parquet
 veta-cli: recipe step 0 (drop_nulls): columns must be "all" or a list of column names, e.g. ["name"]

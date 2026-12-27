@@ -465,11 +465,11 @@ veta-cli writer-settings <file> [--column C]... [--compression ...] [--level N]
           [--encoding ...] [--dictionary on|off] [--statistics none|chunk|page]
           [--bloom-filter on|off] [--row-group-rows N] [--format-version 1|2]
 veta-cli stats <file> [-c NAME]... [--json] [--top] [--lengths]
-veta-cli convert <in> <out> [--from F] [--format parquet|csv|json|ndjson]
+veta-cli convert-file <in> <out> [--from F] [--format parquet|csv|json|ndjson]
           [--delimiter C] [--quote C|none] [--decimal C] [--no-header]
           [--encoding utf8|latin1|windows1252|utf16le|utf16be] [--date-format F]
           [--type COLUMN=TYPE]... [--types types.json] [--thousands C]
-veta-cli apply <recipe.json> <file>        # run steps saved from the GUI
+veta-cli apply-recipe <recipe.json> <file> # run steps saved from the GUI
 ```
 
 Rows and positions are numbered from 0, as in the GUI (decision 131). Commands that modify
@@ -481,8 +481,8 @@ The CLI runs on `DataFrame` (#221): it reads Parquet files lazily, adds the
 command's steps and writes the result (to a temporary file renamed over the
 original). `stats` gives exact statistics from `describe()` (count is of
 values, nulls apart). Recipes are version 2 (see "Step lists and recipes");
-a step that fails stops `apply`, naming it, before anything is written.
-`convert` reads a CSV as text and never guesses types: `--type` and
+a step that fails stops `apply-recipe`, naming it, before anything is written.
+`convert-file` reads a CSV as text and never guesses types: `--type` and
 `--types` give them (decision 146), with `--decimal`, `--thousands` and
 `--date-format` saying how the CSV writes its numbers and dates. A types file
 (`recipe::types_from_json`) holds the type of each column, alone or with how

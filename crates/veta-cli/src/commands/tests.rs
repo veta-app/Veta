@@ -137,7 +137,7 @@ fn convert_between_formats() {
     let csv = dir.join("eu.csv");
     let out = run_args(&[
         "veta",
-        "convert",
+        "convert-file",
         &p(&parquet),
         &p(&csv),
         "--delimiter",
@@ -150,16 +150,23 @@ fn convert_between_formats() {
     assert!(std::fs::read_to_string(&csv).unwrap().contains(";0,5;"));
 
     let json = dir.join("out.ndjson");
-    run_args(&["veta", "convert", &p(&parquet), &p(&json)]).unwrap();
+    run_args(&["veta", "convert-file", &p(&parquet), &p(&json)]).unwrap();
     let back = dir.join("back.parquet");
-    run_args(&["veta", "convert", &p(&json), &p(&back)]).unwrap();
+    run_args(&["veta", "convert-file", &p(&json), &p(&back)]).unwrap();
     let original = run_args(&["veta", "head", &p(&parquet), "-n", "5"]).unwrap();
     let round_trip = run_args(&["veta", "head", &p(&back), "-n", "5"]).unwrap();
     assert_eq!(original, round_trip);
 
     // A CSV is read as text, as written, whatever its values look like.
     let text = dir.join("text.parquet");
-    let read = ["veta", "convert", &p(&csv), &p(&text), "--delimiter", ";"];
+    let read = [
+        "veta",
+        "convert-file",
+        &p(&csv),
+        &p(&text),
+        "--delimiter",
+        ";",
+    ];
     let out = run_args(&read).unwrap();
     assert!(out.starts_with("Saved "), "{out}");
     let schema = run_args(&["veta", "schema", &p(&text)]).unwrap();
@@ -173,7 +180,7 @@ fn convert_between_formats() {
     let piped = dir.join("p.csv");
     run_args(&[
         "veta",
-        "convert",
+        "convert-file",
         &p(&parquet),
         &p(&piped),
         "--delimiter",
@@ -187,13 +194,23 @@ fn convert_between_formats() {
             .unwrap()
             .starts_with("id|name|score|flag")
     );
-    assert!(run_args(&["veta", "convert", &p(&parquet), &p(&piped), "--quote", "ab"]).is_err());
+    assert!(
+        run_args(&[
+            "veta",
+            "convert-file",
+            &p(&parquet),
+            &p(&piped),
+            "--quote",
+            "ab"
+        ])
+        .is_err()
+    );
 
-    let err = run_args(&["veta", "convert", &p(&parquet), &p(&dir.join("x.xyz"))]);
+    let err = run_args(&["veta", "convert-file", &p(&parquet), &p(&dir.join("x.xyz"))]);
     assert!(err.unwrap_err().contains("--format"));
     run_args(&[
         "veta",
-        "convert",
+        "convert-file",
         &p(&parquet),
         &p(&dir.join("x.xyz")),
         "--format",
@@ -215,7 +232,7 @@ fn apply_runs_a_recipe() {
     let apply = |out: Option<&std::path::Path>| {
         let mut args = vec![
             "veta",
-            "apply",
+            "apply-recipe",
             recipe.to_str().unwrap(),
             file.to_str().unwrap(),
         ];

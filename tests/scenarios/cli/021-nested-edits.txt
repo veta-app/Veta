@@ -17,7 +17,7 @@ Saved nested.parquet
 $ set-cell nested.parquet --row 1 --column point --value "[59.9, 10.75]"
 Saved nested.parquet
 
-$ convert nested.parquet nested.ndjson
+$ convert-file nested.parquet nested.ndjson
 Wrote 6 rows to nested.ndjson
 
 $ cat nested.ndjson

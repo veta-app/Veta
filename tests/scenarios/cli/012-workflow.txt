@@ -1,6 +1,6 @@
 # A day's work from the command line: import a CSV, tidy it, look at it,
 # and hand it back as a European-style CSV.
-$ convert products.csv stock.parquet --types product-types.json
+$ convert-file products.csv stock.parquet --types product-types.json
 Saved stock.parquet
 
 # Keep the products in stock, by row numbers after looking at them.
@@ -55,7 +55,7 @@ $ stats stock.parquet --column price --json
 
 # Out as CSV with ";" and a decimal comma: the comma in "Acme, S.L." needs
 # no quotes with ";", and prices read 1,2 / 4,99.
-$ convert stock.parquet stock.csv --delimiter ; --decimal ,
+$ convert-file stock.parquet stock.csv --delimiter ; --decimal ,
 Wrote 3 rows to stock.csv
 
 $ cat stock.csv
@@ -65,7 +65,7 @@ id;name;price;in_stock;added;supplier
 4;Stapler, heavy;7,25;true;;Acme, S.L.
 
 # And back in: the same table; columns with no type given are text.
-$ convert stock.csv again.parquet --delimiter ; --decimal , --types product-types.json
+$ convert-file stock.csv again.parquet --delimiter ; --decimal , --types product-types.json
 Saved again.parquet
 
 $ head again.parquet

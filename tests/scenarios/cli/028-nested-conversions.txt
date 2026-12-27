@@ -4,9 +4,9 @@
 # back as int64, the fixed-size list as a list, and the map as a struct
 # with a field for every key seen (a, b, c; an empty map becomes all
 # nulls). See also #325.
-$ convert nested.parquet nested.json
+$ convert-file nested.parquet nested.json
 Wrote 6 rows to nested.json
-$ convert nested.json back.parquet
+$ convert-file nested.json back.parquet
 Saved back.parquet
 $ schema back.parquet
 id: int64
@@ -21,9 +21,9 @@ counts: struct
   c: int64
 orders: list<struct<item: string, qty: int64, price: float64>>
 point: list<float64>
-$ convert nested.parquet nested.ndjson
+$ convert-file nested.parquet nested.ndjson
 Wrote 6 rows to nested.ndjson
-$ convert nested.ndjson back2.parquet
+$ convert-file nested.ndjson back2.parquet
 Saved back2.parquet
 $ schema back2.parquet
 id: int64
@@ -48,11 +48,11 @@ int64 │ struct<street: string, city: string, zi… │ list<string>         �
     4 │ {"street":null,"city":"Lisbon","zip":11… │ ["vip"]              │ {"a":5,"b":null,"c":null}            │ [{"item":"Paper","qty":10,"price":4.99}] │ [38.7,-9.1]
     5 │ {"street":"Unter den Linden 7","city":"… │ ["old","new","sale"] │ {"a":0,"b":null,"c":3}               │ [{"item":"Folder","qty":3,"price":0.85}… │ [52.5,13.4]
     6 │ {"street":"Gran Vía 30","city":"Madrid"… │ ["sale",null]        │ {"a":null,"b":7,"c":null}            │ [{"item":null,"qty":1,"price":null}]     │ [40.4,-3.7]
-$ convert nested.parquet nested.csv
+$ convert-file nested.parquet nested.csv
 Wrote 6 rows to nested.csv
 
 # Lists made by a recipe go to CSV as JSON text too.
-$ apply order-lines.json nested.parquet -o lines.parquet
+$ apply-recipe order-lines.json nested.parquet -o lines.parquet
 Applied 8 steps; saved lines.parquet
-$ convert lines.parquet lines.csv
+$ convert-file lines.parquet lines.csv
 Wrote 3 rows to lines.csv

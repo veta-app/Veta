@@ -5,7 +5,7 @@
 # doubles would give 158.17. The rounded amounts and their running total stay
 # decimals (108.51, not 108.50999999999999, #370). "most frequent" names the
 # first value when every value is different (#346).
-$ apply report-columns.json sales.parquet -o report.parquet
+$ apply-recipe report-columns.json sales.parquet -o report.parquet
 Applied 9 steps; saved report.parquet
 $ schema report.parquet
 ref: string
@@ -17,7 +17,7 @@ qty: int32
 size: string
 net: decimal(37, 2)
 running: decimal(38, 2)
-$ convert report.parquet report.csv
+$ convert-file report.parquet report.csv
 Wrote 40 rows to report.csv
 $ cat report.csv
 ref,day,month,weekday,due,qty,size,net,running

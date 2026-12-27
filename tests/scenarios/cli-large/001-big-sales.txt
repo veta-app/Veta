@@ -64,7 +64,7 @@ column │ type  │     count │ nulls │  distinct │ min     │ max      
 ───────┼───────┼───────────┼───────┼───────────┼─────────┼───────────┼────────────┼──────────────┼─────────────┼────────────┼─────────────
 id     │ int64 │ 149000000 │     0 │ 149000000 │ 1000000 │ 149999999 │ 75499999.5 │ 43012595.199 │ 38249999.75 │ 75499999.5 │ 112749999.25
 
-$ apply big-east.json big.parquet -o east.parquet --memory 256M
+$ apply-recipe big-east.json big.parquet -o east.parquet --memory 256M
 Applied 3 steps; saved east.parquet
 
 $ head east.parquet -n 5
@@ -78,10 +78,10 @@ $ head east.parquet -n 5
 1464642 │ East   │ 2020-07-09 │  999.98 │ note 902 │  1209.98
 (5 of 2950 rows)
 
-$ convert east.parquet east.csv
+$ convert-file east.parquet east.csv
 Wrote 2950 rows to east.csv
 
-$ apply big-biggest-first.json big.parquet -o sorted.parquet --memory 256M
+$ apply-recipe big-biggest-first.json big.parquet -o sorted.parquet --memory 256M
 Applied 1 steps; saved sorted.parquet
 
 $ head sorted.parquet -n 3

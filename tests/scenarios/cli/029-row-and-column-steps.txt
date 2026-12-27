@@ -6,7 +6,7 @@
 # null ids filled from the row below.
 # Merging: one null counts as empty text ("Jon / "), both null give null
 # (the inserted row).
-$ apply people-rows.json people.parquet -o rows.parquet
+$ apply-recipe people-rows.json people.parquet -o rows.parquet
 Applied 9 steps; saved rows.parquet
 $ schema rows.parquet
 active: bool

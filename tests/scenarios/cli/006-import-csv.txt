@@ -1,6 +1,6 @@
 # CSV to Parquet: every column is text, as in the file, whatever it looks
 # like, so the result only depends on the file and the options (#374).
-$ convert products.csv products.parquet
+$ convert-file products.csv products.parquet
 Saved products.parquet
 
 $ schema products.parquet
@@ -22,7 +22,7 @@ string │ string         │ string │ string   │ string
 
 # Types are given, never guessed: --type for a column (repeatable), or
 # --types with a file that says them.
-$ convert products.csv price.parquet --type price=float64 --type added=date
+$ convert-file products.csv price.parquet --type price=float64 --type added=date
 Saved price.parquet
 
 $ schema price.parquet
@@ -40,7 +40,7 @@ $ cat product-types.json
   "added": "date"
 }
 
-$ convert products.csv typed.parquet --types product-types.json
+$ convert-file products.csv typed.parquet --types product-types.json
 Saved typed.parquet
 
 $ schema typed.parquet
@@ -61,7 +61,7 @@ int64 │ string         │ float64 │ bool     │ date
     5 │ Folder         │    0.85 │ null     │ 2026-03-10
 
 # Back to CSV: the same text as the input, apart from number formatting.
-$ convert typed.parquet back.csv
+$ convert-file typed.parquet back.csv
 Wrote 5 rows to back.csv
 
 $ cat back.csv
@@ -73,7 +73,7 @@ id,product,price,in_stock,added
 5,Folder,0.85,,2026-03-10
 
 # From CSV to JSON the values stay text too.
-$ convert products.csv products.ndjson
+$ convert-file products.csv products.ndjson
 Wrote 5 rows to products.ndjson
 
 $ cat products.ndjson
@@ -84,7 +84,7 @@ $ cat products.ndjson
 {"id":"5","product":"Folder","price":"0.85","in_stock":null,"added":"2026-03-10"}
 
 # Which types work there too, and from any format.
-$ convert products.ndjson typed-again.parquet --types product-types.json --type product=string
+$ convert-file products.ndjson typed-again.parquet --types product-types.json --type product=string
 Saved typed-again.parquet
 
 $ schema typed-again.parquet
@@ -95,25 +95,25 @@ in_stock: bool
 added: date
 
 # Mistakes in the types, with nothing written.
-$! convert products.csv bad.parquet --type price
+$! convert-file products.csv bad.parquet --type price
 veta-cli: --type takes a column and its type, e.g. price=float64, not "price"
 
-$! convert products.csv bad.parquet --type price=money
+$! convert-file products.csv bad.parquet --type price=money
 veta-cli: unknown type "money"; use e.g. string, int64, float64, bool, date, timestamp[ms], decimal(10, 2)
 
-$! convert products.csv bad.parquet --type cost=float64
+$! convert-file products.csv bad.parquet --type cost=float64
 veta-cli: no column named "cost"
 
-$! convert products.csv bad.parquet --types product-types.json --type price=float32
+$! convert-file products.csv bad.parquet --types product-types.json --type price=float32
 veta-cli: price is listed twice
 
-$! convert products.csv bad.parquet --type product=int64
+$! convert-file products.csv bad.parquet --type product=int64
 veta-cli: "Pens" in column product is not a valid int64
 
-$! convert products.csv bad.parquet --types clean-messy.json
+$! convert-file products.csv bad.parquet --types clean-messy.json
 veta-cli: clean-messy.json: this is not a list of types, e.g. {"price": "float64", "added": "date"}
 
-$! convert products.csv bad.parquet --types products.csv
+$! convert-file products.csv bad.parquet --types products.csv
 veta-cli: products.csv: this is not a list of types, e.g. {"price": "float64", "added": "date"}
 
 $! schema bad.parquet

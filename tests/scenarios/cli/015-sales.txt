@@ -43,7 +43,7 @@ discount   │ decimal(22, 2) │    34 │     6 │        4 │ 0.00 │ 0.15
 $ keep-rows sales.parquet --top 3 -o first.parquet
 Saved first.parquet
 
-$ convert first.parquet first.csv
+$ convert-file first.parquet first.csv
 Wrote 3 rows to first.csv
 
 $ cat first.csv
@@ -53,7 +53,7 @@ order_id,day,region,product,qty,unit_price,discount,customer,placed_at
 1003,2026-01-22,West,Folder,4,0.85,0.15,Umbrella,2026-01-02T21:33:00Z
 
 # JSON: decimals are numbers, with their scale (0.10).
-$ convert first.parquet first.ndjson
+$ convert-file first.parquet first.ndjson
 Wrote 3 rows to first.ndjson
 
 $ cat first.ndjson

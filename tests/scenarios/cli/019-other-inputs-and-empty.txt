@@ -3,16 +3,16 @@
 # Only Parquet is read; for CSV and JSON the message says to convert
 # first (#320).
 $! head products.csv -n 2
-veta-cli: products.csv is a CSV file and this command works on Parquet files; convert it first: veta-cli convert products.csv products.parquet
+veta-cli: products.csv is a CSV file and this command works on Parquet files; convert it first: veta-cli convert-file products.csv products.parquet
 
 $! schema events.ndjson
-veta-cli: events.ndjson is a JSON file and this command works on Parquet files; convert it first: veta-cli convert events.ndjson events.parquet
+veta-cli: events.ndjson is a JSON file and this command works on Parquet files; convert it first: veta-cli convert-file events.ndjson events.parquet
 
 $! stats products.csv -c price
-veta-cli: products.csv is a CSV file and this command works on Parquet files; convert it first: veta-cli convert products.csv products.parquet
+veta-cli: products.csv is a CSV file and this command works on Parquet files; convert it first: veta-cli convert-file products.csv products.parquet
 
 $! info products.csv
-veta-cli: products.csv is a CSV file and this command works on Parquet files; convert it first: veta-cli convert products.csv products.parquet
+veta-cli: products.csv is a CSV file and this command works on Parquet files; convert it first: veta-cli convert-file products.csv products.parquet
 
 # A file with no rows: row commands say so, and a CSV with only a header
 # comes back with text columns (#330).
@@ -75,13 +75,13 @@ int64 │ string │ date
 $! keep-rows empty.parquet --top 1
 veta-cli: the file has no rows
 
-$ convert empty.parquet empty.csv
+$ convert-file empty.parquet empty.csv
 Wrote 0 rows to empty.csv
 
 $ cat empty.csv
 id,name,when
 
-$ convert empty.csv empty-back.parquet
+$ convert-file empty.csv empty-back.parquet
 Saved empty-back.parquet
 
 $ schema empty-back.parquet
@@ -89,7 +89,7 @@ id: string
 name: string
 when: string
 
-$ convert empty.parquet empty.json
+$ convert-file empty.parquet empty.json
 Wrote 0 rows to empty.json
 
 $ cat empty.json
@@ -103,7 +103,7 @@ veta-cli: .: a folder, not a file
 $! head missing.parquet
 veta-cli: missing.parquet: no such file or folder
 
-$ convert products.csv fake.parquet --format csv
+$ convert-file products.csv fake.parquet --format csv
 Wrote 5 rows to fake.parquet
 
 $! head fake.parquet

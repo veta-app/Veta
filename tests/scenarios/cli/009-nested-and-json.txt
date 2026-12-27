@@ -23,7 +23,7 @@ int64 │ struct<street: string, city: string, zi… │ list<string>         �
     6 │ {"street":"Gran Vía 30","city":"Madrid"… │ ["sale",null]        │ {"b":7}            │ [{"item":null,"qty":1,"price":null}]     │ [40.4,-3.7]
 
 # NDJSON out: nested values become JSON objects and arrays.
-$ convert nested.parquet nested.ndjson
+$ convert-file nested.parquet nested.ndjson
 Wrote 6 rows to nested.ndjson
 
 $ cat nested.ndjson
@@ -36,7 +36,7 @@ $ cat nested.ndjson
 
 # And back: the types are guessed from the JSON, so map and fixed-size list
 # come back as struct and list.
-$ convert nested.ndjson again.parquet
+$ convert-file nested.ndjson again.parquet
 Saved again.parquet
 
 $ schema again.parquet
@@ -54,14 +54,14 @@ orders: list<struct<item: string, qty: int64, price: float64>>
 point: list<float64>
 
 # A JSON array file.
-$ convert nested.parquet nested.json
+$ convert-file nested.parquet nested.json
 Wrote 6 rows to nested.json
 
 $ cat nested.json
 [{"id":1,"address":{"street":"Calle Mayor 1","city":"Madrid","zip":28013},"tags":["new","vip"],"counts":{"a":1,"b":2},"orders":[{"item":"Pens","qty":2,"price":1.2},{"item":"Ink","qty":1,"price":18.5}],"point":[40.4,-3.7]},{"id":2,"address":{"street":"Rue de Rivoli 5","city":"Paris","zip":75001},"tags":[],"counts":{},"orders":[],"point":[48.9,2.35]},{"id":3,"address":null,"tags":null,"counts":null,"orders":null,"point":null},{"id":4,"address":{"street":null,"city":"Lisbon","zip":1100},"tags":["vip"],"counts":{"a":5},"orders":[{"item":"Paper","qty":10,"price":4.99}],"point":[38.7,-9.1]},{"id":5,"address":{"street":"Unter den Linden 7","city":"Berlin","zip":10117},"tags":["old","new","sale"],"counts":{"c":3,"a":0},"orders":[{"item":"Folder","qty":3,"price":0.85},{"item":"Pens","qty":null,"price":1.2},{"item":"Stapler","qty":1,"price":7.25}],"point":[52.5,13.4]},{"id":6,"address":{"street":"Gran Vía 30","city":"Madrid","zip":null},"tags":["sale",null],"counts":{"b":7},"orders":[{"item":null,"qty":1,"price":null}],"point":[40.4,-3.7]}]
 
 # CSV holds only text: nested values go in as JSON text.
-$ convert nested.parquet nested.csv
+$ convert-file nested.parquet nested.csv
 Wrote 6 rows to nested.csv
 
 $ cat nested.csv
@@ -75,7 +75,7 @@ id,address,tags,counts,orders,point
 
 # NDJSON in: a key missing in some lines is null there; a key that appears
 # late is still a column.
-$ convert events.ndjson events.parquet
+$ convert-file events.ndjson events.parquet
 Saved events.parquet
 
 $ schema events.parquet

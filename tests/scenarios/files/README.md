@@ -14,7 +14,7 @@ Parquet files were made (pyarrow 26.0.1, DuckDB 2.0.1, Polars 2.2.0).
 | `empty.parquet` | pyarrow | no rows; id, name, when |
 | `products.csv` | by hand | 5 products, comma-separated, a quoted value with a comma, empty cells |
 | `ventas_es.csv` | by hand | Spanish style: `;` separator, decimal comma, dd/mm/yyyy dates, an empty and a bad number |
-| `product-types.json` | by hand | the types of `products.csv`'s columns, for `convert --types` |
+| `product-types.json` | by hand | the types of `products.csv`'s columns, for `convert-file --types` |
 | `ventas-types.json` | by hand | the types of `ventas_es.csv`'s columns with how each is written, and an error column |
 | `people-types.json` | by hand | a recipe that gives the columns of `people.parquet`, written as CSV with a decimal comma, their types back |
 | `events.ndjson` | by hand | 4 JSON lines with a nested user object, a list, a null and a key appearing late |

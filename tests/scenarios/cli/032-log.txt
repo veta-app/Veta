@@ -12,9 +12,9 @@ INFO  veta_core::frame::write: writing a .parquet file
 INFO  veta_core::frame::write: wrote a .parquet file in N s
 INFO  veta_cli: SetCell done in N s
 
-$ log apply top-sales.json sales.parquet -o top.parquet
+$ log apply-recipe top-sales.json sales.parquet -o top.parquet
 INFO  veta_core::logging: veta-cli started on […]
-INFO  veta_cli: Apply started
+INFO  veta_cli: ApplyRecipe started
 INFO  veta_core::frame: step ReadParquet
 INFO  veta_core::frame: step Filter
 INFO  veta_core::frame: step Formula
@@ -22,15 +22,15 @@ INFO  veta_core::frame: step SortRows
 INFO  veta_core::frame: step KeepColumns
 INFO  veta_core::frame::write: writing a .parquet file
 INFO  veta_core::frame::write: wrote a .parquet file in N s
-INFO  veta_cli: Apply done in N s
+INFO  veta_cli: ApplyRecipe done in N s
 
-$ log convert people.parquet people.csv
+$ log convert-file people.parquet people.csv
 INFO  veta_core::logging: veta-cli started on […]
-INFO  veta_cli: Convert started
+INFO  veta_cli: ConvertFile started
 INFO  veta_core::frame: step ReadParquet
 INFO  veta_core::frame::write: exporting a .csv file
 INFO  veta_core::frame::write: exported a .csv file in N s
-INFO  veta_cli: Convert done in N s
+INFO  veta_cli: ConvertFile done in N s
 
 # Failures: the error is logged, without the value.
 $! log set-cell people.parquet --row 1 --column age --value SECRET-42
@@ -39,9 +39,9 @@ INFO  veta_cli: SetCell started
 INFO  veta_core::frame: step ReadParquet
 WARN  veta_cli: SetCell failed after N s: "…" is not a valid int32 (InvalidValue)
 
-$! log apply broken-recipe.json people.parquet
+$! log apply-recipe broken-recipe.json people.parquet
 INFO  veta_core::logging: veta-cli started on […]
-INFO  veta_cli: Apply started
+INFO  veta_cli: ApplyRecipe started
 INFO  veta_core::frame: step ReadParquet
 INFO  veta_core::frame: step Rename
-WARN  veta_cli: Apply failed after N s: recipe step 0: no column named "region" (ColumnNotFound) (RecipeStep)
+WARN  veta_cli: ApplyRecipe failed after N s: recipe step 0: no column named "region" (ColumnNotFound) (RecipeStep)

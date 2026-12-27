@@ -14,7 +14,7 @@ active: bool
 # CSV with every option of the writer: semicolons, a decimal comma, no
 # header, no quotes; and a .tsv by its extension. Dates are written as
 # dd/mm/yyyy (#324).
-$ convert people.parquet people.csv --delimiter ; --decimal , --date-format %d/%m/%Y
+$ convert-file people.parquet people.csv --delimiter ; --decimal , --date-format %d/%m/%Y
 Wrote 12 rows to people.csv
 
 $ cat people.csv
@@ -32,7 +32,7 @@ id;name;city;age;score;joined;active
 11;Karen;Berlin;41;;05/10/2021;true
 12;Luis;Madrid;36;8,5;01/04/2020;false
 
-$ convert people.parquet people.tsv
+$ convert-file people.parquet people.tsv
 Wrote 12 rows to people.tsv
 
 $ cat people.tsv
@@ -50,7 +50,7 @@ id	name	city	age	score	joined	active
 11	Karen	Berlin	41		2021-10-05	true
 12	Luis	Madrid	36	8.5	2020-04-01	false
 
-$ convert people.parquet bare.csv --no-header --quote none
+$ convert-file people.parquet bare.csv --no-header --quote none
 Wrote 12 rows to bare.csv
 
 $ cat bare.csv
@@ -68,7 +68,7 @@ $ cat bare.csv
 12,Luis,Madrid,36,8.5,2020-04-01,false
 
 # Back from CSV everything is text, as written.
-$ convert people.csv text.parquet --delimiter ;
+$ convert-file people.csv text.parquet --delimiter ;
 Saved text.parquet
 
 $ head text.parquet -n 3
@@ -82,7 +82,7 @@ string │ string │ string │ string │ string │ string     │ string
 
 # A recipe with the columns' types, the decimal comma and the date format
 # gives the same table back.
-$ apply people-types.json text.parquet -o back.parquet
+$ apply-recipe people-types.json text.parquet -o back.parquet
 Applied 1 steps; saved back.parquet
 
 $ schema back.parquet
@@ -104,7 +104,7 @@ int64 │ string │ string │ int32 │ float64 │ date       │ bool
 (3 of 12 rows)
 
 # Without a header, columns are numbered.
-$ convert bare.csv bare.parquet --no-header
+$ convert-file bare.csv bare.parquet --no-header
 Saved bare.parquet
 
 $ schema bare.parquet
@@ -118,10 +118,10 @@ column_7: string
 
 # JSON: one object per row; dates are written as text and come back as dates
 # (#325).
-$ convert people.parquet people.json
+$ convert-file people.parquet people.json
 Wrote 12 rows to people.json
 
-$ convert people.json back-json.parquet
+$ convert-file people.json back-json.parquet
 Saved back-json.parquet
 
 $ schema back-json.parquet
@@ -136,7 +136,7 @@ active: bool
 # Less common types through NDJSON: widths are lost, uint64 max comes back
 # exact and timestamps with an offset in UTC (#325); times and durations stay
 # text.
-$ convert types.parquet types.ndjson
+$ convert-file types.parquet types.ndjson
 Wrote 4 rows to types.ndjson
 
 $ cat types.ndjson
@@ -145,7 +145,7 @@ $ cat types.ndjson
 {"i8":null,"u16":null,"u64":null,"f32":null,"dec":null,"time":null,"dur":null,"ts_tz":null,"ts_ms":null,"bin":null,"big_text":null,"dict":null}
 {"i8":127,"u16":65535,"u64":18446744073709551615,"f32":3.4e38,"dec":999999999.999,"time":"23:59:59","dur":"PT86400S","ts_tz":"2026-10-25T02:30:00+01:00","ts_ms":"2038-01-19T03:14:08","bin":"76657461","big_text":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","dict":"red"}
 
-$ convert types.ndjson types-back.parquet
+$ convert-file types.ndjson types-back.parquet
 Saved types-back.parquet
 
 $ schema types-back.parquet
@@ -163,10 +163,10 @@ big_text: string
 dict: string
 
 # Through CSV, all of it is text.
-$ convert types.parquet types.csv
+$ convert-file types.parquet types.csv
 Wrote 4 rows to types.csv
 
-$ convert types.csv types-csv.parquet
+$ convert-file types.csv types-csv.parquet
 Saved types-csv.parquet
 
 $ head types-csv.parquet
@@ -179,10 +179,10 @@ null   │ null   │ null                 │ null   │ null          │ null
 127    │ 65535  │ 18446744073709551615 │ 3.4e38 │ 999999999.999 │ 23:59:59     │ PT86400S │ 2026-10-25T02:30:00+01:00 │ 2038-01-19T03:14:08 │ 76657461 │ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa │ red
 
 # The format can be named when the extension doesn't say it.
-$ convert people.parquet people.txt --format ndjson
+$ convert-file people.parquet people.txt --format ndjson
 Wrote 12 rows to people.txt
 
-$ convert people.txt from-txt.parquet --from ndjson
+$ convert-file people.txt from-txt.parquet --from ndjson
 Saved from-txt.parquet
 
 $ head from-txt.parquet -n 2
@@ -194,7 +194,7 @@ int64 │ string │ string │ int64 │ float64 │ date       │ bool
 (2 of 12 rows)
 
 # An unknown extension is written as CSV.
-$ convert people.parquet people.txt
+$ convert-file people.parquet people.txt
 Wrote 12 rows to people.txt
 
 $ cat people.txt

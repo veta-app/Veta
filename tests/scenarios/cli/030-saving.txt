@@ -67,7 +67,7 @@ order_id │ day        │ region │ product │   qty │    unit_price │  
 (3 of 40 rows)
 
 # Over another file that already exists: it is replaced.
-$ convert people.parquet copy.parquet
+$ convert-file people.parquet copy.parquet
 Saved copy.parquet
 
 $ schema copy.parquet
@@ -80,7 +80,7 @@ joined: date
 active: bool
 
 # A recipe that ends in an error saves nothing.
-$! apply broken-recipe.json sales.parquet -o never.parquet
+$! apply-recipe broken-recipe.json sales.parquet -o never.parquet
 veta-cli: recipe step 1: at character 0: no column named "country"
 
 # Only the files written above: no temp files left.

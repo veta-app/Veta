@@ -6,7 +6,7 @@
 #   with f as (select * from sales where region in ('North','South') and
 #   discount is not null) select … qualify row_number() over (partition by
 #   customer order by placed_at desc) = 1
-$ apply last-order.json sales.parquet -o last.parquet
+$ apply-recipe last-order.json sales.parquet -o last.parquet
 Applied 9 steps; saved last.parquet
 
 $ head last.parquet
@@ -27,10 +27,10 @@ placed_at: timestamp[us, UTC]
 
 # The recipe, applied a second time to its own result, filters on a column
 # no longer there.
-$! apply last-order.json last.parquet
+$! apply-recipe last-order.json last.parquet
 veta-cli: recipe step 0: at character 1: no column named "region"
 
 # A spreadsheet habit: ISNULL instead of is_null; the error says which name
 # to use (#333).
-$! apply excel-names-recipe.json sales.parquet
+$! apply-recipe excel-names-recipe.json sales.parquet
 veta-cli: recipe step 0: at character 4: unknown function ISNULL; did you mean is_null?

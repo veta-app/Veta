@@ -186,9 +186,9 @@ pub enum Command {
     ///
     /// The columns of a CSV are text, as in the file, unless --type or --types
     /// gives their type.
-    Convert(convert::ConvertArgs),
+    ConvertFile(convert::ConvertArgs),
     /// Apply a recipe (steps saved from the desktop app) to a file.
-    Apply {
+    ApplyRecipe {
         /// Recipe file (.json).
         recipe: PathBuf,
         /// The Parquet file (convert CSV or JSON first).
@@ -368,8 +368,8 @@ fn execute(command: Command, out: &mut impl Write) -> Result<(), Error> {
         | Command::MoveColumn { .. }) => edit::run(command, out),
         Command::Meta { command } => meta::meta(command, out),
         Command::WriterSettings(args) => meta::writer_settings(args, out),
-        Command::Convert(args) => convert::convert(args, out),
-        Command::Apply {
+        Command::ConvertFile(args) => convert::convert(args, out),
+        Command::ApplyRecipe {
             recipe,
             file,
             output,
@@ -399,7 +399,7 @@ pub(crate) fn open(path: &std::path::Path) -> Result<DataFrame, Error> {
         };
         return Err(Error::Usage(format!(
             "{name} is a {kind} file and this command works on Parquet files; \
-             convert it first: veta-cli convert {name} {stem}.parquet"
+             convert it first: veta-cli convert-file {name} {stem}.parquet"
         )));
     }
     veta_core::read_parquet(path, true).map_err(|e| file_error(path, e))

@@ -3,7 +3,7 @@
 # the app writes), applied with veta-cli to the same file: the same rows
 # and columns as the app shows.
 
-$ apply app-sales-recipe.json sales.parquet -o east.parquet
+$ apply-recipe app-sales-recipe.json sales.parquet -o east.parquet
 Applied 5 steps; saved east.parquet
 
 $ head east.parquet -n 4

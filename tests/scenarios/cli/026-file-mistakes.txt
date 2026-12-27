@@ -9,13 +9,13 @@ $! head .
 veta-cli: .: a folder, not a file
 $! info files
 veta-cli: files: no such file or folder
-$! convert people.parquet missing/people.csv
+$! convert-file people.parquet missing/people.csv
 veta-cli: missing/people.csv: no such file or folder
-$! convert people.parquet people.xlsx
+$! convert-file people.parquet people.xlsx
 veta-cli: can't tell the format of people.xlsx; use --from/--format
-$! convert people.txt people.parquet
+$! convert-file people.txt people.parquet
 veta-cli: people.txt: no such file or folder
-$ convert people.parquet people.parquet
+$ convert-file people.parquet people.parquet
 Saved people.parquet
 $ head people.parquet -n 2
    id │ name   │ city   │   age │   score │ joined     │ active
@@ -26,11 +26,11 @@ int64 │ string │ string │ int32 │ float64 │ date       │ bool
 (2 of 12 rows)
 $! set-cell people.parquet --row 0 --column name --value Ann -o missing/out.parquet
 veta-cli: missing/out.parquet: no such file or folder
-$! apply nope.json people.parquet
+$! apply-recipe nope.json people.parquet
 veta-cli: nope.json: no such file or folder
-$! apply people.parquet people.parquet
+$! apply-recipe people.parquet people.parquet
 veta-cli: people.parquet: I/O error: stream did not contain valid UTF-8
 $! schema products.csv
-veta-cli: products.csv is a CSV file and this command works on Parquet files; convert it first: veta-cli convert products.csv products.parquet
+veta-cli: products.csv is a CSV file and this command works on Parquet files; convert it first: veta-cli convert-file products.csv products.parquet
 $! meta list products.csv
-veta-cli: products.csv is a CSV file and this command works on Parquet files; convert it first: veta-cli convert products.csv products.parquet
+veta-cli: products.csv is a CSV file and this command works on Parquet files; convert it first: veta-cli convert-file products.csv products.parquet

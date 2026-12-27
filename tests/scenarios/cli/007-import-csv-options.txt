@@ -1,6 +1,6 @@
 # A Spanish CSV: ";" separator, "," decimals, "." thousands, day/month/year
 # dates. Without types, values are kept as written.
-$ convert ventas_es.csv text.parquet --delimiter ;
+$ convert-file ventas_es.csv text.parquet --delimiter ;
 Saved text.parquet
 
 $ head text.parquet
@@ -13,7 +13,7 @@ string     │ string │ string   │ string
 04/02/2026 │ Sur    │ 12,00    │ x
 
 # With types, the options say how numbers and dates are written.
-$ convert ventas_es.csv ventas.parquet --delimiter ; --decimal , --thousands . --date-format %d/%m/%Y --type fecha=date --type importe=float64
+$ convert-file ventas_es.csv ventas.parquet --delimiter ; --decimal , --thousands . --date-format %d/%m/%Y --type fecha=date --type importe=float64
 Saved ventas.parquet
 
 $ head ventas.parquet
@@ -26,7 +26,7 @@ date       │ string │ float64 │ string
 2026-02-04 │ Sur    │    12.0 │ x
 
 # "x" is not a number of units: it stops, and nothing is written.
-$! convert ventas_es.csv strict.parquet --delimiter ; --type unidades=int64
+$! convert-file ventas_es.csv strict.parquet --delimiter ; --type unidades=int64
 veta-cli: "x" in column unidades is not a valid int64
 
 $! schema strict.parquet
@@ -41,7 +41,7 @@ $ cat ventas-types.json
   "unidades": {"type": "int64", "on_error": "error_column"}
 }
 
-$ convert ventas_es.csv typed.parquet --delimiter ; --types ventas-types.json
+$ convert-file ventas_es.csv typed.parquet --delimiter ; --types ventas-types.json
 Saved typed.parquet
 
 $ head typed.parquet
@@ -54,16 +54,16 @@ date       │ string │ float64 │    int64 │ string
 2026-02-04 │ Sur    │    12.0 │     null │ x
 
 # The thousands separator is never guessed either.
-$! convert ventas_es.csv strict.parquet --delimiter ; --decimal , --type importe=float64
+$! convert-file ventas_es.csv strict.parquet --delimiter ; --decimal , --type importe=float64
 veta-cli: "1.234,50" in column importe is not a valid float64
 
 # Without types there are no numbers or dates to read: refused rather than
 # left out (#374).
-$! convert ventas_es.csv other.parquet --delimiter ; --decimal ,
+$! convert-file ventas_es.csv other.parquet --delimiter ; --decimal ,
 veta-cli: --decimal needs the types of the columns it is for (--type or --types): without them a CSV is read as text
 
-$! convert ventas_es.csv other.parquet --delimiter ; --date-format %d/%m/%Y
+$! convert-file ventas_es.csv other.parquet --delimiter ; --date-format %d/%m/%Y
 veta-cli: --date-format needs the types of the columns it is for (--type or --types): without them a CSV is read as text
 
-$! convert people.parquet other.parquet --thousands .
+$! convert-file people.parquet other.parquet --thousands .
 veta-cli: --thousands is for numbers and dates in a CSV

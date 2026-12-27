@@ -165,7 +165,7 @@ int32 │ decimal(18, 3) │ uuid                                 │ string │
     2 │         -0.500 │ 00000000-0000-0000-0000-000000000000 │ happy  │ {"c":3}            │ []          │ 2026-03-02T23:59:59Z │                   0.0
 (2 of 4 rows)
 
-$ convert from-duckdb.parquet duckdb.ndjson
+$ convert-file from-duckdb.parquet duckdb.ndjson
 Wrote 4 rows to duckdb.ndjson
 
 $ cat duckdb.ndjson

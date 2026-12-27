@@ -1,4 +1,4 @@
-//! `convert`: between Parquet, CSV and JSON.
+//! `convert-file`: between Parquet, CSV and JSON.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

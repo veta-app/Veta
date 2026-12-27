@@ -56,8 +56,8 @@ interface that exposes the same editing capabilities.
 ### CLI
 - Two binaries: `veta` is the desktop app (`veta [FILE]...`); `veta-cli`
   runs headless commands (e.g. `veta-cli info file.parquet`,
-  `veta-cli set-cell ...`, `veta-cli apply recipe.json ...`,
-  `veta-cli convert ...`).
+  `veta-cli set-cell ...`, `veta-cli apply-recipe recipe.json ...`,
+  `veta-cli convert-file ...`).
 
 ### Platforms
 - Windows, macOS, Linux. Mobile is out of scope.

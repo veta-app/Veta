@@ -1,4 +1,4 @@
-//! `apply`: run a recipe on a file.
+//! `apply-recipe`: run a recipe on a file.
 
 use std::io::Write;
 use std::path::Path;

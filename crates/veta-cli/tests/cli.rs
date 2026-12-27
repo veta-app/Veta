@@ -272,19 +272,19 @@ fn convert_round_trips() {
     let path = mixed(&dir, "m.parquet");
     let csv = dir.join("m.csv");
     assert_eq!(
-        ok(&["convert", s(&path), s(&csv)]),
+        ok(&["convert-file", s(&path), s(&csv)]),
         format!("Wrote 1000 rows to {}\n", s(&csv))
     );
     let text = std::fs::read_to_string(&csv).unwrap();
     assert!(text.starts_with("id,name,score,flag\n0,,,true\n1,bo,0.5,false\n"));
     let back = dir.join("back.parquet");
-    ok(&["convert", s(&csv), s(&back)]);
+    ok(&["convert-file", s(&csv), s(&back)]);
     let all = |p: &Path| format_batch(&open(p).rows(0..1000).unwrap()).unwrap();
     assert_eq!(all(&back), all(&path));
 
     let tsv = dir.join("m.txt");
     ok(&[
-        "convert",
+        "convert-file",
         s(&path),
         s(&tsv),
         "--format",
@@ -298,11 +298,11 @@ fn convert_round_trips() {
             .starts_with("id;name;score;flag\n")
     );
     let json = dir.join("m.jsonl");
-    ok(&["convert", s(&path), s(&json)]);
+    ok(&["convert-file", s(&path), s(&json)]);
     let from_json = dir.join("j.parquet");
-    ok(&["convert", s(&json), s(&from_json)]);
+    ok(&["convert-file", s(&json), s(&from_json)]);
     assert_eq!(all(&from_json), all(&path));
-    assert!(fails(&["convert", s(&path), s(&dir.join("m.xyz"))]).contains("format"));
+    assert!(fails(&["convert-file", s(&path), s(&dir.join("m.xyz"))]).contains("format"));
 }
 
 #[test]
@@ -317,11 +317,11 @@ fn apply_a_recipe() {
     let recipe = dir.join("r.json");
     Recipe::of(&made, "r").unwrap().save(&recipe).unwrap();
     let out = dir.join("out.parquet");
-    let printed = ok(&["apply", s(&recipe), s(&path), "-o", s(&out)]);
+    let printed = ok(&["apply-recipe", s(&recipe), s(&path), "-o", s(&out)]);
     assert_eq!(printed, format!("Applied 2 steps; saved {}\n", s(&out)));
     assert_eq!(names(&out), ["id", "label", "score", "flag"]);
     assert_eq!(cell(&out, 0, 0).as_deref(), Some("999"));
 
     std::fs::write(&recipe, "{}").unwrap();
-    fails(&["apply", s(&recipe), s(&path)]);
+    fails(&["apply-recipe", s(&recipe), s(&path)]);
 }
