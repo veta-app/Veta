@@ -159,7 +159,7 @@ impl Step for Explode {
     }
 
     /// The whole output, window by window, kept as a table.
-    fn compute(&self, input: &Arc<Node>, context: &Context) -> Result<Effect> {
+    fn compute(self: Arc<Self>, input: &Arc<Node>, context: &Context) -> Result<Effect> {
         let schema = input.schema();
         let output = Arc::new(Schema::new_with_metadata(
             explode_fields(schema, &self.column)?,

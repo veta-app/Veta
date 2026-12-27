@@ -1,17 +1,15 @@
 //! App tests: opening, saving, closing, import and export.
 
 use super::*;
+use crate::dialogs::TypesMessage;
 
-/// Imports a CSV file as the app's worker does.
-fn import_csv(
-    path: &Path,
-    options: veta_core::CsvOptions,
-) -> veta_core::Result<(Document, ImportReport)> {
-    crate::app::documents::import(path, &mut |_| true, |p| {
-        veta_core::DataFrame::new()
-            .with_progress(p)
-            .read_csv(path, options)
-    })
+/// Imports the CSV file at `path` as the app's worker does.
+fn import_csv(app: &mut App, path: &Path, source: ImportSource) {
+    let result = app
+        .import_job(path.to_owned(), source)
+        .run(&mut |_| true)
+        .map(Slot::new);
+    let _ = app.update(Message::Imported(path.to_owned(), result));
 }
 
 #[test]
@@ -269,20 +267,19 @@ fn import_csv_and_json_then_save_as_parquet() {
         panic!("CSV files ask how to read them");
     };
     // Semicolons were detected, so decimal commas are assumed.
-    let options = dialog.options();
-    assert_eq!((options.delimiter, options.decimal), (b';', ','));
-    let _ = app.update(Message::Import(ImportMessage::Type(
-        0,
-        dialogs::CastTarget::Text,
-    )));
+    assert_eq!(dialog.options().delimiter, b';');
+    assert_eq!(dialog.columns().options().decimal, ',');
+    let text = TypesMessage::Type(0, dialogs::CastTarget::Text);
+    let _ = app.update(Message::Import(ImportMessage::Columns(text)));
+    let Some(Dialog::Import(dialog)) = &app.dialog else {
+        panic!("import dialog");
+    };
+    let source = dialog.source();
     let _ = app.update(Message::Import(ImportMessage::Import));
     assert!(app.dialog.is_none());
     assert_eq!(app.opening, std::slice::from_ref(&csv));
     // The worker's result:
-    let mut options = options;
-    options.types = Some(vec![DataType::Utf8, DataType::Float64]);
-    let doc = import_csv(&csv, options).unwrap();
-    let _ = app.update(Message::Imported(csv.clone(), Ok(Slot::new(doc))));
+    import_csv(&mut app, &csv, source);
     let id = app.tabs[0].id;
     let doc = app.workbook.get(id).unwrap();
     assert_eq!(doc.title_or(""), "eu.csv");
@@ -315,7 +312,8 @@ fn csv_quote_and_custom_separator() {
     );
     dialog.update(ImportMessage::Other("#".into()));
     dialog.update(ImportMessage::Quote(dialogs::Quote::Single));
-    let options = dialog.update(ImportMessage::Import).unwrap();
+    assert!(dialog.update(ImportMessage::Import).is_some());
+    let options = dialog.options();
     assert_eq!((options.delimiter, options.quote), (b'#', Some(b'\'')));
 }
 
@@ -326,20 +324,18 @@ fn import_reports_values_that_did_not_fit() {
     std::fs::write(&csv, "n\n1\nx\n").unwrap();
     let mut app = app();
     let _ = app.update(Message::ImportPicked(Some(csv.clone())));
-    let _ = app.update(Message::Import(ImportMessage::Type(
-        0,
-        dialogs::CastTarget::Int64,
-    )));
+    let integer = TypesMessage::Type(0, dialogs::CastTarget::Int64);
+    let _ = app.update(Message::Import(ImportMessage::Columns(integer)));
     let Some(Dialog::Import(dialog)) = &app.dialog else {
         panic!("import dialog");
     };
-    let options = dialog.options();
-    assert_eq!(options.on_error, veta_core::OnError::ErrorColumn);
-    let result = import_csv(&csv, options).map(Slot::new);
-    let _ = app.update(Message::Imported(csv, result));
+    let source = dialog.source();
+    import_csv(&mut app, &csv, source);
     assert_eq!(app.tabs.len(), 1);
     assert!(app.errors[0].text.contains("n (1)"), "{:?}", app.errors);
     assert_eq!(app.tabs[0].grid.value(1, 1), Some(Some("x")));
+    // Counted already, not again by the app.
+    assert!(app.computing.is_none());
 }
 
 #[test]

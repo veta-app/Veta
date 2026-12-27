@@ -10,7 +10,9 @@ mod steps;
 
 use file::*;
 pub use stats::*;
-use steps::*;
+#[cfg(test)]
+pub(crate) use steps::step_details;
+use steps::steps_pane;
 
 const SIDE_PANE_WIDTH: f32 = 300.0;
 

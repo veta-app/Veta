@@ -30,17 +30,6 @@ impl FileFormat {
     }
 }
 
-/// What to do with CSV values that don't fit their column's type.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
-pub enum OnErrorArg {
-    /// Keep them as text in a "<column> errors" column.
-    Column,
-    /// Import them as null.
-    Null,
-    /// Stop with an error.
-    Fail,
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum InputEncoding {
     Utf8,
@@ -68,14 +57,11 @@ pub struct ConvertArgs {
     /// CSV quote character, or "none" (default: ").
     #[arg(long)]
     pub quote: Option<String>,
-    /// CSV decimal separator.
-    #[arg(long, default_value = ".")]
-    pub decimal: char,
-    /// CSV thousands separator, or "none" (default: "." with a "," decimal
-    /// separator, otherwise none).
+    /// Decimal separator for the numbers of a CSV output (default: ".").
     #[arg(long, value_name = "CHAR")]
-    pub thousands: Option<String>,
-    /// Format of CSV dates and timestamps, e.g. "%d/%m/%Y" (default: ISO 8601).
+    pub decimal: Option<char>,
+    /// Format of the dates and timestamps of a CSV output, e.g. "%d/%m/%Y"
+    /// (default: ISO 8601).
     #[arg(long, value_name = "FORMAT")]
     pub date_format: Option<String>,
     /// The CSV input has no header row / don't write one.
@@ -84,49 +70,11 @@ pub struct ConvertArgs {
     /// CSV input encoding.
     #[arg(long, value_enum, default_value = "utf8")]
     pub encoding: InputEncoding,
-    /// CSV values that don't fit their column's type.
-    #[arg(long, value_enum, default_value = "column")]
-    pub on_error: OnErrorArg,
 }
 
-/// The thousands separator: as given, or "." with a decimal comma.
-fn thousands(given: Option<&str>, decimal: char) -> Result<Option<char>, Error> {
-    let mut chars = match given {
-        None => return Ok((decimal == ',').then_some('.')),
-        Some("none") => return Ok(None),
-        Some(text) => text.chars(),
-    };
-    match (chars.next(), chars.next()) {
-        (Some(c), None) if c != decimal => Ok(Some(c)),
-        _ => Err(Error::Usage(format!(
-            "--thousands takes one character other than the decimal separator, or \"none\" (got \"{}\")",
-            given.unwrap_or_default()
-        ))),
-    }
-}
-
-/// Converts a file between formats.
-/// What an import couldn't fit, if anything, as a sentence.
-fn import_summary(report: &veta_core::convert::ImportReport) -> Option<String> {
-    if report.failures.is_empty() {
-        return None;
-    }
-    let total: u64 = report.failures.iter().map(|(_, n)| n).sum();
-    let columns: Vec<String> = report
-        .failures
-        .iter()
-        .map(|(c, n)| format!("{c} ({n})"))
-        .collect();
-    let fate = match report.on_error {
-        Some(veta_core::OnError::ErrorColumn) => "kept as text in the matching \"errors\" columns",
-        _ => "imported as null",
-    };
-    Some(format!(
-        "{total} values didn't fit their column's type and were {fate}: {}.",
-        columns.join(", ")
-    ))
-}
-
+/// Converts a file between formats. A CSV's columns are text: their types
+/// would be a guess, and this command's output only depends on its input and
+/// options (#374). A recipe gives them types.
 pub fn convert(args: ConvertArgs, out: &mut impl Write) -> Result<(), Error> {
     use veta_core::convert::{CsvExportOptions, CsvOptions, TextEncoding, convert_csv};
     let format_of = |given: Option<FileFormat>, path: &Path| {
@@ -141,6 +89,19 @@ pub fn convert(args: ConvertArgs, out: &mut impl Write) -> Result<(), Error> {
     };
     let from = format_of(args.from, &args.input)?;
     let to = format_of(args.to, &args.output)?;
+    // Refused rather than left out: a CSV input is text, with no numbers or
+    // dates to read or write.
+    let writing = [
+        ("--decimal", args.decimal.is_some()),
+        ("--date-format", args.date_format.is_some()),
+    ];
+    if let Some((name, _)) = writing.iter().find(|(_, given)| *given)
+        && (to != FileFormat::Csv || from == FileFormat::Csv)
+    {
+        return Err(Error::Usage(format!(
+            "{name} is for writing numbers and dates to a CSV; a CSV is read as text, and a recipe says how to read those in it (see apply)"
+        )));
+    }
     let tab = |p: &Path| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("tsv"));
     let delimiter = |path: &Path| -> Result<u8, Error> {
         match args.delimiter.as_deref() {
@@ -185,34 +146,15 @@ pub fn convert(args: ConvertArgs, out: &mut impl Write) -> Result<(), Error> {
                     InputEncoding::Utf16le => TextEncoding::Utf16Le,
                     InputEncoding::Utf16be => TextEncoding::Utf16Be,
                 },
-                decimal: args.decimal,
-                thousands: thousands(args.thousands.as_deref(), args.decimal)?,
-                date_format: args.date_format.clone(),
-                on_error: match args.on_error {
-                    OnErrorArg::Column => veta_core::OnError::ErrorColumn,
-                    OnErrorArg::Null => veta_core::OnError::Null,
-                    OnErrorArg::Fail => veta_core::OnError::Fail,
-                },
-                ..CsvOptions::default()
             };
-            // Straight into a Parquet file unless values need error columns.
-            if to == FileFormat::Parquet
-                && let Some(report) =
-                    convert_csv(&args.input, &options, &args.output, &mut |_| true)
-                        .map_err(written)?
-            {
-                if let Some(summary) = import_summary(&report) {
-                    writeln!(out, "{summary}")?;
-                }
+            // Straight into a Parquet file.
+            if to == FileFormat::Parquet {
+                convert_csv(&args.input, &options, &args.output, &mut |_| true).map_err(written)?;
                 writeln!(out, "Saved {}", args.output.display())?;
                 return Ok(());
             }
-            let doc = veta_core::read_csv(&args.input, options)
-                .map_err(|e| crate::file_error(&args.input, e))?;
-            if let Some(summary) = doc.import_report().as_ref().and_then(import_summary) {
-                writeln!(out, "{summary}")?;
-            }
-            doc
+            veta_core::read_csv(&args.input, options)
+                .map_err(|e| crate::file_error(&args.input, e))?
         }
         FileFormat::Json | FileFormat::Ndjson => {
             veta_core::read_json(&args.input).map_err(|e| crate::file_error(&args.input, e))?
@@ -232,7 +174,7 @@ pub fn convert(args: ConvertArgs, out: &mut impl Write) -> Result<(), Error> {
                     delimiter: delimiter(&args.output)?,
                     quote,
                     header: !args.no_header,
-                    decimal: args.decimal,
+                    decimal: args.decimal.unwrap_or('.'),
                     date_format: args.date_format.clone(),
                 },
             )

@@ -105,8 +105,17 @@ impl Document {
         if computing && !matches!(command, Command::RemoveStep { .. }) {
             return Err(invalid(ErrorCode::StepsComputing, vec![]));
         }
+        // A step added or changed by hand, not one of a recipe.
+        let step = match &command {
+            Command::AddStep(_) => Some(self.steps.len()),
+            Command::ReplaceStep { index, .. } => Some(*index),
+            _ => None,
+        };
         let frame = self.planned(command)?;
         self.set_frame(frame);
+        if let Some(step) = step {
+            self.check_errors(step);
+        }
         Ok(())
     }
 

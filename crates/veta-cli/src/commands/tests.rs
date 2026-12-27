@@ -150,47 +150,25 @@ fn convert_between_formats() {
     assert!(std::fs::read_to_string(&csv).unwrap().contains(";0,5;"));
 
     let json = dir.join("out.ndjson");
-    run_args(&[
-        "veta",
-        "convert",
-        &p(&csv),
-        &p(&json),
-        "--delimiter",
-        ";",
-        "--decimal",
-        ",",
-    ])
-    .unwrap();
+    run_args(&["veta", "convert", &p(&parquet), &p(&json)]).unwrap();
     let back = dir.join("back.parquet");
     run_args(&["veta", "convert", &p(&json), &p(&back)]).unwrap();
     let original = run_args(&["veta", "head", &p(&parquet), "-n", "5"]).unwrap();
     let round_trip = run_args(&["veta", "head", &p(&back), "-n", "5"]).unwrap();
     assert_eq!(original, round_trip);
 
-    let bad = dir.join("bad.csv");
-    // Types are guessed from the first 1000 rows; a late value doesn't fit.
-    let mut text = String::from("n\n");
-    for i in 0..1100 {
-        text.push_str(&format!("{i}\n"));
-    }
-    text.push_str("three\n");
-    std::fs::write(&bad, text).unwrap();
-    let out = run_args(&["veta", "convert", &p(&bad), &p(&dir.join("bad.parquet"))]).unwrap();
-    assert!(
-        out.contains("1 values didn't fit") && out.contains("n (1)"),
-        "{out}"
-    );
-    let head = run_args(&["veta", "schema", &p(&dir.join("bad.parquet"))]).unwrap();
-    assert!(head.contains("n errors"), "{head}");
-    let err = run_args(&[
-        "veta",
-        "convert",
-        &p(&bad),
-        &p(&dir.join("bad2.parquet")),
-        "--on-error",
-        "fail",
-    ]);
-    assert!(err.unwrap_err().contains("\"three\""));
+    // A CSV is read as text, as written, whatever its values look like.
+    let text = dir.join("text.parquet");
+    let read = ["veta", "convert", &p(&csv), &p(&text), "--delimiter", ";"];
+    let out = run_args(&read).unwrap();
+    assert!(out.starts_with("Saved "), "{out}");
+    let schema = run_args(&["veta", "schema", &p(&text)]).unwrap();
+    assert!(schema.lines().all(|l| l.ends_with(": string")), "{schema}");
+    let head = run_args(&["veta", "head", &p(&text), "-n", "2"]).unwrap();
+    assert!(head.contains("0,5"), "{head}");
+    // How its numbers are written isn't asked: refused, not left out.
+    let decimal = [&read[..], &["--decimal", ","]].concat();
+    assert!(run_args(&decimal).unwrap_err().contains("--decimal"));
 
     let piped = dir.join("p.csv");
     run_args(&[

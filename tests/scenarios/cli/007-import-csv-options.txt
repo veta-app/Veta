@@ -1,20 +1,23 @@
 # A Spanish CSV: ";" separator, "," decimals, "." thousands, day/month/year
-# dates. The options take part in the type guess: a column is a number or a
-# date when at least three in four values fit, and "x" among numbers is a
-# value that doesn't fit, handled by --on-error. With a "," decimal
-# separator the thousands one is "." unless --thousands says otherwise.
-$ convert ventas_es.csv ventas.parquet --delimiter ; --decimal , --date-format %d/%m/%Y
-1 values didn't fit their column's type and were kept as text in the matching "errors" columns: unidades (1).
+# dates. Values are kept as written, so nothing about them is asked.
+$ convert ventas_es.csv ventas.parquet --delimiter ;
 Saved ventas.parquet
 
-$ schema ventas.parquet
-fecha: date
-tienda: string
-importe: float64
-unidades: int64
-unidades errors: string
-
 $ head ventas.parquet
+fecha      │ tienda │ importe  │ unidades
+string     │ string │ string   │ string
+───────────┼────────┼──────────┼─────────
+01/02/2026 │ Centro │ 1.234,50 │ 3
+02/02/2026 │ Norte  │ 99,95    │ 1
+03/02/2026 │ Centro │ null     │ 2
+04/02/2026 │ Sur    │ 12,00    │ x
+
+# How to read them is up to the recipe that gives the columns their types:
+# "x" among the units doesn't fit, and goes to an "errors" column.
+$ apply ventas-types.json ventas.parquet -o typed.parquet
+Applied 1 steps; saved typed.parquet
+
+$ head typed.parquet
 fecha      │ tienda │ importe │ unidades │ unidades errors
 date       │ string │ float64 │    int64 │ string
 ───────────┼────────┼─────────┼──────────┼────────────────
@@ -23,30 +26,17 @@ date       │ string │ float64 │    int64 │ string
 2026-02-03 │ Centro │    null │        2 │ null
 2026-02-04 │ Sur    │    12.0 │     null │ x
 
-# With --on-error null: "x" becomes null, no extra column.
-$ convert ventas_es.csv ventas2.parquet --delimiter ; --decimal , --date-format %d/%m/%Y --on-error null
-1 values didn't fit their column's type and were imported as null: unidades (1).
-Saved ventas2.parquet
+# With "on_error": "fail" it stops, and nothing is written.
+$! apply ventas-types-strict.json ventas.parquet -o strict.parquet
+veta-cli: "x" in column unidades is not a valid int64
 
-$ schema ventas2.parquet
-fecha: date
-tienda: string
-importe: float64
-unidades: int64
+$! schema strict.parquet
+veta-cli: strict.parquet: no such file or folder
 
-# With --on-error fail it stops.
-$! convert ventas_es.csv ventas3.parquet --delimiter ; --decimal , --date-format %d/%m/%Y --on-error fail
-veta-cli: row 3: "x" in column unidades is not a valid int64
+# --decimal and --date-format are for writing a CSV: refused rather than
+# left out when reading one (#374).
+$! convert ventas_es.csv other.parquet --delimiter ; --decimal ,
+veta-cli: --decimal is for writing numbers and dates to a CSV; a CSV is read as text, and a recipe says how to read those in it (see apply)
 
-# Without the options, day/month/year dates and decimal commas stay text;
-# nothing is lost.
-$ convert ventas_es.csv raw.parquet --delimiter ;
-1 values didn't fit their column's type and were kept as text in the matching "errors" columns: unidades (1).
-Saved raw.parquet
-
-$ schema raw.parquet
-fecha: string
-tienda: string
-importe: string
-unidades: int64
-unidades errors: string
+$! convert ventas_es.csv other.parquet --delimiter ; --date-format %d/%m/%Y
+veta-cli: --date-format is for writing numbers and dates to a CSV; a CSV is read as text, and a recipe says how to read those in it (see apply)

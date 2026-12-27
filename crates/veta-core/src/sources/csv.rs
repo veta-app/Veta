@@ -10,9 +10,8 @@ use crate::files::convert::{CsvOptions, read_csv_data};
 use crate::plan::{Context, Effect, FileSettings, Node, Planned, Step};
 use crate::recipe::Op;
 
-/// Reads a CSV file. CSV can't be read in parts, so it is read when the
-/// step is added, lazy or not; values that don't fit their column's type
-/// follow [`CsvOptions::on_error`].
+/// Reads a CSV file, every column as text (#374). CSV can't be read in
+/// parts, so it is read when the step is added, lazy or not.
 #[derive(Debug)]
 pub(crate) struct ReadCsv {
     pub(crate) path: PathBuf,
@@ -28,16 +27,14 @@ impl Step for ReadCsv {
     }
 
     fn plan(&self, _input: &Arc<Node>, context: &Context) -> Result<Planned> {
-        let budget = crate::memory::budget();
+        // Half the budget: the columns converted from it take the rest.
+        let budget = crate::memory::budget() / 2;
         let mut progress = reading(context);
-        let (data, report) = read_csv_data(&self.path, &self.options, budget, &mut progress)?;
+        let data = read_csv_data(&self.path, &self.options, budget, &mut progress)?;
         Ok(Planned {
             schema: data.schema(),
             effect: Effect::Data(data),
-            file: Some(FileSettings {
-                report: Some(report),
-                ..FileSettings::default()
-            }),
+            file: Some(FileSettings::default()),
         })
     }
 }

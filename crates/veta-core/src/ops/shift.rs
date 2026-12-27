@@ -65,9 +65,15 @@ impl Step for Shift {
 
     /// Rows `rows` of the shifted columns: the input's rows `rows.len()`
     /// above (or below), nulls where there are none.
-    fn derive(&self, input: &Arc<Node>, rows: Range<usize>) -> Result<Vec<ArrayRef>> {
+    fn derive(
+        &self,
+        input: &Arc<Node>,
+        rows: Range<usize>,
+        wanted: &[usize],
+    ) -> Result<Vec<ArrayRef>> {
         let mut shifted = self.columns.positions(input.schema())?;
         shifted.sort_unstable();
+        let shifted: Vec<usize> = wanted.iter().map(|&n| shifted[n]).collect();
         let total = i64::try_from(input.rows()?).unwrap_or(i64::MAX);
         // Past the row count every value has moved out (#278).
         let by = self.rows.clamp(-total, total);

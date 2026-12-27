@@ -86,7 +86,7 @@ impl Step for Snapshot {
         }
         Ok(Planned {
             schema: input.schema().clone(),
-            effect: Effect::Patch(self.table.clone()),
+            effect: Effect::patch(input.schema(), self.table.clone()),
             file: None,
         })
     }

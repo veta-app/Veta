@@ -54,6 +54,9 @@ fn step_editor(step: &Op) -> Option<StepEditor> {
             };
             Box::new(move |app, id, i| app.open_cast_dialog(id, Some((i, cast))))
         }
+        Op::CastColumns { casts } => {
+            Box::new(move |app, id, i| app.open_types_dialog(id, i, casts))
+        }
         Op::Replace {
             column,
             find,
@@ -406,10 +409,12 @@ impl App {
     ) -> Result<(), Banner> {
         if let Some(index) = replace {
             self.dialog = None;
-            if steps.len() == 1 {
-                let step = steps.remove(0);
-                self.change_steps(id, index, Command::ReplaceStep { index, step });
-            }
+            // None: with those settings the step would do nothing.
+            let command = match steps.pop() {
+                Some(step) => Command::ReplaceStep { index, step },
+                None => Command::RemoveStep { index },
+            };
+            self.change_steps(id, index, command);
             return Ok(());
         }
         if let [Op::Filter { condition }] = &steps[..] {
@@ -429,7 +434,6 @@ impl App {
             1 => Command::AddStep(steps.remove(0)),
             _ => Command::AppendSteps(steps),
         };
-        let added = matches!(command, Command::AddStep(_));
         // The steps are one change made in a dialog, not a recipe: say
         // what failed, without "Recipe step 1:" (#317).
         doc.execute(command).map_err(|e| match &e {
@@ -440,9 +444,6 @@ impl App {
             }
             _ => Banner::error(&e),
         })?;
-        if added {
-            doc.check_errors();
-        }
         self.dialog = None;
         self.refresh(id);
         if let Some(at) = inserted {
@@ -470,30 +471,37 @@ impl App {
         }
     }
 
-    /// Takes the count of values a new cast didn't convert: an empty error
-    /// column is dropped (the cast then fails on such values); otherwise the
-    /// user is told how many there are and where they went.
-    fn after_check(&mut self, id: DocumentId, result: veta_core::Result<Option<u64>>) {
+    /// Takes the count of values new casts didn't convert: empty error
+    /// columns are dropped (the casts then fail on such values); otherwise
+    /// the user is told how many there are and where they went.
+    fn after_check(&mut self, id: DocumentId, result: veta_core::Result<Vec<u64>>) {
         let Some(doc) = self.workbook.get_mut(id) else {
             return;
         };
-        let Ok(Some(values)) = result else {
+        let Ok(failures) = result else {
             doc.drop_check();
             return;
         };
-        match doc.settle_check(values) {
-            Some(Unconverted::Kept { column, values }) => self.errors.push(Banner::with(
-                "ST_MSG_VALUES_KEPT",
-                &[("n", &values), ("column", &column)],
-            )),
-            Some(Unconverted::Null { column, values }) => self.errors.push(Banner::warning(
-                "ST_MSG_VALUES_NULL",
-                values as i64,
-                &[("column", &column)],
-            )),
-            None => {}
-        }
+        let unconverted = doc.settle_check(&failures);
+        self.report_unconverted(&unconverted);
         self.refresh(id);
+    }
+
+    /// Tells how many values didn't fit the type given to their column.
+    pub(crate) fn report_unconverted(&mut self, unconverted: &Unconverted) {
+        let columns = [
+            ("ST_MSG_VALUES_KEPT", &unconverted.kept),
+            ("ST_MSG_VALUES_NULL", &unconverted.null),
+        ];
+        for (tag, columns) in columns {
+            let values: u64 = columns.iter().map(|(_, n)| n).sum();
+            let columns: Vec<String> = columns.iter().map(|(c, n)| format!("{c} ({n})")).collect();
+            if values > 0 {
+                let columns = columns.join(", ");
+                let banner = Banner::warning(tag, values as i64, &[("columns", &columns)]);
+                self.errors.push(banner);
+            }
+        }
     }
 
     /// Starts the next step to run in the background if none is running,
@@ -525,14 +533,15 @@ impl App {
         let mut order: Vec<DocumentId> = self.tabs.iter().map(|t| t.id).collect();
         order.sort_by_key(|id| Some(*id) != self.active);
         for id in order {
+            // First, as what it finds changes the step.
+            if let Some(job) = self.workbook.get(id).and_then(Document::check_job) {
+                return self.start_compute(id, Target::Check, job);
+            }
             if let Some(job) = self.workbook.get(id).and_then(Document::compute_job) {
                 return self.start_compute(id, Target::Document, job);
             }
             if let Some(job) = self.tab(id).and_then(|t| t.grid.filter_job()) {
                 return self.start_compute(id, Target::View, job);
-            }
-            if let Some(job) = self.workbook.get(id).and_then(Document::check_job) {
-                return self.start_compute(id, Target::Check, job);
             }
         }
         Task::none()

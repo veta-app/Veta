@@ -1,5 +1,5 @@
-//! Column operations that change values in place: cast, replace, format
-//! text, fill nulls with a value.
+//! Column operations that change values in place: cast (one column or
+//! several), replace, format text, fill nulls with a value.
 
 use std::sync::Arc;
 
@@ -11,7 +11,7 @@ use arrow::record_batch::RecordBatch;
 use super::derive::ColumnOp;
 use crate::error::{Result, invalid};
 use crate::recipe::{FillWith, Op, value_text};
-use crate::transforms::cast::Cast;
+use crate::transforms::cast::{Cast, OnError, cast_batch, cast_fields};
 use crate::transforms::text::{Replace, TextOp, map_columns};
 
 impl ColumnOp for Cast {
@@ -28,7 +28,7 @@ impl ColumnOp for Cast {
     }
 
     fn fields(&self, schema: &Schema) -> Result<Vec<Field>> {
-        self.output_fields(schema)
+        cast_fields(std::slice::from_ref(self), schema)
     }
 
     fn apply(
@@ -37,12 +37,53 @@ impl ColumnOp for Cast {
         schema: &Arc<Schema>,
         _first_row: usize,
     ) -> Result<RecordBatch> {
-        Cast::apply(self, batch, schema)
+        cast_batch(std::slice::from_ref(self), batch, schema)
     }
 
     /// Stopping at a value that can't be converted checks them all.
     fn checks_every_row(&self) -> bool {
-        self.options.on_error == crate::transforms::cast::OnError::Fail
+        self.options.on_error == OnError::Fail
+    }
+}
+
+/// Several casts in one step.
+#[derive(Debug)]
+pub(crate) struct CastColumns(pub(crate) Vec<Cast>);
+
+impl ColumnOp for CastColumns {
+    fn op(&self) -> Result<Op> {
+        Ok(Op::CastColumns {
+            casts: self.0.clone(),
+        })
+    }
+
+    fn reads(&self, _schema: &Schema) -> Vec<String> {
+        self.0.iter().map(|c| c.column.clone()).collect()
+    }
+
+    fn fields(&self, schema: &Schema) -> Result<Vec<Field>> {
+        cast_fields(&self.0, schema)
+    }
+
+    fn apply(
+        &self,
+        batch: &RecordBatch,
+        schema: &Arc<Schema>,
+        _first_row: usize,
+    ) -> Result<RecordBatch> {
+        cast_batch(&self.0, batch, schema)
+    }
+
+    /// As for one cast, if any stops at a value that can't be converted.
+    fn checks_every_row(&self) -> bool {
+        self.0.iter().any(|c| c.options.on_error == OnError::Fail)
+    }
+
+    fn only(&self, wanted: &[&str]) -> Option<Self> {
+        let makes = |c: &&Cast| {
+            wanted.contains(&c.column.as_str()) || wanted.contains(&c.error_column().as_str())
+        };
+        Some(Self(self.0.iter().filter(makes).cloned().collect()))
     }
 }
 

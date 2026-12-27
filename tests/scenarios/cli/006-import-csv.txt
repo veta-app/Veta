@@ -1,16 +1,37 @@
-# CSV to Parquet: types are guessed per column; quoted commas, empty cells
-# and a column with an empty value keep their meaning.
+# CSV to Parquet: every column is text, as in the file, whatever it looks
+# like, so the result only depends on the file and the options (#374).
 $ convert products.csv products.parquet
 Saved products.parquet
 
 $ schema products.parquet
+id: string
+product: string
+price: string
+in_stock: string
+added: string
+
+$ head products.parquet
+id     │ product        │ price  │ in_stock │ added
+string │ string         │ string │ string   │ string
+───────┼────────────────┼────────┼──────────┼───────────
+1      │ Pens           │ 1.20   │ true     │ 2026-01-05
+2      │ Paper          │ 4.99   │ true     │ 2026-01-07
+3      │ Ink            │ 18.50  │ false    │ 2026-02-01
+4      │ Stapler, heavy │ 7.25   │ true     │ null
+5      │ Folder         │ 0.85   │ null     │ 2026-03-10
+
+# Types come from a recipe: its step says the type of each column.
+$ apply product-types.json products.parquet -o typed.parquet
+Applied 1 steps; saved typed.parquet
+
+$ schema typed.parquet
 id: int64
 product: string
 price: float64
 in_stock: bool
 added: date
 
-$ head products.parquet
+$ head typed.parquet
    id │ product        │   price │ in_stock │ added
 int64 │ string         │ float64 │ bool     │ date
 ──────┼────────────────┼─────────┼──────────┼───────────
@@ -21,7 +42,7 @@ int64 │ string         │ float64 │ bool     │ date
     5 │ Folder         │    0.85 │ null     │ 2026-03-10
 
 # Back to CSV: the same text as the input, apart from number formatting.
-$ convert products.parquet back.csv
+$ convert typed.parquet back.csv
 Wrote 5 rows to back.csv
 
 $ cat back.csv
@@ -31,3 +52,14 @@ id,product,price,in_stock,added
 3,Ink,18.5,false,2026-02-01
 4,"Stapler, heavy",7.25,true,
 5,Folder,0.85,,2026-03-10
+
+# From CSV to JSON the values stay text too.
+$ convert products.csv products.ndjson
+Wrote 5 rows to products.ndjson
+
+$ cat products.ndjson
+{"id":"1","product":"Pens","price":"1.20","in_stock":"true","added":"2026-01-05"}
+{"id":"2","product":"Paper","price":"4.99","in_stock":"true","added":"2026-01-07"}
+{"id":"3","product":"Ink","price":"18.50","in_stock":"false","added":"2026-02-01"}
+{"id":"4","product":"Stapler, heavy","price":"7.25","in_stock":"true","added":null}
+{"id":"5","product":"Folder","price":"0.85","in_stock":null,"added":"2026-03-10"}

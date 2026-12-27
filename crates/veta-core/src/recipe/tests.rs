@@ -13,7 +13,7 @@ use crate::error::ErrorCode;
 use crate::expr::{Invalid, col, parse};
 use crate::frame::{Fill, Order, ReplaceOptions};
 use crate::ops::{Columns, Keep};
-use crate::transforms::cast::{CastOptions, OnError};
+use crate::transforms::cast::{Cast, CastOptions, OnError};
 use crate::transforms::split::SplitBy;
 use crate::transforms::text::TextOp;
 
@@ -91,6 +91,11 @@ fn column_steps_round_trip() {
             },
         )
         .unwrap()
+        .cast_columns(vec![
+            Cast::new("id", DataType::Int32, &CastOptions::default()),
+            Cast::new("amount", DataType::Float32, &CastOptions::default()),
+        ])
+        .unwrap()
         .fill_null("amount", Fill::value(-1.5))
         .unwrap()
         .fill_null("label", Fill::Down)
@@ -135,7 +140,7 @@ fn column_steps_round_trip() {
     mask[0] = false;
     let df = df.keep_columns(Columns::Mask(mask)).unwrap();
     let recipe = round_trip(df);
-    assert_eq!(recipe.steps.len(), 20);
+    assert_eq!(recipe.steps.len(), 21);
 }
 
 #[test]

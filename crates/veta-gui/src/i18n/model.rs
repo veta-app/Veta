@@ -7,7 +7,7 @@ use std::fmt;
 
 use crate::document::{Condition, Filter, FilterOp};
 use veta_core::arrow::datatypes::Schema;
-use veta_core::convert::{ImportReport, TextEncoding};
+use veta_core::convert::TextEncoding;
 use veta_core::display::type_name;
 use veta_core::recipe::{FillWith, Op};
 use veta_core::values::node::{Node, NodeKind};
@@ -256,6 +256,7 @@ pub fn step_name(step: &Op) -> String {
             "ST_STEP_CAST",
             &[("column", column), ("type", &type_name(to))],
         ),
+        Op::CastColumns { casts } => tr_count("ST_STEP_CAST_COLUMNS", casts.len() as i64, &[]),
         Op::Replace {
             column, find, with, ..
         } => {
@@ -426,28 +427,6 @@ pub fn summary(node: &Node) -> Option<String> {
         (NodeKind::Map, n) => tr_with("ST_VALUE_ENTRIES", &[("n", &n)]),
         _ => return node.text(),
     })
-}
-
-/// What an import couldn't fit, if anything.
-pub(crate) fn import_report(report: &ImportReport) -> Option<crate::app::Banner> {
-    if report.failures.is_empty() {
-        return None;
-    }
-    let total: u64 = report.failures.iter().map(|(_, n)| n).sum();
-    let columns: Vec<String> = report
-        .failures
-        .iter()
-        .map(|(c, n)| format!("{c} ({n})"))
-        .collect();
-    let tag = match report.on_error {
-        Some(OnError::ErrorColumn) => "ST_IMPORT_REPORT_ERROR_COLUMNS",
-        _ => "ST_IMPORT_REPORT_NULL",
-    };
-    Some(crate::app::Banner::warning(
-        tag,
-        total as i64,
-        &[("columns", &columns.join(", "))],
-    ))
 }
 
 /// How formulas are written: columns and operators (the functions are in

@@ -4,7 +4,8 @@
 #![allow(clippy::unwrap_used)] // Tests.
 
 use arrow::array::{Array, AsArray};
-use arrow::datatypes::Int64Type;
+use arrow::datatypes::{DataType, Int64Type};
+use veta_core::transforms::cast::{Cast, CastOptions};
 use veta_core::{CsvExportOptions, CsvOptions, DataFrame, read_csv, read_parquet};
 use veta_testkit::{TempDir, fixtures};
 
@@ -121,10 +122,11 @@ fn writes_and_reads_back() {
     assert_eq!(ids(&back), (5000..10_000).collect::<Vec<_>>());
     let csv = dir.path().join("out.csv");
     df.write_csv(&csv, CsvExportOptions::default()).unwrap();
-    assert_eq!(
-        ids(&read_csv(&csv, CsvOptions::default()).unwrap()),
-        ids(&df)
-    );
+    let id = Cast::new("id", DataType::Int64, &CastOptions::default());
+    let back = read_csv(&csv, CsvOptions::default())
+        .and_then(|text| text.cast_columns(vec![id]))
+        .unwrap();
+    assert_eq!(ids(&back), ids(&df));
     let json = dir.path().join("out.json");
     df.write_ndjson(&json).unwrap();
     assert_eq!(ids(&veta_core::read_json(&json).unwrap()), ids(&df));

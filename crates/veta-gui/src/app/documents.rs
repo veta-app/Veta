@@ -297,17 +297,11 @@ impl App {
             let worker_path = path.clone();
             if format == Some(veta_core::convert::ImportFormat::Json) {
                 let label = tr_with("ST_MSG_IMPORTING", &[("name", &file_label(&path))]);
+                let job = self.import_job(worker_path, ImportSource::Json);
                 tasks.push(self.start_transfer(
                     Some(path.clone()),
                     label,
-                    move |report| {
-                        import(&worker_path, report, |p| {
-                            veta_core::DataFrame::new()
-                                .with_progress(p)
-                                .read_json(&worker_path)
-                        })
-                        .map(|(doc, _)| Loaded::new(doc))
-                    },
+                    move |report| job.run(report).map(|(doc, _)| Loaded::new(doc)),
                     move |result| Message::Opened(path.clone(), result),
                 ));
                 continue;
@@ -320,13 +314,18 @@ impl App {
         Task::batch(tasks)
     }
 
+    /// Reading the file at `path` into a new document.
+    pub(crate) fn import_job(&self, path: PathBuf, source: ImportSource) -> ImportJob {
+        ImportJob {
+            path,
+            source,
+            settings: self.config.new_files.settings(),
+        }
+    }
+
     /// Adds a newly opened or imported document as the active tab, and
     /// starts reading its file into memory if it fits.
-    pub(crate) fn add_document(&mut self, path: &Path, mut document: Document) -> Task<Message> {
-        if document.path().is_none() {
-            // Imported data: save with the user's defaults for new files.
-            document.set_initial_writer_settings(self.config.new_files.settings());
-        }
+    pub(crate) fn add_document(&mut self, path: &Path, document: Document) -> Task<Message> {
         let job = document.memory_job();
         let order = self.open_order.remove(path);
         self.add_tab(document, order);
@@ -357,6 +356,8 @@ impl App {
         grid.apply(GridEvent::Select { row: 0, column: 0 }, &document);
         // Paged files can be slow to read: scroll without waiting.
         grid.set_background(document.source_mode() == veta_core::source::SourceMode::Paged);
+        // The steps it comes with are the types given to its columns: listed.
+        let expanded_steps = (0..document.steps().len()).collect();
         let id = self.workbook.add(document);
         let order = order.unwrap_or_else(|| self.take_order());
         let at = self
@@ -370,7 +371,7 @@ impl App {
                 id,
                 order,
                 grid,
-                expanded_steps: Default::default(),
+                expanded_steps,
             },
         );
         if at == self.tabs.len() - 1 {
@@ -412,17 +413,4 @@ impl App {
                 .map(|t| t.id);
         }
     }
-}
-
-/// Reads a file into a new document with `read` (given progress), on this
-/// thread; `report` gets the progress and cancels when it returns `false`.
-/// Also returns what the import found.
-pub(crate) fn import(
-    path: &Path,
-    report: &mut dyn FnMut(f32) -> bool,
-    read: impl FnOnce(&veta_core::Progress) -> veta_core::Result<veta_core::DataFrame> + Send,
-) -> veta_core::Result<(Document, ImportReport)> {
-    let frame = crate::document::run_with_progress(read, report)?;
-    let found = frame.import_report().unwrap_or_default();
-    Ok((Document::imported(path, frame), found))
 }

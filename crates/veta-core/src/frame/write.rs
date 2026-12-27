@@ -5,7 +5,7 @@ use std::path::Path;
 
 use super::DataFrame;
 use crate::error::{Result, invalid};
-use crate::files::convert::{CsvExportOptions, ExportFormat, ImportReport, write_export};
+use crate::files::convert::{CsvExportOptions, ExportFormat, write_export};
 use crate::files::parquet::write_batches;
 use crate::files::replace::Replacement;
 use crate::model::{FileInfo, FileMetadata, KeyValue, WriterSettings};
@@ -28,12 +28,6 @@ impl DataFrame {
     /// The layout of the Parquet file read last (sizes, row groups).
     pub fn file_info(&self) -> Option<FileInfo> {
         self.node.file.info.clone()
-    }
-
-    /// What reading the CSV file read last found: values that didn't fit
-    /// their column's type, and what became of them.
-    pub fn import_report(&self) -> Option<ImportReport> {
-        self.node.file.report.clone()
     }
 
     /// With this metadata, for the Parquet files it writes (a step). Keys

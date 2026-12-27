@@ -223,7 +223,7 @@ impl Step for Filter {
         })
     }
 
-    fn compute(&self, input: &Arc<Node>, context: &Context) -> Result<Effect> {
+    fn compute(self: Arc<Self>, input: &Arc<Node>, context: &Context) -> Result<Effect> {
         let rows = input.rows()?;
         let positions = self.positions(input.schema())?;
         let progress = context.progress.as_ref();

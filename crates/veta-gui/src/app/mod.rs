@@ -34,10 +34,12 @@ use crate::dialogs::{
     CastDialog, ChooseColumns, ChooseMessage, CollectDialog, ColumnDialog, CombineDialog,
     CustomDialog, ExportDialog, ExportMessage, FilterDialog, FormatDialog, ImportDialog,
     ImportMessage, MergeDialog, MetadataDialog, MetadataMessage, ReplaceDialog, RowsDialog,
-    RowsMessage, SortDialog, SplitDialog, StepDialog, StepMessage, WriterDialog, WriterMessage,
+    RowsMessage, SortDialog, SplitDialog, StepDialog, StepMessage, TypesDialog, WriterDialog,
+    WriterMessage,
 };
 use crate::document::{
-    Command, ComputeJob, Document, DocumentId, Status, Unconverted, Workbook, is_positional,
+    Command, ComputeJob, Document, DocumentId, ImportJob, ImportSource, Status, Unconverted,
+    Workbook, is_positional,
 };
 use crate::grid::{GRID_ID, GridEvent, GridView, MenuTarget, Nav, Selection};
 use crate::i18n::errors::error_text;
@@ -62,7 +64,6 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use veta_core::DataFrame;
 use veta_core::arrow::array::ArrayRef;
-use veta_core::convert::ImportReport;
 use veta_core::recipe::Op;
 use veta_core::stats::ColumnStats;
 

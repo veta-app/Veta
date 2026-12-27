@@ -19,7 +19,7 @@ use crate::frame::{DataFrame, Fill, Order, ReplaceOptions};
 use crate::model::{FileMetadata, WriterSettings};
 use crate::ops::{Columns, Keep};
 use crate::plan::Rows;
-use crate::transforms::cast::CastOptions;
+use crate::transforms::cast::{Cast, CastOptions};
 use crate::transforms::split::SplitBy;
 use crate::transforms::text::TextOp;
 
@@ -89,6 +89,10 @@ pub enum Op {
         to: DataType,
         #[serde(default)]
         options: CastOptions,
+    },
+    /// Several columns, each with its type.
+    CastColumns {
+        casts: Vec<Cast>,
     },
     FillNull {
         column: String,
@@ -290,6 +294,7 @@ impl Op {
                 to,
                 options,
             } => df.cast(column, to.clone(), options.clone()),
+            Op::CastColumns { casts } => df.cast_columns(casts.clone()),
             Op::FillNull { column, with } => df.fill_null(
                 column,
                 match with {

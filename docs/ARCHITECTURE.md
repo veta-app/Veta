@@ -157,7 +157,10 @@ veta-gui/src/
     commands.rs          Command: every change the GUI makes to a document
     filter.rs            the filter dialog's conditions as formula text
                          and back
-    jobs.rs              steps run in the background, saving, progress
+    casts.rs             the types given to columns; counting the values
+                         that don't fit them
+    jobs.rs              steps run in the background, importing, saving,
+                         progress
     workbook.rs          open documents and their ids
   grid/                  the virtualized table
     mod.rs               GridView: per-tab state, selection, events
@@ -178,7 +181,8 @@ veta-gui/src/
   dialogs/               one file per dialog (shortcuts.rs lists the
                          keyboard shortcuts); mod.rs has the shared
                          widgets and the StepDialog trait, sample.rs the
-                         preview of a step on the first rows
+                         preview of a step on the first rows, types.rs the
+                         columns' types, also in the Import dialog
   settings/              Settings: mod.rs (the draft being edited),
                          choices.rs (fonts, date formats, languages),
                          view.rs (Settings and About dialogs),
@@ -271,7 +275,7 @@ Document
 ├── saved: Option<DataFrame>    // the frame as last opened or saved
 ├── steps: Vec<Op>              // the steps after base, as shown
 ├── revision                    // bumped when the data shown may change
-└── error_check                 // a cast just added with an error column
+└── error_check                 // casts just added or changed, to count
 ```
 
 The file's metadata and writer settings are the frame's (`metadata()`,
@@ -279,9 +283,13 @@ The file's metadata and writer settings are the frame's (`metadata()`,
 input (filter, sort, fill down) leaves the document `Computing` until the
 app runs it on a worker thread (`ComputeJob`); the grid shows the output
 of the steps before it. A step that no longer fits after a change in the
-middle is `Broken`, with its error. A cast just added with an error column has that
-column counted by the same kind of job: when no value failed, the cast is
-changed to fail on such values instead, in the same change (decision 102).
+middle is `Broken`, with its error. The values that casts just added or
+changed don't convert are counted by the same kind of job: a cast with an
+error column and none of them is changed to fail on such values instead, in
+the same change (decision 102).
+
+A CSV is imported as text; the types chosen in the Import dialog are then its
+first step, `cast_columns` (`document/casts.rs`, decision 146).
 
 ## Storage
 
@@ -335,8 +343,8 @@ changed to fail on such values instead, in the same change (decision 102).
   the tag.
 - `i18n/model.rs` names the model's values in the app's language: step
   names (from the `Op`s; the core has no step names),
-  filter / text / on-error options (`Labeled<T>` for pick lists), value
-  summaries and the import report.
+  filter / text / on-error options (`Labeled<T>` for pick lists) and value
+  summaries.
 - Errors from the core are codes with values (`Error::Invalid`); the GUI
   words them with the tag `ERR_<CODE>` (`errors::error_text`), the CLI
   prints the core's English. A new error: add its code and English to
@@ -460,7 +468,6 @@ veta-cli stats <file> [-c NAME]... [--json] [--top] [--lengths]
 veta-cli convert <in> <out> [--from F] [--format parquet|csv|json|ndjson]
           [--delimiter C] [--quote C|none] [--decimal C] [--no-header]
           [--encoding utf8|latin1|windows1252|utf16le|utf16be] [--date-format F]
-          [--on-error column|null|fail]
 veta-cli apply <recipe.json> <file>        # run steps saved from the GUI
 ```
 
@@ -474,6 +481,9 @@ command's steps and writes the result (to a temporary file renamed over the
 original). `stats` gives exact statistics from `describe()` (count is of
 values, nulls apart). Recipes are version 2 (see "Step lists and recipes");
 a step that fails stops `apply`, naming it, before anything is written.
+`convert` reads a CSV as text and never guesses types: a recipe with a
+`cast_columns` step gives them (decision 146); `--decimal` and
+`--date-format` are for writing a CSV.
 
 ## Testing
 
@@ -667,11 +677,11 @@ struct that implements `Default`, always passed
 |---|---|
 | Reading and writing | `read_parquet(path, lazy)`, `read_csv(path, CsvOptions)`, `read_json(path)`, `DataFrame::new()`, `from_batches`; `write_parquet(path, &WriterSettings)` (`writer_settings()`: those of the file read), `write_csv(path, CsvExportOptions)`, `write_json`, `write_ndjson` |
 | Inspecting | `num_rows`, `num_columns`, `columns`, `column_types`, `schema`, `column(name or position)`, `value(row, column)`, `rows(range) -> RecordBatch`, `head(n)`, `tail(n)`, `collect`, `describe` |
-| Column steps | `keep_columns`, `drop_columns`, `rename([(from, to)])`, `move_column(name, at)`, `move_columns(names, at)`, `reorder_columns(names)`, `insert_column(name, type, at)`, `apply_formula(name, expr, Invalid)`, `insert_formula(name, expr, at, Invalid)`, `cast(column, type, CastOptions)`, `fill_null(column, Fill::Value / Down / Up)`, `replace(column, find, with, ReplaceOptions { whole_cell, case_sensitive })`, `format_text`, `split`, `split_part`, `merge_columns`, `unnest`, `unnest_all`, `combine_columns(columns, name)`, `explode`, `implode`, `add_field`, `remove_field`, `shift(column, n)`, `shift_all(n)` |
+| Column steps | `keep_columns`, `drop_columns`, `rename([(from, to)])`, `move_column(name, at)`, `move_columns(names, at)`, `reorder_columns(names)`, `insert_column(name, type, at)`, `apply_formula(name, expr, Invalid)`, `insert_formula(name, expr, at, Invalid)`, `cast(column, type, CastOptions)`, `cast_columns([Cast])` (`cast_failures([Cast])` counts the values they wouldn't convert, with no step), `fill_null(column, Fill::Value / Down / Up)`, `replace(column, find, with, ReplaceOptions { whole_cell, case_sensitive })`, `format_text`, `split`, `split_part`, `merge_columns`, `unnest`, `unnest_all`, `combine_columns(columns, name)`, `explode`, `implode`, `add_field`, `remove_field`, `shift(column, n)`, `shift_all(n)` |
 | Row steps | `filter(expr)`, `sort(keys, nulls_first)`, `slice(rows, columns)` (like `iloc`: rows and columns each `..`, a range or list, names or positions, or a mask), `keep_rows(rows)`, `sample(fraction, seed)`, `insert_rows(at, count)`, `drop_rows(rows)`, `set(row, column, value)`, `drop_nulls(columns)` (a row goes if any listed column is null; no columns means all), `unique(columns, Keep)`, `reverse`, `buffer` |
 | Column statistics | `len` (rows, nulls included), `count_values` (non-null), `count_nulls`, `n_unique`, `min`, `max`, `sum`, `mean`, `median`, `std(sample)`, `var(sample)`, `quantile(q, Interpolation)`, `mode`, `skew(sample)`, `kurtosis(sample)`; later `frequencies` (how often each value appears; also the input for histograms and violin plots) |
 | Cell edits from text | `set_text`, `paste(row, column, lines)`, `paste_fields` (into struct fields), `set_at(row, column, path, text)` (a value inside a struct, list or map), `insert_item`, `remove_item`, `set_key` |
-| File settings | `metadata`, `set_metadata(FileMetadata)`, `writer_settings`, `set_writer_settings(WriterSettings)` (both steps), `file_info`, `import_report` |
+| File settings | `metadata`, `set_metadata(FileMetadata)`, `writer_settings`, `set_writer_settings(WriterSettings)` (both steps), `file_info` |
 | Modes, steps and history | `lazy`, `collect`, `read_into_memory`, `with_history`, `undo`, `redo`, `ops`, `edit_step`, `move_step`, `remove_step`, `broken_step`, `with_progress` |
 | Frame statistics | `describe`, `stats(columns, [Stat])` (several in one pass), `footer_stats(column)` (from the file's footer, no data read) |
 

@@ -29,10 +29,10 @@ use parquet::arrow::arrow_reader::{ArrowReaderMetadata, ParquetRecordBatchReader
 use crate::error::{Error, Result};
 use crate::files::temp::{Checkpoint, TempFile};
 use crate::source::{DataSource, MemorySource};
-use crate::transforms::cast::{Cast, CastOptions, OnError};
+use crate::transforms::cast::{Cast, CastOptions};
 
 pub(crate) use csv::read_csv_data;
-pub use csv::{convert_csv, error_column_name, preview_csv};
+pub use csv::{convert_csv, guess_csv_types, preview_csv};
 pub use encoding::TextEncoding;
 use encoding::*;
 pub(crate) use export::write_export;
@@ -45,7 +45,9 @@ const BATCH_ROWS: usize = 64 * 1024;
 /// Rows read to guess column types.
 pub const INFER_ROWS: usize = 1000;
 
-/// How to read a CSV file.
+/// How to read a CSV file. Its values are read as text; what type they are
+/// is up to a step after it
+/// ([`cast_columns`](crate::DataFrame::cast_columns)).
 #[derive(Debug, Clone, PartialEq)]
 pub struct CsvOptions {
     pub delimiter: u8,
@@ -55,18 +57,6 @@ pub struct CsvOptions {
     /// The first row holds column names.
     pub header: bool,
     pub encoding: TextEncoding,
-    /// Decimal separator in numbers.
-    pub decimal: char,
-    /// Thousands separator in numbers, left out when reading them
-    /// (`1.234,50`); `None` for none.
-    pub thousands: Option<char>,
-    /// Column types; `None` guesses them from the first rows.
-    pub types: Option<Vec<DataType>>,
-    /// Format of date and timestamp columns (`%d/%m/%Y`, …, as in Change
-    /// type); `None` reads ISO 8601.
-    pub date_format: Option<String>,
-    /// What to do with values that don't fit their column's type.
-    pub on_error: OnError,
 }
 
 impl Default for CsvOptions {
@@ -76,24 +66,8 @@ impl Default for CsvOptions {
             quote: Some(b'"'),
             header: true,
             encoding: TextEncoding::Utf8,
-            decimal: '.',
-            thousands: None,
-            types: None,
-            date_format: None,
-            on_error: OnError::ErrorColumn,
         }
     }
-}
-
-/// The first rows of a CSV file, as they would be imported.
-#[derive(Debug, Clone)]
-pub struct CsvPreview {
-    /// Column names and types (guessed unless given).
-    pub schema: SchemaRef,
-    /// The rows, converted to those types.
-    pub rows: RecordBatch,
-    /// Per column, how many of the previewed values don't fit its type.
-    pub failures: Vec<usize>,
 }
 
 /// How to write a CSV file.
@@ -149,16 +123,6 @@ impl ImportFormat {
             _ => None,
         }
     }
-}
-
-/// What an import found.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct ImportReport {
-    pub rows: u64,
-    /// Columns with values that didn't fit their type, and how many.
-    pub failures: Vec<(String, u64)>,
-    /// What happened to them.
-    pub on_error: Option<OnError>,
 }
 
 // Storing imported batches.

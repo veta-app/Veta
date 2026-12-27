@@ -107,7 +107,7 @@ impl Step for SortRows {
     /// (4 bytes a row), picked from it as read. Otherwise a sorted copy:
     /// in memory if it fits half the memory budget, else sorted in pieces
     /// on disk.
-    fn compute(&self, input: &Arc<Node>, context: &Context) -> Result<Effect> {
+    fn compute(self: Arc<Self>, input: &Arc<Node>, context: &Context) -> Result<Effect> {
         let schema = input.schema().clone();
         let keys = self
             .0
@@ -321,7 +321,7 @@ impl Step for DropNulls {
         })
     }
 
-    fn compute(&self, input: &Arc<Node>, context: &Context) -> Result<Effect> {
+    fn compute(self: Arc<Self>, input: &Arc<Node>, context: &Context) -> Result<Effect> {
         let batches = read_columns(input, self.positions(input.schema())?, context)?;
         let mut keep = Vec::with_capacity(input.rows()?);
         for batch in &batches {
@@ -386,7 +386,7 @@ impl Step for DropDuplicates {
         })
     }
 
-    fn compute(&self, input: &Arc<Node>, context: &Context) -> Result<Effect> {
+    fn compute(self: Arc<Self>, input: &Arc<Node>, context: &Context) -> Result<Effect> {
         let (positions, converter) = self.converter(input.schema())?;
         let batches = read_columns(input, positions, context)?;
         // For each distinct row: its first and last row, and how many.
@@ -435,7 +435,7 @@ impl Step for Buffer {
         })
     }
 
-    fn compute(&self, input: &Arc<Node>, context: &Context) -> Result<Effect> {
+    fn compute(self: Arc<Self>, input: &Arc<Node>, context: &Context) -> Result<Effect> {
         let all = (0..input.schema().fields().len()).collect();
         Node::kept(input, input.schema().clone(), Effect::Columns(all), context)
     }
@@ -477,14 +477,14 @@ impl Step for Implode {
 
     /// Rows ordered by the keys (stable, so items keep their order), then
     /// each run of equal keys becomes a row.
-    fn compute(&self, input: &Arc<Node>, context: &Context) -> Result<Effect> {
+    fn compute(self: Arc<Self>, input: &Arc<Node>, context: &Context) -> Result<Effect> {
         let schema = self.schema(input)?;
         let sort = ascending(&self.keys);
         let source = match self.keys.is_empty() {
             true => input.clone(),
             false => Arc::new(Node::over(
                 input,
-                SortRows(sort.clone()).compute(input, context)?,
+                Arc::new(SortRows(sort.clone())).compute(input, context)?,
             )),
         };
         let used = schema

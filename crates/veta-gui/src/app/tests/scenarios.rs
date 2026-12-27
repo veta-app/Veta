@@ -10,7 +10,8 @@
 //! - `show [FIRST-LAST]`: the table of the active tab (rows in sight, at
 //!   most 15, or the rows given).
 //! - `status`: title, row count, banners, the cell editor's error.
-//! - `steps`: the applied steps as the Steps pane names them.
+//! - `steps`: the applied steps as the Steps pane names them, with what
+//!   those open there list.
 //! - `select ROW COLUMN`, `rows FIRST[-LAST]`, `columns FIRST[-LAST]`:
 //!   click a cell, row numbers or column headers.
 //! - `type TEXT`: start typing in the selected cell; `key NAME`: Enter,
@@ -71,7 +72,7 @@ use crate::dialogs::{
     CustomMessage, DecimalMark, Delimiter, Direction, FilterMessage, FormatMessage, ImportMessage,
     Matching, MergeMessage, Nulls, Quote, ReplaceDialog, ReplaceMessage, RowPlace, RowsMessage,
     ScopeChoice, Separator, SortMessage, SplitKeep, SplitMessage, SplitMode, TypeChoice,
-    TypeOption, TypeStep, WriterMessage,
+    TypeOption, TypeStep, TypesMessage, WriterMessage,
 };
 use crate::document::FilterOp;
 use std::fmt::Write as _;
@@ -189,12 +190,9 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
                 let json = veta_core::convert::ImportFormat::from_path(&path)
                     == Some(veta_core::convert::ImportFormat::Json);
                 let result = if json {
-                    crate::app::documents::import(&path, &mut |_| true, |p| {
-                        veta_core::DataFrame::new()
-                            .with_progress(p)
-                            .read_json(&path)
-                    })
-                    .map(|(doc, _)| Loaded::new(doc))
+                    app.import_job(path.clone(), ImportSource::Json)
+                        .run(&mut |_| true)
+                        .map(|(doc, _)| Loaded::new(doc))
                 } else {
                     Document::open(&path).map(Loaded::new)
                 };
@@ -215,17 +213,20 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
         }
         "status" => Ok(status(app)),
         "steps" => {
-            let doc = active_doc(app)?;
-            Ok(doc
-                .steps()
-                .iter()
-                .enumerate()
-                .map(|(i, op)| {
-                    // As the Steps pane names them.
-                    let name = crate::i18n::model::step_name_in(doc, i, op);
-                    format!("{i}. {name}\n")
-                })
-                .collect())
+            let (doc, tab) = (active_doc(app)?, active_tab(app)?);
+            let mut out = String::new();
+            for (i, op) in doc.steps().iter().enumerate() {
+                // As the Steps pane names them.
+                let name = crate::i18n::model::step_name_in(doc, i, op);
+                let _ = writeln!(out, "{i}. {name}");
+                let details = crate::panes::step_details(op);
+                if let Some((lines, _)) = details.filter(|_| tab.expanded_steps.contains(&i)) {
+                    lines.iter().for_each(|line| {
+                        let _ = writeln!(out, "   {line}");
+                    });
+                }
+            }
+            Ok(out)
         }
         "select" => {
             let row = number(arg(1)?)?;
@@ -512,15 +513,12 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
             let Some(Dialog::Import(dialog)) = &app.dialog else {
                 unreachable!()
             };
-            let (path, options) = (dialog.path.clone(), dialog.options());
+            let (path, source) = (dialog.path.clone(), dialog.source());
             let _ = app.update(Message::Import(ImportMessage::Import));
             if app.opening.contains(&path) {
                 // The worker's part, in place.
-                let result = crate::app::documents::import(&path, &mut |_| true, |p| {
-                    veta_core::DataFrame::new()
-                        .with_progress(p)
-                        .read_csv(&path, options)
-                });
+                let job = app.import_job(path.clone(), source);
+                let result = job.run(&mut |_| true);
                 let transfer = app.transfers.last().map(|t| t.id);
                 let _ = app.update(Message::Imported(path, result.map(Slot::new)));
                 if let Some(transfer) = transfer {
@@ -541,6 +539,7 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
                         "SortDialog" => StepMessage::Sort(SortMessage::Apply),
                         "ReplaceDialog" => StepMessage::Replace(ReplaceMessage::Apply),
                         "CastDialog" => StepMessage::Cast(CastMessage::Apply),
+                        "TypesDialog" => StepMessage::Types(TypesMessage::Apply),
                         "ColumnDialog" => StepMessage::Column(ColumnMessage::Submit),
                         "CustomDialog" => StepMessage::Custom(CustomMessage::Apply),
                         "FormatDialog" => StepMessage::Format(FormatMessage::Apply),
@@ -605,6 +604,19 @@ fn grid(app: &mut App, event: GridEvent) -> Result<String, String> {
     let id = app.active.ok_or("no file open")?;
     let _ = app.update(Message::Grid(id, event));
     Ok(String::new())
+}
+
+/// `fill [N] FIELD VALUE` for the types of a table's columns: in the Import
+/// dialog and in that of the step.
+fn types_field(field: &str, n: usize, value: String) -> Result<TypesMessage, String> {
+    Ok(match field {
+        // `fill N type T`: column N's type.
+        "type" => TypesMessage::Type(n, pick(&CastTarget::ALL, &value)?),
+        "decimal" => TypesMessage::Decimal(pick(&DecimalMark::ALL, &value)?),
+        "date-format" => TypesMessage::DateFormat(value),
+        "on-error" => TypesMessage::OnError(pick(&OnError::ALL, &value)?),
+        _ => return Err(format!("fill: no field {field:?} in this dialog")),
+    })
 }
 
 /// A row or step number (from 0).
@@ -722,17 +734,7 @@ fn fill(app: &mut App, words: &[String]) -> Result<String, String> {
             "other" => ImportMessage::Other(value),
             "quote" => ImportMessage::Quote(pick(&Quote::ALL, &value)?),
             "header" => ImportMessage::Header(flag()?),
-            "decimal" => {
-                ImportMessage::Decimal(pick(&[DecimalMark::Dot, DecimalMark::Comma], &value)?)
-            }
-            // `fill N type T`: column N's type.
-            "type" => ImportMessage::Type(n, pick(&CastTarget::ALL, &value)?),
-            "date-format" => ImportMessage::DateFormat(value),
-            "on-error" => ImportMessage::OnError(pick(
-                &[OnError::Null, OnError::Fail, OnError::ErrorColumn],
-                &value,
-            )?),
-            _ => return Err(format!("fill: no field {field:?} in the import dialog")),
+            _ => ImportMessage::Columns(types_field(field, n, value)?),
         }),
         Some(Dialog::Rows { .. }) => Message::Rows(match field {
             "count" => RowsMessage::Count(value),
@@ -830,6 +832,7 @@ fn fill(app: &mut App, words: &[String]) -> Result<String, String> {
                     "match-case" => ReplaceMessage::CaseSensitive(flag()?),
                     _ => return Err(unknown()),
                 }),
+                "TypesDialog" => StepMessage::Types(types_field(field, n, value)?),
                 "CastDialog" => StepMessage::Cast(match field {
                     "type" => CastMessage::Type(pick(&CastTarget::ALL, &value)?),
                     "other" => CastMessage::Other(value),
@@ -1180,20 +1183,12 @@ fn status(app: &App) -> String {
     if let Some(Dialog::Import(dialog)) = &app.dialog {
         // How the dialog will read the file, as it guessed or was told.
         let o = dialog.options();
-        let types: Vec<String> = o
-            .types
-            .unwrap_or_default()
-            .iter()
-            .map(veta_core::display::type_name)
-            .collect();
         let _ = writeln!(
             out,
-            "import: delimiter {:?}, decimal {:?}, header {}, dates {}, types {}",
+            "import: delimiter {:?}, header {}, {}",
             o.delimiter as char,
-            o.decimal,
             o.header,
-            o.date_format.as_deref().unwrap_or("ISO"),
-            types.join(", ")
+            dialog.columns().choices(),
         );
     }
     if let Some(dialog) = &app.dialog {
@@ -1210,6 +1205,9 @@ fn status(app: &App) -> String {
             if let Some(cast) = dialog.as_any().downcast_ref::<CastDialog>() {
                 let _ = writeln!(out, "cast: {}", cast.choices());
                 let _ = writeln!(out, "preview: {}", cast.summary());
+            }
+            if let Some(types) = dialog.as_any().downcast_ref::<TypesDialog>() {
+                let _ = writeln!(out, "columns: {}", types.choices());
             }
             if let Some(replace) = dialog.as_any().downcast_ref::<ReplaceDialog>()
                 && let Some(summary) = replace.summary()

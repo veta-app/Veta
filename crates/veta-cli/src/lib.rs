@@ -183,6 +183,9 @@ pub enum Command {
     },
     /// Convert between Parquet, CSV and JSON (formats from the file
     /// extensions unless --format is given).
+    ///
+    /// The columns of a CSV are read as text: a recipe with a cast_columns
+    /// step gives them types (see apply).
     Convert(convert::ConvertArgs),
     /// Apply a recipe (steps saved from the desktop app) to a file.
     Apply {

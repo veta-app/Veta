@@ -19,7 +19,7 @@ pub(super) fn value(text: Option<&str>, data_type: &DataType) -> Result<ArrayRef
 }
 
 /// A type as its name (`int64`, `list<utf8>`).
-pub(super) mod type_text {
+pub(crate) mod type_text {
     use super::*;
 
     pub(crate) fn serialize<S: Serializer>(t: &DataType, s: S) -> Result<S::Ok, S::Error> {

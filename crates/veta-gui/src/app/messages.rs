@@ -35,10 +35,10 @@ pub(crate) enum Message {
     Opened(PathBuf, Result<Loaded, veta_core::Error>),
     /// A document's file was read into memory (`true`), or didn't fit.
     InMemory(DocumentId, Result<bool, veta_core::Error>),
-    /// A CSV import finished, with what it found.
+    /// A CSV import finished, with the values that didn't fit.
     Imported(
         PathBuf,
-        Result<Slot<(Document, ImportReport)>, veta_core::Error>,
+        Result<Slot<(Document, Unconverted)>, veta_core::Error>,
     ),
     /// Save As dialog closed (with the chosen path, if any).
     SaveTo(DocumentId, Option<PathBuf>),
@@ -77,7 +77,7 @@ pub(crate) enum Message {
     ComputeProgress(DocumentId, u64, f32),
     /// Background job `u64` finished (what it computed is kept by the
     /// frame).
-    ComputeDone(DocumentId, u64, Result<Option<u64>, veta_core::Error>),
+    ComputeDone(DocumentId, u64, Result<Vec<u64>, veta_core::Error>),
     /// Stop the background pass and undo the change that started it.
     CancelCompute,
     SideTab(SideTab),

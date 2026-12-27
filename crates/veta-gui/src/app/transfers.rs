@@ -21,11 +21,9 @@ impl App {
             Message::Imported(path, result) => {
                 self.opening.retain(|p| p != &path);
                 match result.map(|slot| slot.take()) {
-                    Ok(Some((document, report))) => {
+                    Ok(Some((document, unconverted))) => {
                         log::info!("imported {}", file_kind(&path));
-                        if let Some(summary) = crate::i18n::model::import_report(&report) {
-                            self.errors.push(summary);
-                        }
+                        self.report_unconverted(&unconverted);
                         return self.add_document(&path, document);
                     }
                     Ok(None) => {}
@@ -42,22 +40,15 @@ impl App {
             Message::Import(message) => {
                 if let Some(Dialog::Import(dialog)) = &mut self.dialog {
                     let cancel = matches!(message, ImportMessage::Cancel);
-                    if let Some(options) = dialog.update(message) {
+                    if let Some(source) = dialog.update(message) {
                         let path = dialog.path.clone();
                         self.dialog = None;
                         self.opening.push(path.clone());
-                        let worker_path = path.clone();
+                        let job = self.import_job(path.clone(), source);
                         return self.start_transfer(
                             Some(path.clone()),
                             tr_with("ST_MSG_IMPORTING", &[("name", &file_label(&path))]),
-                            move |report| {
-                                super::documents::import(&worker_path, report, |p| {
-                                    veta_core::DataFrame::new()
-                                        .with_progress(p)
-                                        .read_csv(&worker_path, options)
-                                })
-                                .map(Slot::new)
-                            },
+                            move |report| job.run(report).map(Slot::new),
                             move |result| Message::Imported(path.clone(), result),
                         );
                     } else if cancel {

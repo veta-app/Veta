@@ -1,10 +1,13 @@
 //! Work run off the UI thread: computing a step that needs its whole input,
-//! reading a file into memory, and saving.
+//! importing a file, reading one into memory, and saving.
 
 use std::path::PathBuf;
 use std::time::Duration;
 
-use veta_core::{DataFrame, Progress, Result};
+use veta_core::transforms::cast::Cast;
+use veta_core::{DataFrame, Progress, Result, WriterSettings};
+
+use super::{Document, ImportSource, Unconverted};
 
 /// How often progress is reported while work runs.
 const REPORT_EVERY: Duration = Duration::from_millis(50);
@@ -42,24 +45,58 @@ pub(crate) struct ComputeJob {
     pub(crate) frame: DataFrame,
     /// The step, counted from 0 after the source.
     pub(crate) step: usize,
-    /// A column whose values to count instead (a cast's error column).
-    pub(crate) count: Option<String>,
+    /// Casts to count the values of `frame` they don't convert, instead.
+    pub(crate) count: Option<Vec<Cast>>,
 }
 
 impl ComputeJob {
     /// Runs the step (and any before it still to run), or counts the values
-    /// of the column `count` names. A step's error, if it fails, is also
-    /// kept by the step.
-    pub(crate) fn run(&self, report: &mut dyn FnMut(f32) -> bool) -> Result<Option<u64>> {
+    /// each of the casts in `count` doesn't convert. A step's error, if it
+    /// fails, is also kept by the step.
+    pub(crate) fn run(&self, report: &mut dyn FnMut(f32) -> bool) -> Result<Vec<u64>> {
         let frame = &self.frame;
         let count = self.count.as_deref();
         run_with_progress(
             |p| {
                 let frame = frame.with_progress(p);
                 match count {
-                    Some(column) => frame.column(column)?.count_values().map(Some),
-                    None => frame.run_pending_steps().map(|()| None),
+                    Some(casts) => frame.cast_failures(casts),
+                    None => frame.run_pending_steps().map(|()| Vec::new()),
                 }
+            },
+            report,
+        )
+    }
+}
+
+/// Reading a file of another format into a new document.
+#[derive(Debug, Clone)]
+pub(crate) struct ImportJob {
+    pub(crate) path: PathBuf,
+    pub(crate) source: ImportSource,
+    /// The user's defaults for new files, to save it with.
+    pub(crate) settings: WriterSettings,
+}
+
+impl ImportJob {
+    /// The document, and the values that didn't fit their column's type.
+    pub(crate) fn run(
+        self,
+        report: &mut dyn FnMut(f32) -> bool,
+    ) -> Result<(Document, Unconverted)> {
+        run_with_progress(
+            |p| {
+                let read = DataFrame::new().with_progress(p);
+                let (frame, casts) = match self.source {
+                    ImportSource::Csv { options, casts } => {
+                        (read.read_csv(&self.path, options)?, casts)
+                    }
+                    ImportSource::Json => (read.read_json(&self.path)?, Vec::new()),
+                };
+                let mut document = Document::imported(&self.path, frame);
+                document.set_initial_writer_settings(self.settings);
+                let found = document.give_types(casts, p)?;
+                Ok((document, found))
             },
             report,
         )

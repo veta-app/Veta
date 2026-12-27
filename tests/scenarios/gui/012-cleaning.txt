@@ -68,7 +68,7 @@ $ fill decimal Dot
 $ fill thousands Comma
 
 $! ok
-3 values in column amount_text couldn't be converted and are now null.
+3 values didn't fit their column's type and are now null: amount_text (3).
 
 $ select 0 date_text
 
@@ -79,7 +79,7 @@ $ fill type Date
 $ fill format %d/%m/%Y
 
 $! ok
-4 values in column date_text couldn't be converted and are now null.
+4 values didn't fit their column's type and are now null: date_text (4).
 
 # Codes split at "-": the dialog suggests the number of parts from the
 # first values.
@@ -92,8 +92,8 @@ title: ● messy.parquet — Veta
 rows: 10, columns: 5
 dialog: SplitDialog
 preview: code → code.0, code.1, code.2, code.3: A-001-ES → A, 001, ES, null
-warning: 3 values in column amount_text couldn't be converted and are now null.
-warning: 4 values in column date_text couldn't be converted and are now null.
+warning: 3 values didn't fit their column's type and are now null: amount_text (3).
+warning: 4 values didn't fit their column's type and are now null: date_text (4).
 
 $ fill parts 3
 
@@ -102,8 +102,8 @@ title: ● messy.parquet — Veta
 rows: 10, columns: 5
 dialog: SplitDialog
 preview: code → code.0, code.1, code.2: A-001-ES → A, 001, ES
-warning: 3 values in column amount_text couldn't be converted and are now null.
-warning: 4 values in column date_text couldn't be converted and are now null.
+warning: 3 values didn't fit their column's type and are now null: amount_text (3).
+warning: 4 values didn't fit their column's type and are now null: date_text (4).
 
 $ fill delimiter -
 
@@ -212,8 +212,8 @@ $ status
 title: ● messy.parquet — Veta
 rows: 10, columns: 8
 dialog: ConfirmRecipe
-warning: 3 values in column amount_text couldn't be converted and are now null.
-warning: 4 values in column date_text couldn't be converted and are now null.
+warning: 3 values didn't fit their column's type and are now null: amount_text (3).
+warning: 4 values didn't fit their column's type and are now null: date_text (4).
 
 $ recipe replace
 
@@ -228,5 +228,5 @@ $ steps
 $ status
 title: ● messy.parquet — Veta
 rows: 10, columns: 8
-warning: 3 values in column amount_text couldn't be converted and are now null.
-warning: 4 values in column date_text couldn't be converted and are now null.
+warning: 3 values didn't fit their column's type and are now null: amount_text (3).
+warning: 4 values didn't fit their column's type and are now null: date_text (4).

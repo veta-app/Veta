@@ -16,12 +16,12 @@ cast: date, decimal Dot, thousands None, format "%d/%m/%Y"
 preview: 4 of the first 10 rows can't be converted, e.g. "29/02/2025", "", "2026-01-15", "15.03.2026".
 
 $! ok
-4 values in column date_text couldn't be converted and are now null.
+4 values didn't fit their column's type and are now null: date_text (4).
 
 $ status
 title: ● messy.parquet — Veta
 rows: 10, columns: 5
-warning: 4 values in column date_text couldn't be converted and are now null.
+warning: 4 values didn't fit their column's type and are now null: date_text (4).
 
 # Amounts with mixed separators: most read with a decimal comma
 # (a point is read too).
@@ -35,7 +35,7 @@ rows: 10, columns: 5
 dialog: CastDialog
 cast: float64, decimal Comma, thousands None, format ""
 preview: 4 of the first 10 rows can't be converted, e.g. "1,234.50", "", "1.000.000,25", "abc".
-warning: 4 values in column date_text couldn't be converted and are now null.
+warning: 4 values didn't fit their column's type and are now null: date_text (4).
 
 $ key Escape
 
@@ -50,7 +50,7 @@ rows: 10, columns: 5
 dialog: CastDialog
 cast: float64, decimal Dot, thousands None, format ""
 preview: 9 of the first 10 rows can't be converted, e.g. "ana@example.com", "BEN@EXAMPLE.COM", "carla@example", "", "dan@example.org".
-warning: 4 values in column date_text couldn't be converted and are now null.
+warning: 4 values didn't fit their column's type and are now null: date_text (4).
 
 $ fill type Text
 
@@ -65,7 +65,7 @@ $ status
 title: ● messy.parquet — Veta
 rows: 10, columns: 5
 dialog: ReplaceDialog
-warning: 4 values in column date_text couldn't be converted and are now null.
+warning: 4 values didn't fit their column's type and are now null: date_text (4).
 
 $ fill find \s\s
 
@@ -76,7 +76,7 @@ title: ● messy.parquet — Veta
 rows: 10, columns: 5
 dialog: ReplaceDialog
 preview: 4 of the first 10 rows match, e.g. "··ana garcía·" → "·ana garcía·".
-warning: 4 values in column date_text couldn't be converted and are now null.
+warning: 4 values didn't fit their column's type and are now null: date_text (4).
 
 $ fill find ZZ
 
@@ -85,7 +85,7 @@ title: ● messy.parquet — Veta
 rows: 10, columns: 5
 dialog: ReplaceDialog
 preview: No matches in the first 10 rows.
-warning: 4 values in column date_text couldn't be converted and are now null.
+warning: 4 values didn't fit their column's type and are now null: date_text (4).
 
 # Any case.
 $ fill find GARC
@@ -97,7 +97,7 @@ title: ● messy.parquet — Veta
 rows: 10, columns: 5
 dialog: ReplaceDialog
 preview: No matches in the first 10 rows.
-warning: 4 values in column date_text couldn't be converted and are now null.
+warning: 4 values didn't fit their column's type and are now null: date_text (4).
 
 $ fill match-case no
 
@@ -106,7 +106,7 @@ title: ● messy.parquet — Veta
 rows: 10, columns: 5
 dialog: ReplaceDialog
 preview: 1 of the first 10 rows match, e.g. "··ana garcía·" → "··ana Xía·".
-warning: 4 values in column date_text couldn't be converted and are now null.
+warning: 4 values didn't fit their column's type and are now null: date_text (4).
 
 $ ok
 

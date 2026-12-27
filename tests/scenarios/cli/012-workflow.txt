@@ -3,6 +3,9 @@
 $ convert products.csv stock.parquet
 Saved stock.parquet
 
+$ apply product-types.json stock.parquet
+Applied 1 steps; saved stock.parquet
+
 # Keep the products in stock, by row numbers after looking at them.
 $ head stock.parquet
    id │ product        │   price │ in_stock │ added
@@ -64,17 +67,17 @@ id;name;price;in_stock;added;supplier
 2;Paper;4,99;true;2026-01-07;
 4;Stapler, heavy;7,25;true;;Acme, S.L.
 
-# And back in with the same options: the same table.
-$ convert stock.csv again.parquet --delimiter ; --decimal ,
+# And back in: the same table, its values as text.
+$ convert stock.csv again.parquet --delimiter ;
 Saved again.parquet
 
 $ head again.parquet
-   id │ name           │   price │ in_stock │ added      │ supplier
-int64 │ string         │ float64 │ bool     │ date       │ string
-──────┼────────────────┼─────────┼──────────┼────────────┼───────────
-    1 │ Pens           │     1.2 │ true     │ 2026-01-05 │ null
-    2 │ Paper          │    4.99 │ true     │ 2026-01-07 │ null
-    4 │ Stapler, heavy │    7.25 │ true     │ null       │ Acme, S.L.
+id     │ name           │ price  │ in_stock │ added      │ supplier
+string │ string         │ string │ string   │ string     │ string
+───────┼────────────────┼────────┼──────────┼────────────┼───────────
+1      │ Pens           │ 1,2    │ true     │ 2026-01-05 │ null
+2      │ Paper          │ 4,99   │ true     │ 2026-01-07 │ null
+4      │ Stapler, heavy │ 7,25   │ true     │ null       │ Acme, S.L.
 
 # Text columns: lengths and the most frequent value.
 $ stats messy.parquet --column raw_name --column code --lengths --top

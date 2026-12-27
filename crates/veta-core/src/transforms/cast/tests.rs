@@ -105,8 +105,9 @@ fn error_modes() {
                 ..CastOptions::default()
             },
         );
-        let out = Arc::new(Schema::new(c.output_fields(&schema).unwrap()));
-        c.apply(&batch, &out)
+        let casts = [c];
+        let out = Arc::new(Schema::new(cast_fields(&casts, &schema).unwrap()));
+        cast_batch(&casts, &batch, &out)
     };
     let nulls = run(OnError::Null).unwrap();
     assert_eq!(nulls.column(0).null_count(), 2);
@@ -127,8 +128,8 @@ fn error_modes() {
 
     // Non-text columns use arrow's conversions.
     let to_text = cast(DataType::Utf8, CastOptions::default());
-    let fields = to_text.output_fields(&schema);
-    assert!(fields.is_ok());
+    let fits = |cast: &Cast| cast_fields(std::slice::from_ref(cast), &schema).is_ok();
+    assert!(fits(&to_text));
     let bad = Cast {
         column: "d".into(),
         to: DataType::Date32,
@@ -137,7 +138,7 @@ fn error_modes() {
             ..CastOptions::default()
         },
     };
-    assert!(bad.output_fields(&schema).is_err());
+    assert!(!fits(&bad));
     let wrong_target = cast(
         DataType::Int64,
         CastOptions {
@@ -145,7 +146,7 @@ fn error_modes() {
             ..CastOptions::default()
         },
     );
-    assert!(wrong_target.output_fields(&schema).is_err());
+    assert!(!fits(&wrong_target));
 }
 
 #[test]
@@ -211,7 +212,7 @@ fn text_to_nested_and_more_type_names() {
     let c = cast(to.clone(), CastOptions::default());
     let input = text(&[Some("[1, 2]"), Some("nope"), None]);
     let schema = Schema::new(vec![Field::new("c", DataType::Utf8, true)]);
-    assert!(c.output_fields(&schema).is_ok());
+    assert!(cast_fields(std::slice::from_ref(&c), &schema).is_ok());
     let out = c.convert(&input).unwrap();
     assert_eq!(out.data_type(), &to);
     assert_eq!(out.null_count(), 2);

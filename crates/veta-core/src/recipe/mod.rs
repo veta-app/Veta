@@ -32,6 +32,7 @@ use serde::{Deserialize, Serialize};
 
 pub(crate) use op::value_text;
 pub use op::{Cell, FillWith, Op};
+pub(crate) use text::type_text;
 
 use crate::error::{Result, invalid};
 use crate::frame::DataFrame;

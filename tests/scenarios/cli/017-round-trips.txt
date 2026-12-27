@@ -1,7 +1,7 @@
 # Round trips: what a file keeps after going to CSV or JSON and back.
-# Parquet keeps every type; CSV keeps only text, so types are guessed back;
-# JSON keeps numbers, booleans and nesting but not widths; dates and times
-# are text there and are guessed back, as from CSV.
+# Parquet keeps every type; CSV keeps only text, and a recipe gives the types
+# back (#374); JSON keeps numbers, booleans and nesting but not widths; dates
+# and times are text there and are guessed back.
 $ schema people.parquet
 id: int64
 name: string
@@ -67,55 +67,54 @@ $ cat bare.csv
 11,Karen,Berlin,41,,2021-10-05,true
 12,Luis,Madrid,36,8.5,2020-04-01,false
 
-# Back from CSV with the same options: int32 comes back as int64 (guessed),
-# and the dates read back (#324).
-$ convert people.csv back.parquet --delimiter ; --decimal , --date-format %d/%m/%Y
-Saved back.parquet
+# Back from CSV everything is text, as written.
+$ convert people.csv text.parquet --delimiter ;
+Saved text.parquet
+
+$ head text.parquet -n 3
+id     │ name   │ city   │ age    │ score  │ joined     │ active
+string │ string │ string │ string │ string │ string     │ string
+───────┼────────┼────────┼────────┼────────┼────────────┼───────
+1      │ Ana    │ Madrid │ 34     │ 7,5    │ 14/03/2021 │ true
+2      │ Ben    │ Paris  │ 28     │ 6,0    │ 01/07/2022 │ false
+3      │ Carla  │ Madrid │ 45     │ 9,25   │ 31/01/2020 │ true
+(3 of 12 rows)
+
+# A recipe with the columns' types, the decimal comma and the date format
+# gives the same table back.
+$ apply people-types.json text.parquet -o back.parquet
+Applied 1 steps; saved back.parquet
 
 $ schema back.parquet
 id: int64
 name: string
 city: string
-age: int64
+age: int32
 score: float64
 joined: date
 active: bool
 
 $ head back.parquet -n 3
    id │ name   │ city   │   age │   score │ joined     │ active
-int64 │ string │ string │ int64 │ float64 │ date       │ bool
+int64 │ string │ string │ int32 │ float64 │ date       │ bool
 ──────┼────────┼────────┼───────┼─────────┼────────────┼───────
     1 │ Ana    │ Madrid │    34 │     7.5 │ 2021-03-14 │ true
     2 │ Ben    │ Paris  │    28 │     6.0 │ 2022-07-01 │ false
     3 │ Carla  │ Madrid │    45 │    9.25 │ 2020-01-31 │ true
 (3 of 12 rows)
 
-# Without the options, the guess reads what it can: numbers with a decimal
-# comma and dd/mm/yyyy dates stay text.
-$ convert people.csv guessed.parquet --delimiter ;
-Saved guessed.parquet
-
-$ schema guessed.parquet
-id: int64
-name: string
-city: string
-age: int64
-score: string
-joined: string
-active: bool
-
 # Without a header, columns are numbered.
 $ convert bare.csv bare.parquet --no-header
 Saved bare.parquet
 
 $ schema bare.parquet
-column_1: int64
+column_1: string
 column_2: string
 column_3: string
-column_4: int64
-column_5: float64
-column_6: date
-column_7: bool
+column_4: string
+column_5: string
+column_6: string
+column_7: string
 
 # JSON: one object per row; dates are written as text and come back as dates
 # (#325).
@@ -163,26 +162,21 @@ bin: string
 big_text: string
 dict: string
 
-# Through CSV, timestamps with an offset also come back in UTC (#371).
+# Through CSV, all of it is text.
 $ convert types.parquet types.csv
 Wrote 4 rows to types.csv
 
 $ convert types.csv types-csv.parquet
 Saved types-csv.parquet
 
-$ schema types-csv.parquet
-i8: int64
-u16: int64
-u64: uint64
-f32: float64
-dec: float64
-time: string
-dur: string
-ts_tz: timestamp[s, UTC]
-ts_ms: timestamp[s]
-bin: int64
-big_text: string
-dict: string
+$ head types-csv.parquet
+i8     │ u16    │ u64                  │ f32    │ dec           │ time         │ dur      │ ts_tz                     │ ts_ms               │ bin      │ big_text                                 │ dict
+string │ string │ string               │ string │ string        │ string       │ string   │ string                    │ string              │ string   │ string                                   │ string
+───────┼────────┼──────────────────────┼────────┼───────────────┼──────────────┼──────────┼───────────────────────────┼─────────────────────┼──────────┼──────────────────────────────────────────┼───────
+-128   │ 0      │ 0                    │ 1.5    │ 123.456       │ 00:00:00     │ P0D      │ 2026-03-29T01:30:00+01:00 │ 1970-01-01T00:00:00 │ null     │ null                                     │ red
+0      │ 1      │ 1                    │ -0.25  │ -0.001        │ 12:30:15.500 │ PT1.5S   │ 2026-03-29T03:30:00+02:00 │ 2000-02-29T23:59:59 │ 0001     │ ñandú                                    │ green
+null   │ null   │ null                 │ null   │ null          │ null         │ null     │ null                      │ null                │ null     │ null                                     │ null
+127    │ 65535  │ 18446744073709551615 │ 3.4e38 │ 999999999.999 │ 23:59:59     │ PT86400S │ 2026-10-25T02:30:00+01:00 │ 2038-01-19T03:14:08 │ 76657461 │ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa │ red
 
 # The format can be named when the extension doesn't say it.
 $ convert people.parquet people.txt --format ndjson

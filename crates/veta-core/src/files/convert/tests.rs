@@ -3,6 +3,7 @@
 use super::*;
 use crate::DataFrame;
 use crate::display::format_batch;
+use crate::transforms::cast::OnError;
 use veta_testkit::TempDir;
 
 fn cells(frame: &DataFrame) -> Vec<Vec<Option<String>>> {
@@ -18,10 +19,22 @@ fn types(frame: &DataFrame) -> Vec<DataType> {
         .collect()
 }
 
-fn import_csv(path: &Path, options: &CsvOptions) -> Result<(DataFrame, ImportReport)> {
-    let frame = crate::read_csv(path, options.clone())?;
-    let report = frame.import_report().unwrap_or_default();
-    Ok((frame, report))
+/// A CSV file with its columns converted to the types they seem to have,
+/// as the app imports it.
+fn import_csv(path: &Path, options: &CsvOptions, read: &CastOptions) -> Result<DataFrame> {
+    let types = guess_csv_types(path, options, read)?;
+    typed(&crate::read_csv(path, options.clone())?, &types, read)
+}
+
+/// `frame` with its columns converted to `types`.
+fn typed(frame: &DataFrame, types: &[DataType], read: &CastOptions) -> Result<DataFrame> {
+    let schema = frame.schema();
+    let casts = schema.fields().iter().zip(types);
+    frame.cast_columns(
+        casts
+            .map(|(field, to)| Cast::new(field.name(), to.clone(), read))
+            .collect(),
+    )
 }
 
 fn export(frame: &DataFrame, target: &Path, format: &ExportFormat) -> Result<()> {
@@ -33,15 +46,27 @@ fn export(frame: &DataFrame, target: &Path, format: &ExportFormat) -> Result<()>
 }
 
 #[test]
-fn csv_import_guesses_types() {
+fn csv_reads_as_text_and_types_are_guessed_apart() {
     let dir = TempDir::new();
     let path = dir.join("people.csv");
     std::fs::write(
         &path,
-        "\u{feff}id,name,score,ok,when\n1,Ana,1.5,true,2024-01-02\n2,\"Bo, Jr.\",,false,2024-02-03\n3,Cy,2,true,\n",
+        "\u{feff}id,name,score,ok,when\n01,Ana,1.5,true,2024-01-02\n2,\"Bo, Jr.\",,false,2024-02-03\n3,Cy,2,true,\n",
     )
     .unwrap();
-    let doc = import_csv(&path, &CsvOptions::default()).unwrap().0;
+    let options = CsvOptions::default();
+    let text = crate::read_csv(&path, options.clone()).unwrap();
+    assert!(types(&text).iter().all(|t| t == &DataType::Utf8));
+    let c = cells(&text);
+    assert_eq!(c[0][0].as_deref(), Some("01"));
+    assert_eq!(c[1][1].as_deref(), Some("Bo, Jr."));
+    assert_eq!((&c[1][2], &c[2][4]), (&None, &None));
+    assert_eq!(cells(&text.keep_rows(0..2).unwrap()), {
+        let first = preview_csv(&path, &options, 2).unwrap();
+        format_batch(&first).unwrap()
+    });
+
+    let doc = import_csv(&path, &options, &CastOptions::default()).unwrap();
     assert_eq!(
         types(&doc),
         [
@@ -53,13 +78,12 @@ fn csv_import_guesses_types() {
         ]
     );
     let c = cells(&doc);
-    assert_eq!(c[1][1].as_deref(), Some("Bo, Jr."));
-    assert_eq!(c[1][2], None);
-    assert_eq!(c[2][4], None);
+    assert_eq!(c[0][0].as_deref(), Some("1"));
+    assert_eq!((&c[1][2], &c[2][4]), (&None, &None));
 }
 
 #[test]
-fn csv_options_and_type_overrides() {
+fn csv_encodings_and_columns_without_a_header() {
     let dir = TempDir::new();
     let path = dir.join("eu.csv");
     // Latin-1 "é" and decimal commas, semicolon separated, no header.
@@ -67,79 +91,44 @@ fn csv_options_and_type_overrides() {
     bytes.push(0xE9);
     bytes.extend_from_slice(b";1,5\n2;X;abc\n");
     std::fs::write(&path, bytes).unwrap();
-    let mut options = CsvOptions {
+    let options = CsvOptions {
         delimiter: b';',
         header: false,
         encoding: TextEncoding::Latin1,
-        decimal: ',',
         ..CsvOptions::default()
     };
-    let preview = preview_csv(&path, &options, 10).unwrap();
+    let read = CastOptions {
+        decimal: ',',
+        on_error: OnError::ErrorColumn,
+        ..CastOptions::default()
+    };
     // "abc" makes the third column text.
-    assert_eq!(preview.schema.field(2).data_type(), &DataType::Utf8);
-    options.types = Some(vec![DataType::Utf8, DataType::Utf8, DataType::Float64]);
-    let doc = import_csv(&path, &options).unwrap().0;
+    let guessed = guess_csv_types(&path, &options, &read).unwrap();
+    assert_eq!(
+        guessed,
+        [DataType::Int64, DataType::Utf8, DataType::Utf8],
+        "one number in two"
+    );
+    let text = crate::read_csv(&path, options).unwrap();
+    let number = Cast::new("column_3", DataType::Float64, &read);
+    let doc = text.cast_columns(vec![number]).unwrap();
     let c = cells(&doc);
     assert_eq!(c[0][1].as_deref(), Some("Café"));
     assert_eq!(c[0][2].as_deref(), Some("1.5"));
     // The invalid value is kept as text in an error column.
-    assert_eq!(c[1][2], None);
     assert_eq!(doc.schema().field(3).name(), "column_3 errors");
-    assert_eq!(c[1][3].as_deref(), Some("abc"));
-    options.types = Some(vec![DataType::Utf8]);
-    assert!(import_csv(&path, &options).is_err());
+    assert_eq!((&c[1][2], c[1][3].as_deref()), (&None, Some("abc")));
 }
 
 #[test]
-fn invalid_values_are_reported() {
+fn csv_names_given_twice_are_numbered() {
     let dir = TempDir::new();
-    let path = dir.join("bad.csv");
-    std::fs::write(&path, "n,m,s\n1,2,a\nx,3,b\n4,y,c\n5,6,d\n").unwrap();
-    let types = Some(vec![DataType::Int64, DataType::Int64, DataType::Utf8]);
-    let run = |on_error| {
-        let options = CsvOptions {
-            types: types.clone(),
-            on_error,
-            ..CsvOptions::default()
-        };
-        import_csv(&path, &options)
-    };
-    let (doc, report) = run(OnError::ErrorColumn).unwrap();
-    let names: Vec<_> = doc
-        .schema()
-        .fields()
-        .iter()
-        .map(|f| f.name().clone())
-        .collect();
-    assert_eq!(names, ["n", "n errors", "m", "m errors", "s"]);
-    assert_eq!(cells(&doc)[1][1].as_deref(), Some("x"));
-    assert_eq!(report.failures, [("n".to_owned(), 1), ("m".to_owned(), 1)]);
-    assert_eq!(report.on_error, Some(OnError::ErrorColumn));
-
-    let (doc, report) = run(OnError::Null).unwrap();
-    assert_eq!(doc.num_columns(), 3);
-    assert_eq!(report.failures.len(), 2);
-
-    let err = run(OnError::Fail).unwrap_err().to_string();
-    assert!(err.contains("ow 1") && err.contains("\"x\""), "{err}");
-
-    // Nothing failed: no error columns.
-    let fine = dir.join("fine.csv");
-    std::fs::write(&fine, "n\n1\n2\n").unwrap();
-    let (doc, report) = import_csv(&fine, &CsvOptions::default()).unwrap();
-    assert_eq!(doc.num_columns(), 1);
-    assert!(report.failures.is_empty());
-
-    let preview = preview_csv(
-        &path,
-        &CsvOptions {
-            types,
-            ..CsvOptions::default()
-        },
-        10,
-    )
-    .unwrap();
-    assert_eq!(preview.failures, [1, 1, 0]);
+    let path = dir.join("twice.csv");
+    std::fs::write(&path, "a,a,a_2,b,a\n1,2,3,4,5\n").unwrap();
+    let frame = crate::read_csv(&path, CsvOptions::default()).unwrap();
+    let schema = frame.schema();
+    let names: Vec<&str> = schema.fields().iter().map(|f| f.name().as_str()).collect();
+    assert_eq!(names, ["a", "a_3", "a_2", "b", "a_4"]);
 }
 
 #[test]
@@ -152,12 +141,10 @@ fn csv_converts_straight_to_parquet() {
     }
     std::fs::write(&path, &text).unwrap();
     let target = dir.join("direct.parquet");
-    let report = convert_csv(&path, &CsvOptions::default(), &target, &mut |_| true)
-        .unwrap()
-        .unwrap();
-    assert_eq!(report.rows, 3000);
-    // The same file as importing and saving.
-    let (doc, _) = import_csv(&path, &CsvOptions::default()).unwrap();
+    convert_csv(&path, &CsvOptions::default(), &target, &mut |_| true).unwrap();
+    // The same file as reading and saving.
+    let doc = crate::read_csv(&path, CsvOptions::default()).unwrap();
+    assert_eq!(doc.num_rows().unwrap(), 3000);
     let saved = dir.join("saved.parquet");
     doc.write_parquet(&saved, &crate::WriterSettings::default())
         .unwrap();
@@ -170,32 +157,13 @@ fn csv_converts_straight_to_parquet() {
     };
     assert_eq!(read(&target), read(&saved));
 
-    // Values that need error columns: nothing written, import instead.
-    std::fs::write(&path, "n\n1\nx\n").unwrap();
-    let options = CsvOptions {
-        types: Some(vec![DataType::Int64]),
-        ..CsvOptions::default()
-    };
+    // Cancelled: nothing written.
     let other = dir.join("other.parquet");
-    assert!(
-        convert_csv(&path, &options, &other, &mut |_| true)
-            .unwrap()
-            .is_none()
-    );
+    let result = convert_csv(&path, &CsvOptions::default(), &other, &mut |_| false);
+    assert!(matches!(result, Err(Error::Cancelled)));
     assert!(!other.exists());
-    assert_eq!(
-        dir.path().read_dir().unwrap().count(),
-        3,
-        "no temporary files"
-    );
-    let nulls = CsvOptions {
-        on_error: OnError::Null,
-        ..options
-    };
-    let report = convert_csv(&path, &nulls, &other, &mut |_| true)
-        .unwrap()
-        .unwrap();
-    assert_eq!(report.failures, [("n".to_owned(), 1)]);
+    let files = dir.path().read_dir().unwrap().count();
+    assert_eq!(files, 3, "no temporary files");
 }
 
 #[test]
@@ -209,7 +177,7 @@ fn quote_characters() {
             quote,
             ..CsvOptions::default()
         };
-        cells(&import_csv(&path, &options).unwrap().0)
+        cells(&crate::read_csv(&path, options).unwrap())
     };
     assert_eq!(
         read(Some(b'\'')),
@@ -221,16 +189,15 @@ fn quote_characters() {
     std::fs::write(&path, "a|b\n'x|y'|\"z\"\n").unwrap();
 
     let out = dir.join("out.csv");
-    let doc = import_csv(
+    let doc = crate::read_csv(
         &path,
-        &CsvOptions {
+        CsvOptions {
             delimiter: b'|',
             quote: Some(b'\''),
             ..CsvOptions::default()
         },
     )
-    .unwrap()
-    .0;
+    .unwrap();
     let export_with = |quote| {
         let options = CsvExportOptions {
             delimiter: b'|',
@@ -253,7 +220,7 @@ fn large_csv_is_paged_and_cancellable() {
         text.push_str(&format!("{i},row {i}\n"));
     }
     std::fs::write(&path, text).unwrap();
-    let (data, _) = read_csv_data(&path, &CsvOptions::default(), 1024, &mut |_| true).unwrap();
+    let data = read_csv_data(&path, &CsvOptions::default(), 1024, &mut |_| true).unwrap();
     assert_eq!(data.mode(), crate::SourceMode::Paged);
     assert_eq!(data.num_rows(), 200_000);
     let last = format_batch(&data.read(199_999..200_000).unwrap()).unwrap();
@@ -310,7 +277,7 @@ fn export_round_trips() {
         &ExportFormat::Csv(CsvExportOptions::default()),
     )
     .unwrap();
-    let back = import_csv(&csv, &CsvOptions::default()).unwrap().0;
+    let back = import_csv(&csv, &CsvOptions::default(), &CastOptions::default()).unwrap();
     assert_eq!(cells(&back), cells(&doc));
 
     let eu = dir.join("eu.csv");
@@ -326,12 +293,14 @@ fn export_round_trips() {
         &eu,
         &CsvOptions {
             delimiter: b';',
-            decimal: ',',
             ..CsvOptions::default()
         },
+        &CastOptions {
+            decimal: ',',
+            ..CastOptions::default()
+        },
     )
-    .unwrap()
-    .0;
+    .unwrap();
     assert_eq!(cells(&back), cells(&doc));
 
     for format in [ExportFormat::JsonLines, ExportFormat::JsonArray] {
@@ -352,13 +321,13 @@ fn more_encodings_dates_and_late_json_keys() {
     let mut bytes = vec![0xFF, 0xFE];
     bytes.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
     std::fs::write(&path, bytes).unwrap();
-    let mut options = CsvOptions {
-        types: Some(vec![DataType::Utf8, DataType::Date32]),
-        date_format: Some("%d/%m/%Y".into()),
-        ..CsvOptions::default()
+    let read = CastOptions {
+        format: Some("%d/%m/%Y".into()),
+        on_error: OnError::Fail,
+        ..CastOptions::default()
     };
-    let (doc, report) = import_csv(&path, &options).unwrap();
-    assert!(report.failures.is_empty(), "{report:?}");
+    let doc = import_csv(&path, &CsvOptions::default(), &read).unwrap();
+    assert_eq!(types(&doc), [DataType::Utf8, DataType::Date32]);
     let cells = crate::display::format_batch(&doc.rows(0..2).unwrap()).unwrap();
     assert_eq!(cells[0][0].as_deref(), Some("zoë"));
     assert_eq!(cells[1][0].as_deref(), Some("€uro"));
@@ -381,11 +350,11 @@ fn more_encodings_dates_and_late_json_keys() {
     // Windows-1252: 0x80 is €.
     let path = dir.join("w.csv");
     std::fs::write(&path, b"a\n\x80 5\n").unwrap();
-    options = CsvOptions {
+    let options = CsvOptions {
         encoding: TextEncoding::Windows1252,
         ..CsvOptions::default()
     };
-    let (doc, _) = import_csv(&path, &options).unwrap();
+    let doc = crate::read_csv(&path, options).unwrap();
     let cells = crate::display::format_batch(&doc.rows(0..1).unwrap()).unwrap();
     assert_eq!(cells[0][0].as_deref(), Some("€ 5"));
 
@@ -425,21 +394,23 @@ fn guess_follows_most_values_and_separators() {
     .unwrap();
     let options = CsvOptions {
         delimiter: b';',
-        decimal: ',',
-        thousands: Some('.'),
         ..CsvOptions::default()
     };
-    let schema = preview_csv(&path, &options, 10).unwrap().schema;
-    let types: Vec<&DataType> = schema.fields().iter().map(|f| f.data_type()).collect();
+    let read = CastOptions {
+        decimal: ',',
+        thousands: Some('.'),
+        ..CastOptions::default()
+    };
+    let types = guess_csv_types(&path, &options, &read).unwrap();
     // Thousands dots read; three in four whole numbers is enough; floats
     // fit more values than whole numbers; one number in four isn't enough.
     assert_eq!(
         types,
         [
-            &DataType::Float64,
-            &DataType::Int64,
-            &DataType::Float64,
-            &DataType::Utf8,
+            DataType::Float64,
+            DataType::Int64,
+            DataType::Float64,
+            DataType::Utf8,
         ]
     );
 }
@@ -499,25 +470,22 @@ fn csv_large_whole_numbers_keep_their_digits() {
         "u,n,f\n18446744073709551615,-123456789012345678901234,1.5\n1,,18446744073709551615\n",
     )
     .unwrap();
-    let preview = preview_csv(&path, &CsvOptions::default(), 10).unwrap();
-    let types: Vec<&DataType> = preview
-        .schema
-        .fields()
-        .iter()
-        .map(|f| f.data_type())
-        .collect();
+    let read = CastOptions {
+        on_error: OnError::Fail,
+        ..CastOptions::default()
+    };
+    let doc = import_csv(&path, &CsvOptions::default(), &read).unwrap();
     assert_eq!(
-        types,
+        types(&doc),
         [
-            &DataType::UInt64,
-            &DataType::Decimal128(38, 0),
-            &DataType::Float64
+            DataType::UInt64,
+            DataType::Decimal128(38, 0),
+            DataType::Float64
         ]
     );
-    let cells = crate::display::format_batch(&preview.rows).unwrap();
+    let cells = cells(&doc);
     assert_eq!(cells[0][0].as_deref(), Some("18446744073709551615"));
     assert_eq!(cells[0][1].as_deref(), Some("-123456789012345678901234"));
-    assert_eq!(preview.failures, [0, 0, 0]);
 }
 
 #[test]
@@ -531,15 +499,15 @@ fn csv_times_with_an_offset_are_in_utc() {
          ,2026-03-29T01:30:00.5Z,2026-03-29T01:30:00,2026-03-29,2026-03-30T01:30:00\n",
     )
     .unwrap();
-    let preview = preview_csv(&path, &CsvOptions::default(), 10).unwrap();
-    let types: Vec<String> = preview
-        .schema
-        .fields()
-        .iter()
-        .map(|f| crate::display::type_name(f.data_type()))
-        .collect();
+    let read = CastOptions {
+        on_error: OnError::Fail,
+        ..CastOptions::default()
+    };
+    let doc = import_csv(&path, &CsvOptions::default(), &read).unwrap();
+    let types = types(&doc);
+    let names: Vec<String> = types.iter().map(crate::display::type_name).collect();
     assert_eq!(
-        types,
+        names,
         [
             "timestamp[s, UTC]",
             "timestamp[ms, UTC]",
@@ -548,7 +516,6 @@ fn csv_times_with_an_offset_are_in_utc() {
             "timestamp[s]"
         ]
     );
-    assert_eq!(preview.failures, [0; 5]);
-    let cells = crate::display::format_batch(&preview.rows).unwrap();
+    let cells = cells(&doc);
     assert_eq!(cells[0][0].as_deref(), Some("2026-03-29T00:30:00Z"));
 }

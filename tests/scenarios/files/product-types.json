@@ -1,0 +1,13 @@
+{
+  "format": "veta-recipe",
+  "version": 2,
+  "name": "product types",
+  "steps": [
+    {"cast_columns": {"casts": [
+      {"column": "id", "type": "int64", "options": {"on_error": "fail"}},
+      {"column": "price", "type": "float64", "options": {"on_error": "fail"}},
+      {"column": "in_stock", "type": "bool", "options": {"on_error": "fail"}},
+      {"column": "added", "type": "date", "options": {"on_error": "fail"}}
+    ]}}
+  ]
+}

@@ -509,6 +509,25 @@ impl App {
         Task::none()
     }
 
+    /// Opens the dialog of the step at `index`, that gives several columns
+    /// their types.
+    pub(crate) fn open_types_dialog(
+        &mut self,
+        id: DocumentId,
+        index: usize,
+        casts: Vec<Cast>,
+    ) -> Task<Message> {
+        let Some(doc) = self.workbook.get(id) else {
+            return Task::none();
+        };
+        let stopped = matches!(doc.status(), Status::Broken { step, .. } if step == index);
+        if let Ok(sample) = doc.read_at(index, 0..SAMPLE_ROWS) {
+            let dialog = TypesDialog::new(sample, casts, stopped);
+            self.open_step_dialog(id, dialog, Some(index));
+        }
+        Task::none()
+    }
+
     /// Opens a column dialog: adding or renaming a column or adding a
     /// field, or editing the step at `replace`.
     pub(crate) fn open_column_dialog(

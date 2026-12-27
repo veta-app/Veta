@@ -5,6 +5,7 @@ opened. Newest first.
 
 | Date | Scenario | Seen | Issues |
 |---|---|---|---|
+| 2026-12-27 | 008-import-export | Imported: the Steps pane opens with "0. Changed the types of 4 columns" and, under it, `id → int64`, `price → float64`, …; Undo is enabled. Source shows the file's text (`1.20`, `18.50`) with every column string. The step's Edit opens "Column types", the same preview and type lists as the Import dialog. | #374 |
 | 2026-12-22 | 019-zoom | Rerun after #345 at interface font 20: the ribbon body scrolls sideways with a thin bar under it when the groups don't fit (Columns tab: Transform cut at the edge, the bar shows more); at the default size it fits and shows no bar. The Formula dialog's title and help lines now grow with the font. | #345 |
 | 2026-12-18 | 024-second-launch | Second launch with sales.parquet: exits at once and the file opens as a new active tab in the first window; a third launch with people.parquet (already open) exits and brings its tab forward. One window throughout. Coming to the front can't be seen without a window manager. | — |
 | 2026-12-18 | 023-custom-theme | A user theme (sepia.toml) with only the six required colours and font size 16: the ribbon, borders, stripes, selection, dialog shade and buttons are derived and read well; the larger font fits rows and headers. A broken theme file gives a red banner "Theme …/themes/broken.toml: invalid color \"#zzzzzz\", expected #rrggbb" with Dismiss; the app still starts. Settings lists Sepia under Light theme. | — |

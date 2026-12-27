@@ -1,8 +1,8 @@
-//! Changing a column's type, with locale options for reading text.
+//! Changing columns' types, with locale options for reading text.
 
 mod guess;
 
-use crate::error::invalid;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use arrow::array::{
@@ -11,17 +11,20 @@ use arrow::array::{
 };
 use arrow::compute::{CastOptions as ArrowCastOptions, can_cast_types, cast_with_options};
 use arrow::datatypes::{DataType, Field, Schema, TimeUnit};
-use arrow::record_batch::RecordBatch;
+use arrow::record_batch::{RecordBatch, RecordBatchOptions};
 
 use crate::display::type_name;
-use crate::error::Result;
+use crate::error::{Result, invalid};
 use crate::values::is_text;
 
 /// Converts `column` to type `to`.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Cast {
     pub column: String,
+    #[serde(rename = "type", with = "crate::recipe::type_text")]
     pub to: DataType,
+    #[serde(default)]
     pub options: CastOptions,
 }
 
@@ -75,18 +78,28 @@ pub struct CastPreview {
 }
 
 impl Cast {
+    /// `column` to `to`, reading text as `options` say; their date format
+    /// is left out for a type that has none, so one set of options does for
+    /// all the columns of a file.
+    pub fn new(column: &str, to: DataType, options: &CastOptions) -> Self {
+        let dated = matches!(to, DataType::Date32 | DataType::Timestamp(..));
+        Self {
+            column: column.to_owned(),
+            to,
+            options: CastOptions {
+                format: options.format.clone().filter(|_| dated),
+                ..options.clone()
+            },
+        }
+    }
+
     /// Name of the extra column holding values that failed to convert.
     pub fn error_column(&self) -> String {
         format!("{} errors", self.column)
     }
 
-    /// Checks the cast against the input schema and returns the output
-    /// fields.
-    pub(crate) fn output_fields(&self, schema: &Schema) -> Result<Vec<Field>> {
-        let index = schema
-            .index_of(&self.column)
-            .map_err(|_| invalid!(ColumnNotFound, column = self.column))?;
-        let from = schema.field(index).data_type();
+    /// Whether the cast can convert a column of type `from`.
+    fn check(&self, from: &DataType) -> Result<()> {
         let readable = if is_text(from) {
             // Nested values are read from JSON text.
             self.to.is_nested() || can_cast_types(&DataType::Utf8, &self.to)
@@ -113,58 +126,47 @@ impl Cast {
         if self.options.thousands == Some(self.options.decimal) {
             return Err(invalid!(SeparatorsEqual));
         }
-        let mut fields: Vec<Field> = schema.fields().iter().map(|f| f.as_ref().clone()).collect();
-        fields[index] = Field::new(&self.column, self.to.clone(), true);
-        if self.options.on_error == OnError::ErrorColumn {
-            let name = self.error_column();
-            if schema.fields().iter().any(|f| f.name() == &name) {
-                return Err(invalid!(ColumnExists, column = name));
-            }
-            fields.insert(index + 1, Field::new(name, DataType::Utf8, true));
-        }
-        Ok(fields)
+        Ok(())
     }
 
-    /// Converts the column in `batch`; `schema` is the output schema.
-    pub(crate) fn apply(&self, batch: &RecordBatch, schema: &Arc<Schema>) -> Result<RecordBatch> {
-        let index = batch
-            .schema()
-            .index_of(&self.column)
-            .map_err(|_| invalid!(ColumnNotFound, column = self.column))?;
-        let input = batch.column(index);
+    /// `input` (values of the column) converted, with the text of those
+    /// that failed when they go to an error column.
+    fn run(&self, input: &ArrayRef) -> Result<(ArrayRef, Option<ArrayRef>)> {
         let output = self.convert(input)?;
-        let failed = failures(input, &output);
-        let mut columns = batch.columns().to_vec();
-        match self.options.on_error {
-            OnError::Fail => {
-                if let Some(row) = failed.first() {
-                    return Err(invalid!(
-                        CastValue,
-                        value = text_at(input, *row),
-                        column = self.column,
-                        data_type = type_name(&self.to)
-                    ));
-                }
-            }
-            OnError::Null => {}
-            OnError::ErrorColumn => {
-                // The failing values as text, the column converted once.
-                let text = match failed.is_empty() {
-                    true => None,
-                    false => Some(arrow::compute::cast(input, &DataType::Utf8)?),
-                };
-                let text = text
-                    .as_ref()
-                    .and_then(|t| t.as_any().downcast_ref::<StringArray>());
-                let mut errors: Vec<Option<&str>> = vec![None; input.len()];
-                for &row in &failed {
-                    errors[row] = text.map(|t| t.value(row));
-                }
-                columns.insert(index + 1, Arc::new(StringArray::from(errors)));
-            }
+        if self.options.on_error == OnError::Null {
+            return Ok((output, None));
         }
-        columns[index] = output;
-        Ok(RecordBatch::try_new(schema.clone(), columns)?)
+        let failed = failures(input, &output);
+        if self.options.on_error == OnError::Fail {
+            return match failed.first() {
+                Some(&row) => Err(invalid!(
+                    CastValue,
+                    value = text_at(input, row),
+                    column = self.column,
+                    data_type = type_name(&self.to)
+                )),
+                None => Ok((output, None)),
+            };
+        }
+        // The failing values as text, the column converted once.
+        let text = match failed.is_empty() {
+            true => None,
+            false => Some(arrow::compute::cast(input, &DataType::Utf8)?),
+        };
+        let text = text
+            .as_ref()
+            .and_then(|t| t.as_any().downcast_ref::<StringArray>());
+        let mut errors: Vec<Option<&str>> = vec![None; input.len()];
+        for &row in &failed {
+            errors[row] = text.map(|t| t.value(row));
+        }
+        Ok((output, Some(Arc::new(StringArray::from(errors)))))
+    }
+
+    /// How many of `input`'s values don't convert.
+    pub(crate) fn failed(&self, input: &ArrayRef) -> Result<usize> {
+        let output = self.convert(input)?;
+        Ok(failures(input, &output).len())
     }
 
     /// Tries the conversion on `sample` (values of the column).
@@ -297,6 +299,90 @@ impl Cast {
             out.push(if c == self.options.decimal { '.' } else { c });
         }
     }
+}
+
+/// Checks `casts` against `schema` and gives the fields that come out:
+/// each column in its place, followed by its error column if it has one.
+pub(crate) fn cast_fields(casts: &[Cast], schema: &Schema) -> Result<Vec<Field>> {
+    let mut by_column = HashMap::new();
+    for cast in casts {
+        if by_column.insert(cast.column.as_str(), cast).is_some() {
+            return Err(invalid!(ColumnTwice, column = cast.column));
+        }
+    }
+    let taken: HashSet<&str> = schema.fields().iter().map(|f| f.name().as_str()).collect();
+    if let Some(cast) = casts.iter().find(|c| !taken.contains(c.column.as_str())) {
+        return Err(invalid!(ColumnNotFound, column = cast.column));
+    }
+    let mut fields = Vec::with_capacity(schema.fields().len());
+    for field in schema.fields() {
+        let Some(cast) = by_column.get(field.name().as_str()) else {
+            fields.push(field.as_ref().clone());
+            continue;
+        };
+        cast.check(field.data_type())?;
+        fields.push(Field::new(&cast.column, cast.to.clone(), true));
+        if cast.options.on_error == OnError::ErrorColumn {
+            let name = cast.error_column();
+            if taken.contains(name.as_str()) {
+                return Err(invalid!(ColumnExists, column = name));
+            }
+            fields.push(Field::new(name, DataType::Utf8, true));
+        }
+    }
+    Ok(fields)
+}
+
+/// Converts `batch`'s columns; `schema` is that of [`cast_fields`].
+pub(crate) fn cast_batch(
+    casts: &[Cast],
+    batch: &RecordBatch,
+    schema: &Arc<Schema>,
+) -> Result<RecordBatch> {
+    let by_column: HashMap<&str, &Cast> = casts.iter().map(|c| (c.column.as_str(), c)).collect();
+    let mut columns = Vec::with_capacity(schema.fields().len());
+    for (field, column) in batch.schema().fields().iter().zip(batch.columns()) {
+        match by_column.get(field.name().as_str()) {
+            Some(cast) => {
+                let (output, errors) = cast.run(column)?;
+                columns.push(output);
+                columns.extend(errors);
+            }
+            None => columns.push(column.clone()),
+        }
+    }
+    let options = RecordBatchOptions::new().with_row_count(Some(batch.num_rows()));
+    Ok(RecordBatch::try_new_with_options(
+        schema.clone(),
+        columns,
+        &options,
+    )?)
+}
+
+/// `casts`, with the values they don't convert null whatever they say.
+pub(crate) fn as_null(casts: &[Cast]) -> Vec<Cast> {
+    let mut casts = casts.to_vec();
+    for cast in &mut casts {
+        cast.options.on_error = OnError::Null;
+    }
+    casts
+}
+
+/// Tries `casts` on the first rows of a table, for a dialog to show: the
+/// rows converted, with null for the values that don't fit, and how many of
+/// those each cast has.
+pub fn preview_casts(casts: &[Cast], sample: &RecordBatch) -> Result<(RecordBatch, Vec<u64>)> {
+    let casts = as_null(casts);
+    let schema = Arc::new(Schema::new(cast_fields(&casts, &sample.schema())?));
+    let converted = cast_batch(&casts, sample, &schema)?;
+    let failures = casts
+        .iter()
+        .map(|cast| {
+            let i = schema.index_of(&cast.column)?;
+            Ok(failures(sample.column(i), converted.column(i)).len() as u64)
+        })
+        .collect::<Result<_>>()?;
+    Ok((converted, failures))
 }
 
 /// Reads JSON text as values of the nested type `to`; text that isn't valid

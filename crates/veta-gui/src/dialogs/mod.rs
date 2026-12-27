@@ -1,12 +1,12 @@
 //! Dialogs, one per file: column commands (add or rename a column, choose
-//! columns, change type, replace values, format text, split, merge, custom
+//! columns, change types, replace values, format text, split, merge, custom
 //! columns), nested values (collect into lists, combine into a struct),
 //! rows (insert, remove, keep), filters, sorts, writer settings, metadata,
 //! CSV import / export and confirmations. This file holds the widgets they
 //! share and the StepDialog trait.
 
 use crate::app::Banner;
-use crate::document::{Command, Condition, Filter, FilterOp};
+use crate::document::{Command, Condition, Filter, FilterOp, ImportSource};
 use crate::fonts::{checkbox, pick_list, text, text_input};
 use crate::i18n::errors::error_text;
 use crate::i18n::model::Labeled;
@@ -17,13 +17,13 @@ use veta_core::arrow::array::{ArrayRef, RecordBatch};
 use veta_core::arrow::datatypes::SchemaRef;
 use veta_core::arrow::datatypes::{DataType, TimeUnit};
 use veta_core::convert::{
-    CsvExportOptions, CsvOptions, CsvPreview, ExportFormat, TextEncoding, preview_csv,
+    CsvExportOptions, CsvOptions, ExportFormat, TextEncoding, guess_csv_types, preview_csv,
 };
 use veta_core::display::type_name;
 use veta_core::io::ARROW_SCHEMA_KEY;
 use veta_core::model::KeyValue;
 use veta_core::recipe::Op;
-use veta_core::transforms::cast::{Cast, CastOptions, CastPreview, OnError};
+use veta_core::transforms::cast::{Cast, CastOptions, CastPreview, OnError, preview_casts};
 use veta_core::transforms::split::{Merge, Split, count_parts, guess_delimiter};
 use veta_core::transforms::text::{Replace, ReplacePreview};
 use veta_core::values::is_text;
@@ -54,6 +54,7 @@ mod shortcuts;
 mod sort;
 mod split;
 mod summary;
+mod types;
 mod writer;
 
 pub use cast::*;
@@ -76,6 +77,7 @@ pub use shortcuts::*;
 pub use sort::*;
 pub use split::*;
 pub use summary::*;
+pub use types::*;
 pub use writer::*;
 
 /// A dialog that adds a step, or edits an existing one. The app keeps it as
@@ -111,6 +113,7 @@ pub enum StepMessage {
     Filter(FilterMessage),
     Sort(SortMessage),
     Cast(CastMessage),
+    Types(TypesMessage),
     Replace(ReplaceMessage),
     Format(FormatMessage),
     Split(SplitMessage),
