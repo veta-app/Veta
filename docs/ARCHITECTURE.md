@@ -176,15 +176,17 @@ veta-gui/src/
                          preview.rs (a formula's values on rows in sight)
   dialogs/               one file per dialog (shortcuts.rs lists the
                          keyboard shortcuts); mod.rs has the shared
-                         widgets and the StepDialog trait
+                         widgets and the StepDialog trait, sample.rs the
+                         preview of a step on the first rows
   settings/              Settings: mod.rs (the draft being edited),
                          choices.rs (fonts, date formats, languages),
                          view.rs (Settings and About dialogs),
                          config.toml (config.rs), themes (theme.rs)
   platform/              native file dialogs, single instance,
                          macos_finder.rs (files opened from Finder, the
-                         only unsafe code), system language, icon font, update.rs (the check for
-                         new versions, opening links in the browser)
+                         only unsafe code), system language, icon font,
+                         update.rs (the check for new versions, opening
+                         links in the browser)
   ribbon/                the ribbon: mod.rs (Actions, tabs, what is
                          enabled, the shortcut tables), layout.rs (each
                          tab's groups), view.rs

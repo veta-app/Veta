@@ -91,6 +91,17 @@ $ status
 title: ● messy.parquet — Veta
 rows: 10, columns: 5
 dialog: SplitDialog
+preview: code → code.0, code.1, code.2, code.3: A-001-ES → A, 001, ES, null
+warning: 3 values in column amount_text couldn't be converted and are now null.
+warning: 4 values in column date_text couldn't be converted and are now null.
+
+$ fill parts 3
+
+$ status
+title: ● messy.parquet — Veta
+rows: 10, columns: 5
+dialog: SplitDialog
+preview: code → code.0, code.1, code.2: A-001-ES → A, 001, ES
 warning: 3 values in column amount_text couldn't be converted and are now null.
 warning: 4 values in column date_text couldn't be converted and are now null.
 

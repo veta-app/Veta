@@ -12,10 +12,17 @@ $ status
 title: sales.parquet — Veta
 rows: 40, columns: 9
 dialog: MergeDialog
+preview: region, product → Merged: South, Stapler → South Stapler
 
 $ fill separator \s/\s
 
 $ fill name where_what
+
+$ status
+title: sales.parquet — Veta
+rows: 40, columns: 9
+dialog: MergeDialog
+preview: region, product → where_what: South, Stapler → South / Stapler
 
 $ ok
 

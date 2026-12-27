@@ -268,6 +268,26 @@ pub fn count_parts(sample: &ArrayRef, delimiter: &str) -> usize {
         .unwrap_or(1)
 }
 
+/// Delimiters to guess from; of equally common ones, the first.
+const DELIMITERS: &[&str] = &[",", ";", "\t", "|", "/", "-", "_", ":", " "];
+
+/// The delimiter most values of `sample` have, if any has one.
+pub fn guess_delimiter(sample: &ArrayRef) -> Option<&'static str> {
+    let strings = cast(sample, &DataType::Utf8).ok()?;
+    let strings = as_strings(&strings).ok()?;
+    let having = |d: &&str| {
+        let values = strings.iter().flatten();
+        values.filter(|s| s.trim().contains(d)).count()
+    };
+    DELIMITERS
+        .iter()
+        .rev()
+        .map(|d| (having(d), *d))
+        .filter(|(n, _)| *n > 0)
+        .max_by_key(|(n, _)| *n)
+        .map(|(_, d)| d)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -300,6 +320,24 @@ mod tests {
         let input = batch();
         let schema = Arc::new(Schema::new(split.output_fields(&input.schema()).unwrap()));
         split.apply(&input, &schema).unwrap()
+    }
+
+    #[test]
+    fn guesses_the_most_common_delimiter() {
+        let guess = |values: Vec<Option<&str>>| {
+            let sample: ArrayRef = Arc::new(StringArray::from(values));
+            guess_delimiter(&sample)
+        };
+        assert_eq!(
+            guess(vec![Some("03/01/2026"), Some("1/2/2026, late"), None]),
+            Some("/")
+        );
+        assert_eq!(
+            guess(vec![Some("García, Ana"), Some("Ruiz, Eva")]),
+            Some(",")
+        );
+        assert_eq!(guess(vec![Some("Ana García"), Some("Ben")]), Some(" "));
+        assert_eq!(guess(vec![Some("Ana "), None]), None);
     }
 
     #[test]

@@ -41,6 +41,7 @@ impl std::fmt::Display for SplitKeep {
 pub struct SplitDialog {
     column: String,
     sample: ArrayRef,
+    preview: SamplePreview,
     mode: SplitMode,
     delimiter: String,
     parts: String,
@@ -64,13 +65,16 @@ pub enum SplitMessage {
 }
 
 impl SplitDialog {
-    /// `sample` (first values of the column) suggests how many parts.
-    pub fn new(column: String, sample: ArrayRef, split: Option<&Split>) -> Self {
+    /// `sample` (the column's first rows, alone) suggests the delimiter and
+    /// how many parts.
+    pub fn new(column: String, sample: &RecordBatch, split: Option<&Split>) -> Self {
+        let values = sample.column(0).clone();
         let mut dialog = Self {
             column,
-            sample,
+            preview: SamplePreview::new(sample),
             mode: SplitMode::Delimiter,
-            delimiter: ",".into(),
+            delimiter: guess_delimiter(&values).unwrap_or(",").into(),
+            sample: values,
             parts: String::new(),
             positions: String::new(),
             keep: SplitKeep::All,
@@ -94,7 +98,17 @@ impl SplitDialog {
             }
             None => dialog.suggest_parts(),
         }
+        dialog.show_preview();
         dialog
+    }
+
+    fn show_preview(&mut self) {
+        self.preview.update(self.split().ok().map(split_step));
+    }
+
+    #[cfg(test)]
+    pub fn preview(&self) -> String {
+        self.preview.summary()
     }
 
     fn suggest_parts(&mut self) {
@@ -120,52 +134,40 @@ impl SplitDialog {
             SplitMessage::Keep(keep) => self.keep = keep,
             SplitMessage::Part(p) => self.part = p,
             SplitMessage::Cancel => {}
-            SplitMessage::Apply => {
-                let by = match self.mode {
-                    SplitMode::Delimiter => match self.parts.trim().parse::<usize>() {
-                        Ok(parts) => SplitBy::Delimiter {
-                            delimiter: self.delimiter.clone(),
-                            parts,
-                        },
-                        Err(_) => {
-                            self.error = Some(tr("ST_DLG_SPLIT_COLUMNS_INVALID"));
-                            return None;
-                        }
-                    },
-                    SplitMode::Positions => {
-                        let parsed: Result<Vec<usize>, _> = self
-                            .positions
-                            .split(',')
-                            .filter(|p| !p.trim().is_empty())
-                            .map(|p| p.trim().parse::<usize>())
-                            .collect();
-                        match parsed {
-                            Ok(positions) => SplitBy::Positions(positions),
-                            Err(_) => {
-                                self.error = Some(tr("ST_DLG_SPLIT_POSITIONS_INVALID"));
-                                return None;
-                            }
-                        }
-                    }
-                };
-                let keep = match self.keep {
-                    SplitKeep::All => None,
-                    SplitKeep::One => match self.part.trim().parse::<usize>() {
-                        Ok(part) => Some(part),
-                        Err(_) => {
-                            self.error = Some(tr("ST_DLG_SPLIT_KEEP_INVALID"));
-                            return None;
-                        }
-                    },
-                };
-                return Some(Split {
-                    column: self.column.clone(),
-                    by,
-                    keep,
-                });
-            }
+            SplitMessage::Apply => match self.split() {
+                Ok(split) => return Some(split),
+                Err(tag) => self.error = Some(tr(tag)),
+            },
         }
+        self.show_preview();
         None
+    }
+
+    /// The split as set, or the tag of what is wrong.
+    fn split(&self) -> Result<Split, &'static str> {
+        let by = match self.mode {
+            SplitMode::Delimiter => SplitBy::Delimiter {
+                delimiter: self.delimiter.clone(),
+                parts: number(&self.parts).ok_or("ST_DLG_SPLIT_COLUMNS_INVALID")?,
+            },
+            SplitMode::Positions => SplitBy::Positions(
+                self.positions
+                    .split(',')
+                    .filter(|p| !p.trim().is_empty())
+                    .map(number)
+                    .collect::<Option<_>>()
+                    .ok_or("ST_DLG_SPLIT_POSITIONS_INVALID")?,
+            ),
+        };
+        let keep = match self.keep {
+            SplitKeep::All => None,
+            SplitKeep::One => Some(number(&self.part).ok_or("ST_DLG_SPLIT_KEEP_INVALID")?),
+        };
+        Ok(Split {
+            column: self.column.clone(),
+            by,
+            keep,
+        })
     }
 
     pub fn view(&self, tokens: Tokens) -> Element<'_, SplitMessage> {
@@ -240,6 +242,7 @@ impl SplitDialog {
             );
         }
         body = body.push(labelled("ST_DLG_SPLIT_KEEP", keep.into()));
+        body = body.push(self.preview.view(tokens));
         if let Some(error) = &self.error {
             body = body.push(text(error).style(iced::widget::text::danger));
         }
@@ -248,7 +251,19 @@ impl SplitDialog {
             SplitMessage::Cancel,
             SplitMessage::Apply,
         ));
-        card(body.into(), tokens, 440.0)
+        card(body.into(), tokens, 560.0)
+    }
+}
+
+fn number(text: &str) -> Option<usize> {
+    text.trim().parse().ok()
+}
+
+fn split_step(split: Split) -> Op {
+    Op::Split {
+        column: split.column,
+        by: split.by,
+        keep: split.keep,
     }
 }
 
@@ -257,13 +272,7 @@ impl StepDialog for SplitDialog {
         let StepMessage::Split(message) = message else {
             return None;
         };
-        SplitDialog::update(self, message).map(|s| {
-            vec![Op::Split {
-                column: s.column,
-                by: s.by,
-                keep: s.keep,
-            }]
-        })
+        SplitDialog::update(self, message).map(|s| vec![split_step(s)])
     }
 
     fn cancels(&self, message: &StepMessage) -> bool {

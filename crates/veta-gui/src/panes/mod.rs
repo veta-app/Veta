@@ -32,7 +32,7 @@ mod status_bar;
 pub use formula_bar::*;
 pub use functions::{Functions, FunctionsMessage};
 pub use menus::*;
-pub use preview::{Outcome, Preview, PreviewJob};
+pub use preview::{Outcome, Preview, PreviewJob, preview_height, preview_table};
 pub use side_pane::*;
 pub use status_bar::*;
 

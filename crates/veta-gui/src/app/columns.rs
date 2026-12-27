@@ -265,12 +265,13 @@ impl App {
             self.errors.push(Banner::new("ST_MSG_SELECT_COLUMN_SPLIT"));
             return Task::none();
         };
-        let Some(sample) = self.sample(id, step.as_ref().map(|(i, _)| *i), &column) else {
+        let level = step.as_ref().map(|(i, _)| *i);
+        let Some(sample) = self.sample_of(id, level, std::slice::from_ref(&column)) else {
             return Task::none();
         };
         self.open_step_dialog(
             id,
-            SplitDialog::new(column, sample, step.as_ref().map(|(_, s)| s)),
+            SplitDialog::new(column, &sample, step.as_ref().map(|(_, s)| s)),
             step.map(|(i, _)| i),
         );
         iced::widget::operation::focus(dialogs::NAME_ID)
@@ -291,9 +292,10 @@ impl App {
             self.errors.push(Banner::new("ST_MSG_SELECT_COLUMNS_MERGE"));
             return Task::none();
         }
+        let sample = self.sample_of(id, step.as_ref().map(|(i, _)| *i), &columns);
         self.open_step_dialog(
             id,
-            MergeDialog::new(columns, step.as_ref().map(|(_, m)| m)),
+            MergeDialog::new(columns, sample.as_ref(), step.as_ref().map(|(_, m)| m)),
             step.map(|(i, _)| i),
         );
         select_name()
@@ -376,10 +378,24 @@ impl App {
     /// The first rows of `column` after `level` steps (all evaluated steps
     /// when `None`).
     fn sample(&self, id: DocumentId, level: Option<usize>, column: &str) -> Option<ArrayRef> {
+        let batch = self.sample_of(id, level, &[column.to_owned()])?;
+        Some(batch.column(0).clone())
+    }
+
+    /// The first rows of `columns`, as [`Self::sample`].
+    fn sample_of(
+        &self,
+        id: DocumentId,
+        level: Option<usize>,
+        columns: &[String],
+    ) -> Option<veta_core::arrow::array::RecordBatch> {
         let doc = self.workbook.get(id)?;
         let level = level.unwrap_or(doc.evaluated_steps());
         let batch = doc.read_at(level, 0..SAMPLE_ROWS).ok()?;
-        batch.column_by_name(column).cloned()
+        let schema = batch.schema();
+        let positions: Option<Vec<usize>> =
+            columns.iter().map(|c| schema.index_of(c).ok()).collect();
+        batch.project(&positions?).ok()
     }
 
     /// Names of the selected columns, or of the selected cell's column.

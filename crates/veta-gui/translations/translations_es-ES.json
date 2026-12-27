@@ -332,6 +332,8 @@
   "ST_DLG_PREVIEW_BEFORE_STEP": "Vista previa de las filas {rows} de la entrada del paso (no las que se ven)",
   "ST_DLG_PREVIEW_EMPTY": "Aquí aparece el resultado de las primeras filas a la vista.",
   "ST_DLG_PREVIEW_EVERY_ROW": "Sin vista previa: la fórmula usa todas las filas (totales, rangos o valores acumulados), así que sus valores se calculan al aplicarla.",
+  "ST_DLG_PREVIEW_FIRST": "Vista previa de las primeras filas",
+  "ST_DLG_PREVIEW_FIRST_EMPTY": "Aquí aparece el resultado de las primeras filas.",
   "ST_DLG_PREVIEW_IN_SIGHT": "Vista previa de las filas {rows}, las que se ven",
   "ST_DLG_PREVIEW_KEPT": "Se conserva",
   "ST_DLG_PREVIEW_LAST_VALID": "La fórmula tiene un error. Abajo, el resultado de la última fórmula que funcionó.",

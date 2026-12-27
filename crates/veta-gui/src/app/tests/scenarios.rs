@@ -1216,6 +1216,12 @@ fn status(app: &App) -> String {
             {
                 let _ = writeln!(out, "preview: {summary}");
             }
+            if let Some(split) = dialog.as_any().downcast_ref::<SplitDialog>() {
+                let _ = writeln!(out, "preview: {}", split.preview());
+            }
+            if let Some(merge) = dialog.as_any().downcast_ref::<MergeDialog>() {
+                let _ = writeln!(out, "preview: {}", merge.preview());
+            }
         }
         // Step dialogs show their errors in a line of their own.
         let text = format!("{dialog:?}");
