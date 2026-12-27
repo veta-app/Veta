@@ -1,10 +1,13 @@
 # The Steps pane on a chain of steps: a formula column, a filter on it,
 # then removing the formula step under the filter. Look for: how a
-# broken step shows; what the pane offers. (#351, #340)
+# broken step shows; what the pane offers. The dialog's OK stays where it
+# is while typing; under the filter the step's buttons are greyed out, and
+# say why; a true/false column's value is picked. (#351, #340)
 start sales.parquet
 right 390 185
 click 496 352
 wait_s 1
+shot 0-empty-formula
 type '[qty] >= 5'
 click 518 206
 key ctrl+a
@@ -17,7 +20,6 @@ shot 2-new-column-menu
 click 529 577
 wait_s 1
 shot 3-filter-dialog
-type true
 click 955 499
 wait_s 2
 shot 4-filtered

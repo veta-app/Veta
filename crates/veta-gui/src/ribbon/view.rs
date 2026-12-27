@@ -281,7 +281,8 @@ fn tip<'a>(content: impl iced::widget::text::IntoFragment<'a>) -> iced::widget::
     text(content).size(crate::fonts::scaled(12.0))
 }
 
-fn tooltip_style(tokens: Tokens) -> container::Style {
+/// The box tooltips are shown in.
+pub(crate) fn tooltip_style(tokens: Tokens) -> container::Style {
     container::Style::default()
         .background(tokens.background)
         .color(tokens.text)

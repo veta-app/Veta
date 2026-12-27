@@ -8,6 +8,8 @@ use veta_core::recipe::{Cell, Op};
 const LISTED_EDITS: usize = 200;
 /// Width of the arrow that opens an edit-cells step.
 const TOGGLE_WIDTH: f32 = 18.0;
+/// Longer tooltips take several lines.
+const TIP_WIDTH: f32 = 260.0;
 
 /// The applied steps list. Selecting a step shows the data after it.
 pub(super) fn steps_pane<'a>(tab: &'a Tab, doc: &'a Document, ui: Ui) -> Element<'a, Message> {
@@ -16,6 +18,9 @@ pub(super) fn steps_pane<'a>(tab: &'a Tab, doc: &'a Document, ui: Ui) -> Element
     let evaluated = doc.evaluated_steps();
     let shown = tab.grid.preview().unwrap_or(evaluated).min(evaluated);
     let red = t.danger;
+    // A filter shown is on the data these steps give: they stay as they
+    // are until it is applied or cleared.
+    let filtered = tab.grid.filter().is_some();
 
     let item = |index: Option<usize>,
                 label: String,
@@ -67,6 +72,7 @@ pub(super) fn steps_pane<'a>(tab: &'a Tab, doc: &'a Document, ui: Ui) -> Element
         let mut line = row![toggle, select].spacing(2).align_y(Alignment::Center);
         if let Some(i) = index {
             let small = |glyph: Icon, message: Option<Message>, tip: &str| {
+                let message = message.filter(|_| !filtered);
                 let color = if message.is_some() {
                     t.muted_text
                 } else {
@@ -78,11 +84,17 @@ pub(super) fn steps_pane<'a>(tab: &'a Tab, doc: &'a Document, ui: Ui) -> Element
                 if let Some(message) = message {
                     b = b.on_press(message);
                 }
+                let tip = text(tr(match filtered {
+                    true => "ST_MSG_FILTER_ON",
+                    false => tip,
+                }));
                 iced::widget::tooltip(
                     b,
-                    text(tr(tip)).size(ui.small() - 1.0),
+                    iced::widget::container(tip.size(ui.small() - 1.0)).max_width(TIP_WIDTH),
                     iced::widget::tooltip::Position::Top,
                 )
+                .padding(6)
+                .style(move |_theme: &Theme| crate::ribbon::tooltip_style(t))
             };
             let editable = crate::app::step_dialog_supported(&steps[i]);
             line = line

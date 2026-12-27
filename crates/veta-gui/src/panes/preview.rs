@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use iced::widget::text::LineHeight;
 use iced::widget::{column, container, row};
 use iced::{Element, Length};
 use veta_core::arrow::array::RecordBatch;
@@ -23,6 +24,8 @@ use crate::settings::theme::Tokens;
 pub const PREVIEW_ROWS: usize = 8;
 /// How long typing must pause before the preview is computed.
 const PAUSE: Duration = Duration::from_millis(150);
+/// Between the preview's lines.
+const SPACING: f32 = 2.0;
 /// Grid text of a null.
 const NULL_TEXT: &str = "null";
 
@@ -138,14 +141,29 @@ impl Preview {
         self.shown.as_ref()
     }
 
+    /// The preview, always as tall as its rows make it, so the buttons
+    /// below stay where they are (#351).
     pub fn view<'a, M: 'a>(&'a self, tokens: Tokens) -> Element<'a, M> {
-        let (Some(source), Some(shown)) = (&self.source, &self.shown) else {
+        let Some(source) = &self.source else {
             return column![].into();
         };
+        // A title, the header and the rows, as spaced below.
+        let lines = (PREVIEW_ROWS + 2) as f32;
+        let size = crate::fonts::scaled(12.0).into();
+        let line = LineHeight::default().to_absolute(size).0;
+        container(self.content(source, tokens))
+            .height(lines * (line + SPACING) + SPACING)
+            .into()
+    }
+
+    fn content<'a, M: 'a>(&'a self, source: &Source, tokens: Tokens) -> Element<'a, M> {
         let muted = |s: String| {
             text(s)
                 .size(crate::fonts::scaled(12.0))
                 .color(tokens.muted_text)
+        };
+        let Some(shown) = &self.shown else {
+            return muted(tr("ST_DLG_PREVIEW_EMPTY")).into();
         };
         let (columns, rows, first) = match shown {
             Outcome::EveryRow => return muted(tr("ST_DLG_PREVIEW_EVERY_ROW")).into(),
@@ -199,7 +217,7 @@ impl Preview {
             }))
             .spacing(8)
         };
-        let mut table = column![line(header.collect(), true)].spacing(2);
+        let mut table = column![line(header.collect(), true)].spacing(SPACING);
         for (i, values) in rows.iter().enumerate() {
             let cells = std::iter::once((first + i).to_string())
                 .chain(
@@ -210,7 +228,7 @@ impl Preview {
                 .collect();
             table = table.push(line(cells, false));
         }
-        column![muted(title), table].spacing(4).into()
+        column![muted(title), table].spacing(2.0 * SPACING).into()
     }
 }
 

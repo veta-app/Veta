@@ -16,6 +16,7 @@ use crate::settings::theme::Tokens;
 mod layout;
 mod view;
 
+pub(crate) use view::tooltip_style;
 pub use view::view;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
