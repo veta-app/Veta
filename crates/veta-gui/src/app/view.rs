@@ -125,7 +125,9 @@ impl App {
                 .id(EDITOR_ID)
                 .on_input(Message::EditInput)
                 .on_submit(Message::CommitEdit)
-                .size(ui.size - 1.0)
+                .size(tab.grid.text_size())
+                // As high as the cell.
+                .line_height(Pixels(tab.grid.row_height() - 2.0))
                 .padding([1, 5])
                 .style(move |theme: &Theme, status| flashed(theme, status, flash))
                 .into()

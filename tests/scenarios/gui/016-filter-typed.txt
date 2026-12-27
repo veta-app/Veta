@@ -153,7 +153,7 @@ $ status
 title: sales.parquet — Veta
 rows: 40, columns: 9
 dialog: FilterDialog
-dialog error: "five" is not a valid int32. Write it as, for example, 1.
+dialog error: "five" is not a valid whole number (int32). Write it as, for example, 1.
 
 $ key Escape
 

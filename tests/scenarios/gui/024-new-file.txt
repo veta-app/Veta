@@ -37,7 +37,7 @@ $ status
 title: ● Untitled — Veta
 rows: 4, columns: 2
 editing: "abc"
-editor error: "abc" is not a valid int64
+editor error: "abc" is not a valid whole number (int64)
 $ key Escape
 $ type 34
 $ key Enter

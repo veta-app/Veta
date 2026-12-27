@@ -51,9 +51,9 @@ impl std::fmt::Display for TypeChoice {
         f.write_str(&tr(match self {
             Self::Text => "ST_TYPE_TEXT",
             Self::Integer => "ST_TYPE_INTEGER",
-            Self::Decimal => "ST_TYPE_DECIMAL",
+            Self::Decimal => "ST_TYPE_FLOAT64",
             Self::Boolean => "ST_TYPE_BOOLEAN",
-            Self::Date => "ST_TYPE_DATE",
+            Self::Date => "ST_TYPE_ONE_DATE",
             Self::Timestamp => "ST_TYPE_TIMESTAMP",
         }))
     }
@@ -82,9 +82,9 @@ impl std::fmt::Display for TypeOption {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Plain(choice) => choice.fmt(f),
-            Self::List => f.write_str(&tr("ST_TYPE_LIST")),
+            Self::List => f.write_str(&tr("ST_TYPE_ONE_LIST")),
             Self::FixedList => f.write_str(&tr("ST_TYPE_FIXED_LIST")),
-            Self::Struct => f.write_str(&tr("ST_TYPE_STRUCT")),
+            Self::Struct => f.write_str(&tr("ST_TYPE_ONE_STRUCT")),
             Self::Map => f.write_str(&tr("ST_TYPE_MAP")),
         }
     }

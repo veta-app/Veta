@@ -451,20 +451,34 @@ fn new_file_takes_columns_and_rows() {
             position: iced::Point::ORIGIN,
         });
     };
+    // The table says why it is empty (#350, #367).
+    let empty = |app: &App| app.tab(id).unwrap().grid.empty_text();
+    assert_eq!(empty(&app), Some("ST_GRID_NO_COLUMNS"));
     blank(&mut app);
     let _ = app.update(Message::Menu(MenuItem::AddColumn));
     let _ = app.update(Message::Step(StepMessage::Column(ColumnMessage::Name(
         "a".into(),
     ))));
     let _ = app.update(Message::Step(StepMessage::Column(ColumnMessage::Submit)));
-    blank(&mut app);
-    let _ = app.update(Message::Menu(MenuItem::AddRow));
+    assert_eq!(empty(&app), Some("ST_GRID_NO_ROWS"));
+    // Ctrl++ adds the first row; the menu, the second.
+    let _ = app.update(Message::Grid(id, GridEvent::InsertRows));
+    assert_eq!(empty(&app), None);
     blank(&mut app);
     let _ = app.update(Message::Menu(MenuItem::AddRow));
     let doc = app.workbook.get(id).unwrap();
     assert_eq!((doc.num_rows(), doc.num_columns()), (2, 1));
     assert_eq!(app.selected_rows(id), Some(1..2));
     assert!(doc.path().is_none(), "Save asks for a path");
+
+    let _ = app.update(Message::Action(Action::FilterRows));
+    let _ = app.update(Message::Step(StepMessage::Filter(FilterMessage::Value(
+        0,
+        "z".into(),
+    ))));
+    let _ = app.update(Message::Step(StepMessage::Filter(FilterMessage::Apply)));
+    finish_filter(&mut app, id);
+    assert_eq!(empty(&app), Some("ST_GRID_NO_MATCH"));
 }
 
 #[test]

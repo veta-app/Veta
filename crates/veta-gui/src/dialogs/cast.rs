@@ -55,12 +55,12 @@ impl std::fmt::Display for CastTarget {
             Self::Text => "ST_TYPE_TEXT",
             Self::Int64 => "ST_TYPE_INTEGER",
             Self::Int32 => "ST_TYPE_INT32",
-            Self::Float64 => "ST_TYPE_DECIMAL",
+            Self::Float64 => "ST_TYPE_FLOAT64",
             Self::Float32 => "ST_TYPE_FLOAT32",
             Self::Boolean => "ST_TYPE_BOOLEAN",
-            Self::Date => "ST_TYPE_DATE",
+            Self::Date => "ST_TYPE_ONE_DATE",
             Self::Timestamp => "ST_TYPE_TIMESTAMP",
-            Self::Time => "ST_TYPE_TIME",
+            Self::Time => "ST_TYPE_ONE_TIME",
             Self::Other => "ST_TYPE_OTHER",
         }))
     }

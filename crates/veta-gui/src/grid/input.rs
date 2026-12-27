@@ -715,7 +715,9 @@ impl<Message> Grid<'_, Message> {
                 return selected.then_some(GridEvent::DeleteRows);
             }
             keyboard::Key::Character("+" | "=") if ctrl => {
-                return selected.then_some(GridEvent::InsertRows);
+                // In a table without rows, the first one.
+                let first = view.num_rows == 0 && !view.columns.is_empty();
+                return (selected || first).then_some(GridEvent::InsertRows);
             }
             // Space opens and closes structs, lists and maps.
             keyboard::Key::Named(Named::Space) if !ctrl && view.selected_is_container() => {

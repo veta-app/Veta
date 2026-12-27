@@ -321,9 +321,26 @@ enum Span {
 pub type Target = (usize, Vec<String>);
 
 impl GridView {
-    #[cfg(test)]
+    /// The size of the cells' text.
     pub fn text_size(&self) -> f32 {
         self.metrics.text_size
+    }
+
+    pub fn row_height(&self) -> f32 {
+        self.metrics.row_height
+    }
+
+    /// What the body says when there are no cells to show: why, and how to
+    /// add some.
+    pub fn empty_text(&self) -> Option<&'static str> {
+        match (self.columns.is_empty(), self.num_rows) {
+            (true, _) => Some("ST_GRID_NO_COLUMNS"),
+            (false, 0) if self.view().is_some() => Some("ST_GRID_NO_MATCH"),
+            // Rows are only added after the last step.
+            (false, 0) if self.at.is_some() => Some("ST_GRID_NO_ROWS_HERE"),
+            (false, 0) => Some("ST_GRID_NO_ROWS"),
+            _ => None,
+        }
     }
 
     /// Changes the text size (zoom or font settings), scaling column widths

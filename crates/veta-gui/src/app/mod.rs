@@ -415,7 +415,9 @@ impl App {
     }
 
     fn update(&mut self, message: Message) -> Task<Message> {
-        let had_dialog = self.dialog.is_some();
+        // What takes the keyboard from the table while it is open or pressed.
+        let away =
+            self.dialog.is_some() || self.menu.is_some() || matches!(message, Message::Action(_));
         let banners = self.errors.len();
         // What the user did and which dialog opens or closes, for the log.
         if let Some((level, action)) = message.user_action() {
@@ -433,9 +435,14 @@ impl App {
         for error in self.errors.iter().skip(banners) {
             log::warn!("banner: {}", error.log);
         }
-        if had_dialog && self.dialog.is_none() {
-            // The keyboard goes back to the table.
-            task = task.chain(iced::widget::operation::focus(GRID_ID));
+        if away && self.dialog.is_none() && self.menu.is_none() {
+            // The keyboard goes back to the table (#350), first, for `task`
+            // to move it on.
+            let to = match self.edit {
+                Some(_) => EDITOR_ID,
+                None => GRID_ID,
+            };
+            task = iced::widget::operation::focus(to).chain(task);
         }
         // Tables follow the zoom, fonts and theme, whatever changed them
         // (nothing happens when the size is the same).

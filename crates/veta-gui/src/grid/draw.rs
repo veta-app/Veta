@@ -53,7 +53,10 @@ impl<Message> Grid<'_, Message> {
         fill(renderer, regions.bounds, background);
         self.draw_body(renderer, &frame);
         self.draw_column_lines(renderer, &frame);
-        self.draw_selection(renderer, &frame, state.focused);
+        // The editor has an outline of its own.
+        if self.editor.is_none() {
+            self.draw_selection(renderer, &frame, state.focused);
+        }
         self.draw_header(renderer, &frame);
         self.draw_row_numbers(renderer, &frame);
         self.draw_scrollbars(renderer, regions);
@@ -90,10 +93,10 @@ impl<Message> Grid<'_, Message> {
             });
         }
 
-        if self.view.columns.is_empty() {
+        if let Some(empty) = self.view.empty_text() {
             frame.texts.draw(
                 renderer,
-                &tr("ST_GRID_NO_COLUMNS"),
+                &tr(empty),
                 regions.body,
                 false,
                 frame.m.text_size,
@@ -326,6 +329,11 @@ impl<Message> Grid<'_, Message> {
     /// Vertical grid lines in the body and header.
     fn draw_column_lines(&self, renderer: &mut Renderer, frame: &Frame) {
         let (regions, m) = (&frame.regions, frame.m);
+        // Not through the text of an empty body.
+        let body = match self.view.empty_text() {
+            Some(_) => 0.0,
+            None => regions.body.height,
+        };
         for &(_, x, width) in &frame.columns {
             let line_x = x + width - 1.0;
             if line_x >= regions.body.x && line_x < regions.body.x + regions.body.width {
@@ -335,7 +343,7 @@ impl<Message> Grid<'_, Message> {
                         x: line_x,
                         y: regions.bounds.y,
                         width: 1.0,
-                        height: m.header_height + regions.body.height,
+                        height: m.header_height + body,
                     },
                     self.tokens.border,
                 );

@@ -81,7 +81,14 @@ fn message(error: &Error) -> String {
                 false => invalid.code.english().to_owned(),
             };
             for (name, value) in &invalid.args {
-                text = text.replace(&format!("{{{name}}}"), value);
+                let value = match (invalid.code, *name) {
+                    (
+                        ErrorCode::InvalidValue | ErrorCode::CastValue | ErrorCode::NestedValueType,
+                        "data_type",
+                    ) => number_type(value),
+                    _ => value.clone(),
+                };
+                text = text.replace(&format!("{{{name}}}"), &value);
             }
             if let Some(cause) = &invalid.cause {
                 text = text.replace("{cause}", &message(cause));
@@ -89,6 +96,17 @@ fn message(error: &Error) -> String {
             text
         }
     }
+}
+
+/// The type called `name`, with numbers in words, as in the lists of
+/// types: `int64` → "whole number (int64)".
+fn number_type(name: &str) -> String {
+    let tag = match name.trim_end_matches(|c: char| c.is_ascii_digit()) {
+        "int" | "uint" => "ERR_TYPE_WHOLE",
+        "float" => "ERR_TYPE_DECIMAL",
+        _ => return name.to_owned(),
+    };
+    tr_with(tag, &[("type", &name)])
 }
 
 #[cfg(test)]
@@ -99,6 +117,26 @@ mod tests {
     fn file_errors_in_plain_words() {
         let missing = Error::from(std::io::Error::from(std::io::ErrorKind::NotFound));
         assert_eq!(error_text(&missing), "No such file or folder");
+    }
+
+    #[test]
+    fn number_types_in_words() {
+        let error = |data_type: &str| {
+            error_text(&Error::Invalid(veta_core::error::Invalid {
+                code: ErrorCode::InvalidValue,
+                args: vec![("value", "abc".into()), ("data_type", data_type.into())],
+                cause: None,
+            }))
+        };
+        assert_eq!(
+            error("int64"),
+            "\"abc\" is not a valid whole number (int64)"
+        );
+        assert_eq!(
+            error("float32"),
+            "\"abc\" is not a valid decimal number (float32)"
+        );
+        assert_eq!(error("date"), "\"abc\" is not a valid date");
     }
 
     #[test]

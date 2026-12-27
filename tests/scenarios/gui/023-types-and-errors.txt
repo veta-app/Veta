@@ -14,12 +14,12 @@ $ fill decimal Comma
 $ fill thousands Dot
 $ fill on-error Fail
 $! ok
-Stopped at step 0 (Changed amount_text to float64): "" in column amount_text is not a valid float64
+Stopped at step 0 (Changed amount_text to float64): "" in column amount_text is not a valid decimal number (float64)
 $ status
 title: ● messy.parquet — Veta
 rows: 10, columns: 5
-broken step 0: "" in column amount_text is not a valid float64
-error: Stopped at step 0 (Changed amount_text to float64): "" in column amount_text is not a valid float64
+broken step 0: "" in column amount_text is not a valid decimal number (float64)
+error: Stopped at step 0 (Changed amount_text to float64): "" in column amount_text is not a valid decimal number (float64)
 $ show 0-1
 row │ raw_name      │ amount_text │ date_text  │ code     │ email
     │ string        │ string      │ string     │ string   │ string
@@ -132,7 +132,7 @@ rows: 10, columns: 5
 dialog: CastDialog
 cast: , decimal Dot, thousands None, format ""
 preview: Enter a type name.
-error: Stopped at step 0 (Changed amount_text to float64): "" in column amount_text is not a valid float64
+error: Stopped at step 0 (Changed amount_text to float64): "" in column amount_text is not a valid decimal number (float64)
 error: Some values couldn't be converted (2). They're kept in column amount_text errors.
 warning: 5 values in column amount_text couldn't be converted and are now null.
 $ key Escape
