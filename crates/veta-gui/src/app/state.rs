@@ -56,6 +56,8 @@ pub(crate) struct App {
     pub(crate) next_order: u64,
     /// Banners shown, oldest first.
     pub(crate) errors: Vec<Banner>,
+    /// The banners that say why a document couldn't be changed, with it.
+    pub(crate) not_editable: Vec<(DocumentId, Banner)>,
     pub(crate) ribbon: Ribbon,
     pub(crate) dialog: Option<Dialog>,
     pub(crate) config: Config,

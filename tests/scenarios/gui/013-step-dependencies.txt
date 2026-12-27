@@ -138,7 +138,6 @@ title: ● sales.parquet — Veta
 rows: 40, columns: 10
 dialog: ConfirmStep
 question: Step 1, "Added column line_total = [units] * [unit_price]", will stop working: No column named "units". You can undo the change, or fix that step after it.
-error: Step 0 has an error. Fix or remove it to make changes.
 
 $ confirm yes
 
@@ -146,7 +145,6 @@ $ status
 title: ● sales.parquet — Veta
 rows: 40, columns: 9
 broken step 0: No column named "units"
-error: Step 0 has an error. Fix or remove it to make changes.
 
 $ key Ctrl+z
 
@@ -167,7 +165,6 @@ title: ● sales.parquet — Veta
 rows: 40, columns: 10
 dialog: ConfirmStep
 question: Step 1, "Added column line_total = [units] * [unit_price]", will stop working: No column named "units". You can undo the change, or fix that step after it.
-error: Step 0 has an error. Fix or remove it to make changes.
 
 $ confirm yes
 
@@ -175,7 +172,6 @@ $ status
 title: ● sales.parquet — Veta
 rows: 40, columns: 9
 broken step 1: No column named "units"
-error: Step 0 has an error. Fix or remove it to make changes.
 
 $ steps
 0. Renamed qty to pieces

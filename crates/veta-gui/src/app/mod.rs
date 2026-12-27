@@ -269,6 +269,7 @@ impl App {
             open_order: Default::default(),
             next_order: 0,
             errors: startup.errors,
+            not_editable: Vec::new(),
             ribbon: Ribbon::default(),
             dialog: None,
             config: startup.config,
@@ -435,6 +436,7 @@ impl App {
         for error in self.errors.iter().skip(banners) {
             log::warn!("banner: {}", error.log);
         }
+        self.drop_old_reasons();
         if away && self.dialog.is_none() && self.menu.is_none() {
             // The keyboard goes back to the table (#350), first, for `task`
             // to move it on.
@@ -663,9 +665,10 @@ impl App {
         !computing && !filtered
     }
 
-    /// Explains why a change can't be made right now.
-    fn not_editable(&mut self, id: DocumentId) {
-        let message = match self.workbook.get(id).map(Document::status) {
+    /// Why a document that isn't [`editable`](Self::editable) can't be
+    /// changed right now.
+    fn reason(&self, id: DocumentId) -> Banner {
+        match self.workbook.get(id).map(Document::status) {
             Some(Status::Broken { step, .. }) => {
                 Banner::with("ST_MSG_STEP_BROKEN", &[("n", &step)])
             }
@@ -676,10 +679,32 @@ impl App {
                 Banner::new("ST_MSG_FILTER_ON")
             }
             _ => Banner::new("ST_MSG_EARLIER_STEP"),
-        };
-        if !self.errors.contains(&message) {
-            self.errors.push(message);
         }
+    }
+
+    /// Explains why a change can't be made right now, until it can.
+    fn not_editable(&mut self, id: DocumentId) {
+        let reason = self.reason(id);
+        if !self.errors.contains(&reason) {
+            self.errors.push(reason.clone());
+        }
+        let shown = (id, reason);
+        if !self.not_editable.contains(&shown) {
+            self.not_editable.push(shown);
+        }
+    }
+
+    /// Takes away the reasons [`Self::not_editable`] showed that no longer
+    /// hold: the step was fixed, the filter cleared, the tab closed (#373).
+    fn drop_old_reasons(&mut self) {
+        let shown = std::mem::take(&mut self.not_editable);
+        let (hold, gone): (Vec<_>, Vec<_>) = shown.into_iter().partition(|(id, reason)| {
+            self.tab(*id).is_some() && !self.editable(*id) && self.reason(*id) == *reason
+        });
+        // Another tab may still show the same text.
+        let has = |list: &[(DocumentId, Banner)], e: &Banner| list.iter().any(|(_, r)| r == e);
+        self.errors.retain(|e| !has(&gone, e) || has(&hold, e));
+        self.not_editable = hold;
     }
 
     fn save_config(&mut self) {

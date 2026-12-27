@@ -28,9 +28,23 @@ row │ id    │ name   │ city    │ age   │ score   │ joined     │ ac
 
 $ steps
 
-# Clear it, then two conditions: from Madrid or Paris (any).
+# The table can't be changed under a filter; the reason goes with it.
+$! key Delete
+A filter is on. Keep or remove the filtered rows, or clear the filter, to make changes.
+
+$ status
+title: people.parquet — Veta
+rows: 12, columns: 7
+filter: showing city equals "Madrid"
+error: A filter is on. Keep or remove the filtered rows, or clear the filter, to make changes.
+
 $ clear-filter
 
+$ status
+title: people.parquet — Veta
+rows: 12, columns: 7
+
+# Two conditions: from Madrid or Paris (any).
 $ click FilterRows
 
 $ fill value Madrid
