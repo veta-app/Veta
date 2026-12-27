@@ -133,6 +133,19 @@ if [[ -n "$pid" ]]; then
   if within 60 running && within 60 opened 4; then ok "a file from Finder starts it and opens"; else fail "a file from Finder doesn't open when it starts the app"; fi
   sleep 3
   shot 3-started-by-a-file
+  # Quit from the Dock, the menu or on logging out must ask about unsaved
+  # changes. Known not to (#372), so only noted until it is fixed: then
+  # `fail` in place of the last `note`.
+  osascript -e 'tell application "System Events"' -e "set frontmost of (first process whose unix id is $pid) to true" \
+    -e 'delay 1' -e 'keystroke "1"' -e 'delay 1' -e 'key code 36' -e 'end tell' || note "no keys can be pressed"
+  if within 10 grep -q 'cell edit entered' "$log"; then
+    osascript -e "tell application \"$app\" to quit" >/dev/null 2>&1 &
+    sleep 8
+    shot 4-quit-with-changes
+    if kill -0 "$pid" 2>/dev/null; then ok "Quit asks about unsaved changes"; else note "Quit closes it without asking about unsaved changes (#372)"; fi
+  else
+    note "no cell could be changed, so Quit wasn't tried (#372)"
+  fi
 fi
 if grep ' ERROR ' "$log"; then fail "errors in its log"; fi
 echo "== its log"
