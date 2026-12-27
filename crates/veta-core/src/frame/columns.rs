@@ -125,7 +125,27 @@ impl DataFrame {
         expr: impl Into<Expr>,
         invalid: Invalid,
     ) -> Result<Self> {
-        self.then(Formula::new(name.to_owned(), expr.into(), invalid))
+        self.then(Formula::new(name.to_owned(), expr.into(), invalid, None))
+    }
+
+    /// [`Self::apply_formula`], a new column going at position `at` rather
+    /// than at the end.
+    pub fn insert_formula(
+        &self,
+        name: &str,
+        expr: impl Into<Expr>,
+        at: usize,
+        invalid: Invalid,
+    ) -> Result<Self> {
+        if at > self.num_columns() {
+            return Err(invalid!(ColumnPosition, position = at));
+        }
+        self.then(Formula::new(
+            name.to_owned(),
+            expr.into(),
+            invalid,
+            Some(at),
+        ))
     }
 
     /// Converts `column` to `to`, reading text as `options` say

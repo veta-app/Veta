@@ -41,10 +41,9 @@ $ ok
 $ steps
 0. Kept rows where region equals "East"
 1. Added column total = [qty] * [unit_price]
-2. Moved column total
-3. Sorted by total descending
-4. Removed column customer
-5. Renamed product to item
+2. Sorted by total descending
+3. Removed column customer
+4. Renamed product to item
 
 $ show 0-3
 row │ order_id │ day        │ region │ total          │ item    │ qty   │ unit_price    │ discount       │ placed_at

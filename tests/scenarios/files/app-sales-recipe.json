@@ -13,14 +13,7 @@
       "apply_formula": {
         "name": "total",
         "formula": "[qty] * [unit_price]",
-        "invalid": "nan"
-      }
-    },
-    {
-      "move_columns": {
-        "columns": [
-          "total"
-        ],
+        "invalid": "nan",
         "at": 3
       }
     },

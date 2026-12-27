@@ -37,7 +37,6 @@ $ steps
 1. Sorted by age ascending
 2. Removed column city
 3. Added column double_age = [age] * 2
-4. Moved column double_age
 
 $ show 0-2
 row │ id    │ name   │ age   │ double_age │ score   │ joined     │ active
@@ -103,7 +102,6 @@ $ steps
 1. Sorted by age ascending
 2. Removed column city
 3. Added column double_age = [age] * 2
-4. Moved column double_age
 
 $! click Redo
 Redo is greyed out

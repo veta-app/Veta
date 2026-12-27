@@ -27,24 +27,31 @@ fn formula_text(expr: &Expr) -> Result<String> {
 }
 
 /// The column `name` computed from `expr`: in place of a column of that
-/// name, or added at the end.
+/// name, or added at `at` (by default at the end).
 #[derive(Debug)]
 pub(crate) struct Formula {
     pub(crate) name: String,
     pub(crate) expr: Expr,
     pub(crate) invalid: Invalid,
+    pub(crate) at: Option<usize>,
     /// Its whole-column results for the last input, computed once.
     pub(crate) prepared: Mutex<Option<(Weak<Node>, Arc<Prepared>)>>,
 }
 
 impl Formula {
-    pub(crate) fn new(name: String, expr: Expr, invalid: Invalid) -> Self {
+    pub(crate) fn new(name: String, expr: Expr, invalid: Invalid, at: Option<usize>) -> Self {
         Formula {
             name,
             expr,
             invalid,
+            at,
             prepared: Mutex::new(None),
         }
+    }
+
+    /// Where a new column goes among `count` others.
+    fn position(&self, count: usize) -> usize {
+        self.at.map_or(count, |at| at.min(count))
     }
 
     /// Its whole-column results for `rows` of `input`: when they only look
@@ -105,7 +112,7 @@ impl Formula {
         let mut columns = batch.columns().to_vec();
         match batch.schema().index_of(&self.name) {
             Ok(i) => columns[i] = values,
-            Err(_) => columns.push(values),
+            Err(_) => columns.insert(self.position(columns.len()), values),
         }
         Ok(RecordBatch::try_new(schema.clone(), columns)?)
     }
@@ -117,6 +124,7 @@ impl ColumnOp for Formula {
             name: self.name.clone(),
             formula: formula_text(&self.expr)?,
             invalid: self.invalid,
+            at: self.at,
         })
     }
 
@@ -137,7 +145,7 @@ impl ColumnOp for Formula {
         let mut fields: Vec<Field> = schema.fields().iter().map(|f| f.as_ref().clone()).collect();
         match schema.index_of(&self.name) {
             Ok(i) => fields[i] = field,
-            Err(_) => fields.push(field),
+            Err(_) => fields.insert(self.position(fields.len()), field),
         }
         Ok(fields)
     }
@@ -426,9 +434,9 @@ mod tests {
             rolling_max(square(), 5_000),
         ];
         for expr in formulas {
-            let around = Arc::new(Formula::new("f".into(), expr.clone(), Invalid::Nan));
+            let around = Arc::new(Formula::new("f".into(), expr.clone(), Invalid::Nan, None));
             let node = input.push(around.clone(), &lazy()).unwrap();
-            let whole = Arc::new(Formula::new("f".into(), expr, Invalid::Nan));
+            let whole = Arc::new(Formula::new("f".into(), expr, Invalid::Nan, None));
             whole.prepared(&input).unwrap();
             let reference = input.push(whole, &lazy()).unwrap();
             let f = node.schema().index_of("f").unwrap();

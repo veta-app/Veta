@@ -110,6 +110,59 @@ fn rename_move_reorder_insert() {
 }
 
 #[test]
+fn insert_formula_places_a_new_column() {
+    use veta_core::Invalid;
+    use veta_core::expr::col;
+    use veta_core::recipe::Recipe;
+    for df in both(10) {
+        let double = df
+            .insert_formula("double", col("id") * 2, 1, Invalid::Nan)
+            .unwrap();
+        assert_eq!(
+            double.columns(),
+            ["id", "double", "name", "amount", "point", "tags"]
+        );
+        assert_eq!(ints(&double, "double")[..3], [Some(0), Some(2), Some(4)]);
+        assert_eq!(ints(&double, "id"), ints(&df, "id"));
+        assert_eq!(texts(&double, "name"), texts(&df, "name"));
+        // Reading several columns, one of them after its place.
+        let more = double
+            .insert_formula("sum", col("double") + col("id").sum(), 0, Invalid::Nan)
+            .unwrap();
+        assert_eq!(more.columns()[..3], ["sum", "id", "double"]);
+        assert_eq!(ints(&more, "sum")[..2], [Some(45), Some(47)]);
+        // A column of that name keeps its place.
+        let replaced = df
+            .insert_formula("id", col("id") + 1, 3, Invalid::Nan)
+            .unwrap();
+        assert_eq!(replaced.columns(), df.columns());
+        assert_eq!(ints(&replaced, "id")[..2], [Some(1), Some(2)]);
+        // Past the end: an error when added; at the end when an earlier
+        // step leaves fewer columns later.
+        assert!(df.insert_formula("x", col("id"), 9, Invalid::Nan).is_err());
+        let placed = df
+            .with_history(true)
+            .keep_columns(["id", "name", "amount"])
+            .unwrap()
+            .insert_formula("x", col("id"), 2, Invalid::Nan)
+            .unwrap();
+        assert_eq!(placed.columns(), ["id", "name", "x", "amount"]);
+        let keep = placed.ops().unwrap().len() - 2;
+        let fewer = placed
+            .edit_step(keep, |before| before.keep_columns("id"))
+            .unwrap();
+        assert_eq!(fewer.columns(), ["id", "x"]);
+        // One step, saved in a recipe with its place.
+        let recipe = Recipe::of(&double, "r").unwrap();
+        assert!(recipe.to_json().unwrap().contains("\"at\": 1"));
+        assert_eq!(recipe.steps.last(), double.ops().unwrap().last());
+        let again = recipe.apply(&df).unwrap();
+        assert_eq!(again.columns(), double.columns());
+        assert_eq!(ints(&again, "double"), ints(&double, "double"));
+    }
+}
+
+#[test]
 fn cast_fill_replace_format() {
     for df in both(20) {
         let cast = df

@@ -94,9 +94,9 @@ impl CustomDialog {
         self
     }
 
-    /// Puts a new column at `at`.
-    pub fn with_at(mut self, at: usize) -> Self {
-        self.at = Some(at);
+    /// Puts a new column at `at` (`None`: at the end).
+    pub fn with_at(mut self, at: Option<usize>) -> Self {
+        self.at = at;
         self
     }
 
@@ -111,10 +111,15 @@ impl CustomDialog {
                 condition: self.formula(),
             };
         }
+        let name = self.name.trim();
+        // The end is the default; a column replaced keeps its place.
+        let new = self.schema.index_of(name).is_err();
+        let at = self.at.filter(|&at| new && at < self.schema.fields().len());
         Op::ApplyFormula {
-            name: self.name.trim().to_owned(),
+            name: name.to_owned(),
             formula: self.formula(),
             invalid: self.invalid,
+            at,
         }
     }
 
@@ -272,22 +277,7 @@ impl StepDialog for CustomDialog {
         let StepMessage::Custom(message) = message else {
             return None;
         };
-        let step = CustomDialog::update(self, message)?;
-        let mut steps = vec![step];
-        let name = self.name.trim();
-        if self.filter {
-            return Some(steps);
-        }
-        if let Some(at) = self.at
-            && self.schema.index_of(name).is_err()
-            && at < self.schema.fields().len()
-        {
-            steps.push(Op::MoveColumns {
-                columns: veta_core::Columns::Names(vec![name.to_owned()]),
-                at,
-            });
-        }
-        Some(steps)
+        CustomDialog::update(self, message).map(|step| vec![step])
     }
 
     fn cancels(&self, message: &StepMessage) -> bool {

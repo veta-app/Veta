@@ -93,8 +93,9 @@ fn step_editor(step: &Op) -> Option<StepEditor> {
             name,
             formula,
             invalid,
+            at,
         } => {
-            let step = (name, formula, invalid);
+            let step = (name, formula, invalid, at);
             Box::new(move |app, id, i| app.open_custom_dialog(id, Some((i, step)), None))
         }
         Op::CombineColumns { columns, name } => {

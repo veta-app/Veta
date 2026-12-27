@@ -1,7 +1,6 @@
 # Formula columns: a new column from others, written in the Formula dialog;
 # mistakes are reported in the dialog, which stays open.
-# Notes: each column adds an "Added" and a "Moved" step (#316); decimal
-# products are exact decimals (#306).
+# Notes: decimal products are exact decimals (#306).
 $ open sales.parquet
 
 $ click CustomColumn
@@ -27,7 +26,6 @@ row │ order_id │ total          │ day        │ region │ product │ qt
 
 $ steps
 0. Added column total = [qty] * [unit_price]
-1. Moved column total
 
 # Nulls: a null discount gives a null net, unless filled.
 $ click CustomColumn
@@ -94,15 +92,10 @@ row │ order_id │ month │ label           │ net_or_full    │ net       
 
 $ steps
 0. Added column total = [qty] * [unit_price]
-1. Moved column total
-2. Added column net = [total] * (1 - [discount])
-3. Moved column net
-4. Added column net_or_full = [total] * (1 - fill_null([discount], 0))
-5. Moved column net_or_full
-6. Added column label = [region] & " / " & [product]
-7. Moved column label
-8. Added column month = month([day])
-9. Moved column month
+1. Added column net = [total] * (1 - [discount])
+2. Added column net_or_full = [total] * (1 - fill_null([discount], 0))
+3. Added column label = [region] & " / " & [product]
+4. Added column month = month([day])
 
 # Mistakes: an unknown column, a type mismatch, a broken formula.
 $ click CustomColumn

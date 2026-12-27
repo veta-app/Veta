@@ -600,6 +600,8 @@ fn custom_duplicate_and_index_columns() {
     let _ = app.update(Message::Step(StepMessage::Custom(CustomMessage::Apply)));
     assert!(app.dialog.is_none());
     assert_eq!(names(&app), ["id", "name", "score", "double", "flag"]);
+    let steps = |app: &App| app.workbook.get(id).unwrap().steps().len();
+    assert_eq!(steps(&app), 1, "one step (#316)");
 
     let _ = app.update(Message::Action(Action::DuplicateColumn));
     let _ = app.update(Message::Action(Action::DuplicateColumn));
@@ -615,4 +617,39 @@ fn custom_duplicate_and_index_columns() {
     )));
     let _ = app.update(Message::Step(StepMessage::Custom(CustomMessage::Apply)));
     assert_eq!(schema(&app).field(3 + 2).data_type(), &DataType::Utf8);
+    assert_eq!(steps(&app), 4);
+}
+
+#[test]
+fn moves_of_a_column_are_one_step() {
+    let dir = TempDir::new();
+    let path = dir.join("m.parquet");
+    fixtures::mixed_settings(&path);
+    let mut app = app_with(&[&path]);
+    let id = app.tabs[0].id;
+    let names = |app: &App| app.column_names(id, 0..4);
+    let steps = |app: &App| app.workbook.get(id).unwrap().steps().len();
+    let drag = |app: &mut App, from, to| {
+        let _ = app.update(Message::Grid(id, GridEvent::MoveColumn { from, to }));
+    };
+    assert_eq!(names(&app), ["id", "name", "score", "flag"]);
+
+    drag(&mut app, 2, 0);
+    let _ = app.update(Message::Action(Action::MoveColumnRight));
+    assert_eq!(names(&app), ["id", "score", "name", "flag"]);
+    assert_eq!(steps(&app), 1, "the same step (#339)");
+    // Back where it was: no step.
+    let _ = app.update(Message::Action(Action::MoveColumnRight));
+    assert_eq!(names(&app), ["id", "name", "score", "flag"]);
+    assert_eq!(steps(&app), 0);
+    // Each move is undone alone.
+    let _ = app.update(Message::Action(Action::Undo));
+    assert_eq!(names(&app), ["id", "score", "name", "flag"]);
+    let _ = app.update(Message::Action(Action::Undo));
+    assert_eq!(names(&app), ["score", "id", "name", "flag"]);
+    assert_eq!(steps(&app), 1);
+    // Another column's move is a step of its own.
+    drag(&mut app, 3, 1);
+    assert_eq!(names(&app), ["score", "flag", "id", "name"]);
+    assert_eq!(steps(&app), 2);
 }

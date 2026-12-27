@@ -4,7 +4,7 @@
 # and columns as the app shows.
 
 $ apply app-sales-recipe.json sales.parquet -o east.parquet
-Applied 6 steps; saved east.parquet
+Applied 5 steps; saved east.parquet
 
 $ head east.parquet -n 4
 order_id │ day        │ region │          total │ item    │   qty │    unit_price │       discount │ placed_at

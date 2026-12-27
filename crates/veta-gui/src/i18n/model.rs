@@ -220,9 +220,9 @@ pub fn step_name(step: &Op) -> String {
             [(from, to)] => tr_with("ST_STEP_RENAME_COLUMN", &[("from", from), ("to", to)]),
             _ => tr_with("ST_STEP_RENAME_COLUMNS", &[("n", &names.len())]),
         },
-        Op::MoveColumns { columns, .. } => tr_with(
+        Op::MoveColumns { columns, at } => tr_with(
             "ST_STEP_MOVE_COLUMNS",
-            &[("columns", &columns_text(columns))],
+            &[("columns", &columns_text(columns)), ("at", at)],
         ),
         Op::ReorderColumns { .. } => tr("ST_STEP_REORDER_COLUMNS"),
         Op::Filter { condition } => tr_with("ST_STEP_FILTER_KEPT", &[("conditions", condition)]),

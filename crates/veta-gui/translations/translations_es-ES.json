@@ -1295,7 +1295,7 @@
   "ST_STEP_METADATA_COLUMN": "Cambiados los metadatos de la columna {column}",
   "ST_STEP_METADATA_COLUMNS": "Cambiados los metadatos de {n} columnas",
   "ST_STEP_METADATA_FILE_AND_COLUMNS": "Cambiados los metadatos del archivo y de las columnas",
-  "ST_STEP_MOVE_COLUMNS": "Movido: {columns}",
+  "ST_STEP_MOVE_COLUMNS": "Movido: {columns} a la posición {at}",
   "ST_STEP_N_COLUMNS": "{n} columnas",
   "ST_STEP_ONE_COLUMN": "1 columna",
   "ST_STEP_OR": "o",

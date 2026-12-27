@@ -269,7 +269,8 @@ fn written_as_methods() {
         Op::ApplyFormula {
             name: "n".into(),
             formula: "id * 2".into(),
-            invalid: Invalid::Nan
+            invalid: Invalid::Nan,
+            at: None,
         }
     );
     assert_eq!(

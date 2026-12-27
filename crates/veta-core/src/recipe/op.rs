@@ -79,6 +79,9 @@ pub enum Op {
         formula: String,
         #[serde(default)]
         invalid: Invalid,
+        /// Where a new column goes; `None`: at the end.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<usize>,
     },
     Cast {
         column: String,
@@ -274,7 +277,14 @@ impl Op {
                 name,
                 formula,
                 invalid,
-            } => df.apply_formula(name, parse(formula, &schema)?, *invalid),
+                at,
+            } => {
+                let expr = parse(formula, &schema)?;
+                match at {
+                    Some(at) => df.insert_formula(name, expr, *at, *invalid),
+                    None => df.apply_formula(name, expr, *invalid),
+                }
+            }
             Op::Cast {
                 column,
                 to,

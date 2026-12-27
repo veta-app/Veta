@@ -45,15 +45,14 @@ row │ order_id │ day        │ region │ product │ qty   │ unit_price 
 2   │ 1022     │ 2026-03-06 │ East   │ Paper   │ 8     │ 4.99          │ 0.10           │ Initech  │ 2026-01-12T13:02:00Z
 (40 rows)
 
-# A new change after an undo drops what could be redone. Two moves give two
-# steps that don't say where (#339).
+# A new change after an undo drops what could be redone. Two moves of a
+# column are one step (#339).
 $ key Ctrl+Z
 $ select 0 customer
 $ click MoveColumnLeft
 $ click MoveColumnLeft
 $ steps
-0. Moved column customer
-1. Moved column customer
+0. Moved column customer to position 5
 $! click Redo
 Redo is greyed out
 $ show 0-1
@@ -68,9 +67,8 @@ row │ order_id │ day        │ region │ product │ qty   │ customer �
 $ select 0 discount
 $ click FillUp
 $ steps
-0. Moved column customer
-1. Moved column customer
-2. Filled up discount
+0. Moved column customer to position 5
+1. Filled up discount
 $ show 4-6
 row │ order_id │ day        │ region │ product │ qty   │ customer │ unit_price    │ discount       │ placed_at
     │ int64    │ date       │ string │ string  │ int32 │ string   │ decimal(8, 2) │ decimal(22, 2) │ timestamp[us, UTC]
@@ -107,11 +105,10 @@ row │ region │ product │ qty   │ note
 2   │ West   │ Folder  │ 4     │ null
 (40 rows)
 $ steps
-0. Moved column customer
-1. Moved column customer
-2. Filled up discount
-3. Kept 3 columns
-4. Added column note (string)
+0. Moved column customer to position 5
+1. Filled up discount
+2. Kept 3 columns
+3. Added column note (string)
 
 # Undo all the way back: the file as opened, and nothing left to undo.
 $ key Ctrl+Z

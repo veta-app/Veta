@@ -7,6 +7,10 @@ use veta_core::transforms::cast::Cast;
 use veta_core::transforms::split::{Merge, Split};
 use veta_core::transforms::text::Replace;
 
+/// A formula step's settings: name, formula, what invalid values become,
+/// and a new column's place.
+type FormulaStep = (String, String, veta_core::Invalid, Option<usize>);
+
 impl App {
     /// Messages of the choose-columns dialog.
     pub(crate) fn columns_message(&mut self, message: Message) -> Task<Message> {
@@ -87,6 +91,7 @@ impl App {
                             name,
                             formula: "row()".into(),
                             invalid: veta_core::Invalid::default(),
+                            at: None,
                         }),
                     );
                 }
@@ -169,13 +174,13 @@ impl App {
             .collect()
     }
 
-    /// Opens the custom column dialog (with `expression`), or the formula
-    /// step at `index` (given its name, formula and what invalid values
-    /// become).
+    /// Opens the custom column dialog for a new column at `at` (by default
+    /// after the selection), or the formula step at an index (given its
+    /// name, formula, what invalid values become and place).
     pub(crate) fn open_custom_dialog(
         &mut self,
         id: DocumentId,
-        step: Option<(usize, (String, String, veta_core::Invalid))>,
+        step: Option<(usize, FormulaStep)>,
         at: Option<usize>,
     ) -> Task<Message> {
         let Some(doc) = self.workbook.get(id) else {
@@ -186,8 +191,9 @@ impl App {
             return Task::none();
         };
         let (replace, dialog) = match step {
-            Some((i, (name, formula, invalid))) => {
-                (Some(i), CustomDialog::new(schema, name, formula, invalid))
+            Some((i, (name, formula, invalid, at))) => {
+                let dialog = CustomDialog::new(schema, name, formula, invalid);
+                (Some(i), dialog.with_at(at))
             }
             None => {
                 let name = self.unique_name(id, &tr("ST_COLUMN_NAME_CUSTOM"));
@@ -196,7 +202,7 @@ impl App {
                         .map_or(schema.fields().len(), |c| c.end)
                 });
                 let dialog = CustomDialog::new(schema, name, String::new(), Default::default());
-                (None, dialog.with_at(at))
+                (None, dialog.with_at(Some(at)))
             }
         };
         let dialog = self.with_preview(id, dialog, level);
@@ -219,18 +225,13 @@ impl App {
         };
         let name = self.unique_name(id, &tr_with("ST_COLUMN_NAME_COPY", &[("column", &column)]));
         let at = range.start + 1;
-        let steps = vec![
-            Op::ApplyFormula {
-                name: name.clone(),
-                formula: veta_core::expr::column_ref(&column),
-                invalid: veta_core::Invalid::default(),
-            },
-            Op::MoveColumns {
-                columns: veta_core::Columns::Names(vec![name]),
-                at,
-            },
-        ];
-        self.execute(id, Command::AppendSteps(steps));
+        let copy = Op::ApplyFormula {
+            name,
+            formula: veta_core::expr::column_ref(&column),
+            invalid: veta_core::Invalid::default(),
+            at: Some(at),
+        };
+        self.execute(id, Command::AddStep(copy));
     }
 
     /// `base`, or `base 2`, `base 3`… if a column already has that name.
@@ -559,10 +560,10 @@ impl App {
         if let Some(name) = self.column_names(id, from..from + 1).pop()
             && self.execute(
                 id,
-                Command::AddStep(Op::MoveColumns {
-                    columns: veta_core::Columns::Names(vec![name]),
+                Command::MoveColumn {
+                    column: name,
                     at: to,
-                }),
+                },
             )
         {
             self.select_columns(id, to..to + 1);
