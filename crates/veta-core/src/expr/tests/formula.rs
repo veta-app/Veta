@@ -137,6 +137,10 @@ fn errors_point_at_their_place() {
         (ErrorCode::UnknownFunction, "4".into())
     );
     assert_eq!(
+        error("1 + average(b)"),
+        (ErrorCode::UnknownFunctionLike, "4".into())
+    );
+    assert_eq!(
         error("round(b, 1, 2)"),
         (ErrorCode::FormulaUsage, "0".into())
     );

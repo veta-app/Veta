@@ -171,6 +171,7 @@
   "ERR_UNEXPECTED_NESTED_SCHEMA": "unexpected nested schema",
   "ERR_UNIQUE_UNSUPPORTED": "rows can't be compared on these columns",
   "ERR_UNKNOWN_FUNCTION": "unknown function {function}",
+  "ERR_UNKNOWN_FUNCTION_LIKE": "unknown function {function}; did you mean {like}?",
   "ERR_VALUE_NOT_LIST": "that value is not a list",
   "ERR_VALUE_NOT_MAP": "that value is not a map",
   "ERR_WORKER_FAILED": "a worker thread failed",

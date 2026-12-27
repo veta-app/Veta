@@ -106,7 +106,8 @@ veta-core/src/
                          structs.rs (.field, structs::of),
                          formula/ (text: syntax.rs reads it, lower.rs
                          and functions.rs turn it into an Expr,
-                         print.rs writes one back),
+                         print.rs writes one back, suggest.rs finds the
+                         function a wrong name meant),
                          tests/ (one file per module)
   model/                 file metadata and writer settings
   transforms/            kernels the operations call: cast/, sort/ (in

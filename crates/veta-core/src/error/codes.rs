@@ -197,6 +197,7 @@ error_codes! {
     UnexpectedNestedSchema => "unexpected nested schema",
     UniqueUnsupported => "rows can't be compared on these columns",
     UnknownFunction => "unknown function {function}",
+    UnknownFunctionLike => "unknown function {function}; did you mean {like}?",
     ValueNotList => "that value is not a list",
     ValueNotMap => "that value is not a map",
     WorkerFailed => "a worker thread failed",

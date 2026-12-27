@@ -171,6 +171,7 @@
   "ERR_UNEXPECTED_NESTED_SCHEMA": "esquema anidado inesperado",
   "ERR_UNIQUE_UNSUPPORTED": "las filas no se pueden comparar en estas columnas",
   "ERR_UNKNOWN_FUNCTION": "función desconocida {function}",
+  "ERR_UNKNOWN_FUNCTION_LIKE": "función desconocida {function}; ¿querías decir {like}?",
   "ERR_VALUE_NOT_LIST": "ese valor no es una lista",
   "ERR_VALUE_NOT_MAP": "ese valor no es un mapa",
   "ERR_WORKER_FAILED": "falló un hilo de trabajo",

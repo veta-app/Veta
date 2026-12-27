@@ -33,6 +33,7 @@
 mod functions;
 mod lower;
 mod print;
+mod suggest;
 mod syntax;
 
 use std::sync::Arc;

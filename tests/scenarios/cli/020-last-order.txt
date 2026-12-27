@@ -30,6 +30,7 @@ placed_at: timestamp[us, UTC]
 $! apply last-order.json last.parquet
 veta-cli: recipe step 0: at character 1: no column named "region"
 
-# A spreadsheet habit: ISNULL instead of is_null; no hint (#333).
+# A spreadsheet habit: ISNULL instead of is_null; the error says which name
+# to use (#333).
 $! apply excel-names-recipe.json sales.parquet
-veta-cli: recipe step 0: at character 4: unknown function ISNULL
+veta-cli: recipe step 0: at character 4: unknown function ISNULL; did you mean is_null?
