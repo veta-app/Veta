@@ -116,8 +116,8 @@ column_5: string
 column_6: string
 column_7: string
 
-# JSON: one object per row; dates are written as text and come back as dates
-# (#325).
+# JSON: one object per row. It has no dates: they are written as text and
+# come back as text, unless told (#375).
 $ convert-file people.parquet people.json
 Wrote 12 rows to people.json
 
@@ -130,12 +130,25 @@ name: string
 city: string
 age: int64
 score: float64
-joined: date
+joined: string
 active: bool
 
-# Less common types through NDJSON: widths are lost, uint64 max comes back
-# exact and timestamps with an offset in UTC (#325); times and durations stay
-# text.
+$ convert-file people.json dates.parquet --type joined=date
+Saved dates.parquet
+
+$ head dates.parquet -n 2
+   id │ name   │ city   │   age │   score │ joined     │ active
+int64 │ string │ string │ int64 │ float64 │ date       │ bool
+──────┼────────┼────────┼───────┼─────────┼────────────┼───────
+    1 │ Ana    │ Madrid │    34 │     7.5 │ 2021-03-14 │ true
+    2 │ Ben    │ Paris  │    28 │     6.0 │ 2022-07-01 │ false
+(2 of 12 rows)
+
+$! convert-file people.json dates.parquet --type name=date
+veta-cli: "Ana" in column name is not a valid date
+
+# Less common types through NDJSON: widths are lost, and uint64 max comes back
+# exact (#325); dates, times and durations are text.
 $ convert-file types.parquet types.ndjson
 Wrote 4 rows to types.ndjson
 
@@ -156,8 +169,8 @@ f32: float64
 dec: float64
 time: string
 dur: string
-ts_tz: timestamp[s, UTC]
-ts_ms: timestamp[s]
+ts_tz: string
+ts_ms: string
 bin: string
 big_text: string
 dict: string
@@ -187,7 +200,7 @@ Saved from-txt.parquet
 
 $ head from-txt.parquet -n 2
    id │ name   │ city   │   age │   score │ joined     │ active
-int64 │ string │ string │ int64 │ float64 │ date       │ bool
+int64 │ string │ string │ int64 │ float64 │ string     │ bool
 ──────┼────────┼────────┼───────┼─────────┼────────────┼───────
     1 │ Ana    │ Madrid │    34 │     7.5 │ 2021-03-14 │ true
     2 │ Ben    │ Paris  │    28 │     6.0 │ 2022-07-01 │ false

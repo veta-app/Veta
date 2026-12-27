@@ -482,9 +482,10 @@ command's steps and writes the result (to a temporary file renamed over the
 original). `stats` gives exact statistics from `describe()` (count is of
 values, nulls apart). Recipes are version 2 (see "Step lists and recipes");
 a step that fails stops `apply-recipe`, naming it, before anything is written.
-`convert-file` reads a CSV as text and never guesses types: `--type` and
-`--types` give them (decision 146), with `--decimal`, `--thousands` and
-`--date-format` saying how the CSV writes its numbers and dates. A types file
+`convert-file` reads a CSV, and dates in JSON, as text and never guesses
+types: `--type` and `--types` give them (decisions 146 and 147), with
+`--decimal`, `--thousands` and `--date-format` saying how the file writes its
+numbers and dates. A types file
 (`recipe::types_from_json`) holds the type of each column, alone or with how
 it is written; a value that doesn't fit stops the command unless the file
 says otherwise:

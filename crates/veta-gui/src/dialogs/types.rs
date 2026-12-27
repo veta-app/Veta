@@ -5,7 +5,7 @@ use super::*;
 use iced::widget::column;
 
 /// Types offered for each column.
-const TYPES: [CastTarget; 9] = [
+const TYPES: [CastTarget; 10] = [
     CastTarget::Text,
     CastTarget::Int64,
     CastTarget::Int32,
@@ -14,13 +14,14 @@ const TYPES: [CastTarget; 9] = [
     CastTarget::Boolean,
     CastTarget::Date,
     CastTarget::Timestamp,
+    CastTarget::TimestampUtc,
     CastTarget::Time,
 ];
 
 /// Rows shown in the preview.
 const PREVIEW_ROWS: usize = 12;
 /// Width of a column in the preview.
-const COLUMN_WIDTH: f32 = 150.0;
+const COLUMN_WIDTH: f32 = 180.0;
 
 /// Decimal separators, for the pick lists.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -238,10 +239,21 @@ impl TypesDialog {
             let choice = TYPES
                 .into_iter()
                 .find(|t| t.data_type().as_ref() == Some(data_type));
-            let types = pick_list(TYPES, choice, move |t| TypesMessage::Type(i, t))
-                .placeholder(type_name(data_type))
-                .text_size(12)
-                .width(COLUMN_WIDTH);
+            let types: Element<'_, TypesMessage> = match field.data_type().is_nested() {
+                // None of the types offered is for them.
+                true => container(one_line(
+                    text(type_name(data_type))
+                        .size(crate::fonts::scaled(12.0))
+                        .color(tokens.muted_text),
+                ))
+                .padding([6, 0])
+                .into(),
+                false => pick_list(TYPES, choice, move |t| TypesMessage::Type(i, t))
+                    .placeholder(type_name(data_type))
+                    .text_size(12)
+                    .width(COLUMN_WIDTH)
+                    .into(),
+            };
             let note = match failures.get(i) {
                 Some(&n) if n > 0 => tr_count("ST_DLG_IMPORT_DONT_FIT", n as i64, &[]),
                 _ => " ".into(),
@@ -269,11 +281,8 @@ impl TypesDialog {
                             Some(v) => (v, tokens.text),
                             None => ("null".into(), tokens.muted_text),
                         };
-                        text(value)
-                            .size(crate::fonts::scaled(12.0))
-                            .color(color)
-                            .width(COLUMN_WIDTH)
-                            .into()
+                        let value = text(value).size(crate::fonts::scaled(12.0)).color(color);
+                        one_line(value)
                     });
                     table = table.push(row(cells).spacing(6));
                 }
@@ -326,6 +335,14 @@ impl TypesDialog {
             .spacing(14)
             .into()
     }
+}
+
+/// `value` cut where its column of the preview ends.
+fn one_line<'a>(value: iced::widget::Text<'a>) -> Element<'a, TypesMessage> {
+    container(value.wrapping(iced::widget::text::Wrapping::None))
+        .width(COLUMN_WIDTH)
+        .clip(true)
+        .into()
 }
 
 /// Whether values of type `to` are read with a date format.

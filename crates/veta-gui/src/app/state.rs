@@ -48,6 +48,8 @@ pub(crate) struct App {
     pub(crate) side_tab: SideTab,
     /// Files currently being opened in the background.
     pub(crate) opening: Vec<PathBuf>,
+    /// Files to ask about when the open dialog closes.
+    pub(crate) to_import: Vec<PathBuf>,
     /// The place in the tab order of each file being opened: files given
     /// together get their tabs in the order given, whichever is read first
     /// (#329).

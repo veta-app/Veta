@@ -17,7 +17,8 @@ use veta_core::arrow::array::{ArrayRef, RecordBatch};
 use veta_core::arrow::datatypes::SchemaRef;
 use veta_core::arrow::datatypes::{DataType, TimeUnit};
 use veta_core::convert::{
-    CsvExportOptions, CsvOptions, ExportFormat, TextEncoding, guess_csv_types, preview_csv,
+    CsvExportOptions, CsvOptions, ExportFormat, ImportFormat, TextEncoding, guess_csv_types,
+    guess_json_types, preview_csv, preview_json,
 };
 use veta_core::display::type_name;
 use veta_core::io::ARROW_SCHEMA_KEY;

@@ -37,8 +37,8 @@ pub use encoding::TextEncoding;
 use encoding::*;
 pub(crate) use export::write_export;
 pub(crate) use guess::{Wholes, offset_type};
-pub use json::preview_json;
 pub(crate) use json::read_json_data;
+pub use json::{guess_json_types, preview_json};
 
 /// Rows per batch when reading or writing.
 const BATCH_ROWS: usize = 64 * 1024;

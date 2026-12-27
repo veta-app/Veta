@@ -1,9 +1,9 @@
 # nested.parquet through JSON and JSON lines and back: which types come
 # back as they were, and CSV, which gets nested values as JSON text.
-# JSON has no types of its own, so reading it back guesses: int32 comes
-# back as int64, the fixed-size list as a list, and the map as a struct
-# with a field for every key seen (a, b, c; an empty map becomes all
-# nulls). See also #325.
+# JSON only tells numbers, texts, true and false apart: int32 comes back as
+# int64, the fixed-size list as a list, and the map as a struct with a field
+# for every key seen (a, b, c; an empty map becomes all nulls). See also
+# #325.
 $ convert-file nested.parquet nested.json
 Wrote 6 rows to nested.json
 $ convert-file nested.json back.parquet
@@ -64,3 +64,39 @@ veta-cli: "["new","vip"]" in column tags is not a valid list<int64>
 
 $ convert-file nested.ndjson typed.parquet --type point=list<float32>
 Saved typed.parquet
+
+# Dates inside a struct are text too, unless told.
+$ convert-file signups.ndjson signups.parquet
+Saved signups.parquet
+
+$ schema signups.parquet
+id: int64
+name: string
+joined: string
+seen: string
+born: string
+plan: struct
+  name: string
+  until: string
+
+$ convert-file signups.ndjson signups.parquet --type "plan=struct<name: string, until: date>" --type seen=timestamp[us,UTC]
+Saved signups.parquet
+
+$ schema signups.parquet
+id: int64
+name: string
+joined: string
+seen: timestamp[us, UTC]
+born: string
+plan: struct
+  name: string
+  until: date
+
+$ head signups.parquet
+   id │ name   │ joined     │ seen                     │ born       │ plan
+int64 │ string │ string     │ timestamp[us, UTC]       │ string     │ struct<name: string, until: date>
+──────┼────────┼────────────┼──────────────────────────┼────────────┼────────────────────────────────────
+    1 │ Ana    │ 2026-01-05 │ 2026-03-01T09:30:00Z     │ 14/03/1990 │ {"name":"pro","until":"2027-01-05"}
+    2 │ Ben    │ 2026-01-07 │ 2026-03-02T17:05:10.500Z │ 01/07/1985 │ {"name":"free","until":null}
+    3 │ Carla  │ null       │ null                     │ 31/12/2001 │ null
+    4 │ Dan    │ 2026-02-11 │ 2026-02-28T00:00:00Z     │ 09/09/1979 │ {"name":"pro","until":"2026-08-11"}

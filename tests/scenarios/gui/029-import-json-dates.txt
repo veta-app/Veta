@@ -1,0 +1,81 @@
+# JSON has no dates, only text. When every text of a column reads as a date,
+# the app asks before making it one; the rest is read as it is (#375).
+$ open signups.ndjson
+
+$ status
+title: Veta
+import: decimal '.', dates ISO, types int64, string, date, timestamp[us, UTC], string, struct<name: string, until: string>
+dialog: Import
+
+$ ok
+
+$ show
+row │ id    │ name   │ joined     │ seen                     │ born       │ plan
+    │ int64 │ string │ date       │ timestamp[us, UTC]       │ string     │ struct<name: string, until: string>
+0   │ ▸1    │ Ana    │ 2026-01-05 │ 2026-03-01T09:30:00Z     │ 14/03/1990 │ {name: pro, until: 2027-01-05}
+1   │ 2     │ Ben    │ 2026-01-07 │ 2026-03-02T17:05:10.500Z │ 01/07/1985 │ {name: free, until: null}
+2   │ 3     │ Carla  │ null       │ null                     │ 31/12/2001 │ null
+3   │ 4     │ Dan    │ 2026-02-11 │ 2026-02-28T00:00:00Z     │ 09/09/1979 │ {name: pro, until: 2026-08-11}
+(4 rows)
+
+$ steps
+0. Changed the types of 2 columns
+   joined → date
+   seen → timestamp[us, UTC]
+
+# Before that step, the text as in the file.
+$ preview-step source
+
+$ show
+row │ id    │ name   │ joined     │ seen                        │ born       │ plan
+    │ int64 │ string │ string     │ string                      │ string     │ struct<name: string, until: string>
+0   │ ▸1    │ Ana    │ 2026-01-05 │ 2026-03-01T09:30:00Z        │ 14/03/1990 │ {name: pro, until: 2027-01-05}
+1   │ 2     │ Ben    │ 2026-01-07 │ 2026-03-02T18:05:10.5+01:00 │ 01/07/1985 │ {name: free, until: null}
+2   │ 3     │ Carla  │ null       │ null                        │ 31/12/2001 │ null
+3   │ 4     │ Dan    │ 2026-02-11 │ 2026-02-28T00:00:00Z        │ 09/09/1979 │ {name: pro, until: 2026-08-11}
+(4 rows)
+
+$ preview-step 0
+
+# Undone, it is text again, with nothing else to undo.
+$ click Undo
+
+$ show 0-1
+row │ id    │ name   │ joined     │ seen                        │ born       │ plan
+    │ int64 │ string │ string     │ string                      │ string     │ struct<name: string, until: string>
+0   │ ▸1    │ Ana    │ 2026-01-05 │ 2026-03-01T09:30:00Z        │ 14/03/1990 │ {name: pro, until: 2027-01-05}
+1   │ 2     │ Ben    │ 2026-01-07 │ 2026-03-02T18:05:10.5+01:00 │ 01/07/1985 │ {name: free, until: null}
+(4 rows)
+
+$ steps
+
+# Kept as text in the dialog: no step for them. Dates written in another way
+# are never guessed; their type and format can be given.
+$ open signups.ndjson
+
+$ fill 3 type Text
+
+$ fill 4 type Text
+
+$ fill 5 type Date
+
+$ fill date-format %d/%m/%Y
+
+$ status
+title: ● signups.ndjson — Veta
+rows: 4, columns: 6
+import: decimal '.', dates %d/%m/%Y, types int64, string, string, string, date, struct<name: string, until: string>
+dialog: Import
+
+$ ok
+
+$ show 0-1
+row │ id    │ name   │ joined     │ seen                        │ born       │ plan
+    │ int64 │ string │ string     │ string                      │ date       │ struct<name: string, until: string>
+0   │ ▸1    │ Ana    │ 2026-01-05 │ 2026-03-01T09:30:00Z        │ 1990-03-14 │ {name: pro, until: 2027-01-05}
+1   │ 2     │ Ben    │ 2026-01-07 │ 2026-03-02T18:05:10.5+01:00 │ 1985-07-01 │ {name: free, until: null}
+(4 rows)
+
+$ steps
+0. Changed the type of 1 column
+   born → date

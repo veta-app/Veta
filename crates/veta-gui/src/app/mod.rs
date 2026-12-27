@@ -267,6 +267,7 @@ impl App {
             show_side_pane: true,
             side_tab: SideTab::default(),
             opening: Vec::new(),
+            to_import: Vec::new(),
             open_order: Default::default(),
             next_order: 0,
             errors: startup.errors,
@@ -427,6 +428,10 @@ impl App {
         }
         let dialog = self.dialog.as_ref().map(std::mem::discriminant);
         let mut task = self.handle(message);
+        if self.dialog.is_none() && !self.to_import.is_empty() {
+            let files = std::mem::take(&mut self.to_import);
+            task = Task::batch([task, self.open(files)]);
+        }
         if self.dialog.as_ref().map(std::mem::discriminant) != dialog {
             match &self.dialog {
                 Some(open) => log::info!("dialog {} open", open.name()),

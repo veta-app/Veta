@@ -299,6 +299,56 @@ fn import_csv_and_json_then_save_as_parquet() {
 }
 
 #[test]
+fn json_dates_are_asked_about_one_file_at_a_time() {
+    let dir = TempDir::new();
+    let file = |name: &str, text: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        path
+    };
+    let dated = file("dated.json", r#"[{"n": 1, "day": "2026-01-05"}]"#);
+    let csv = file("a.csv", "a\n1\n");
+    let plain = file("plain.json", r#"[{"day": "05/01/2026"}]"#);
+    let mut app = app();
+    let files = vec![dated.clone(), csv.clone(), plain.clone()];
+    let _ = app.update(Message::FilesPicked(files));
+    // A date in another format is text: nothing to ask.
+    assert_eq!(app.opening, [plain]);
+    let asked = |app: &App| match &app.dialog {
+        Some(Dialog::Import(dialog)) => Some((dialog.path.clone(), dialog.source())),
+        _ => None,
+    };
+    let (path, source) = asked(&app).unwrap();
+    let ImportSource::Json { casts } = &source else {
+        panic!("{source:?}")
+    };
+    assert_eq!((&path, casts.len()), (&dated, 1));
+    assert_eq!(casts[0].column, "day");
+    let _ = app.update(Message::Import(ImportMessage::Import));
+    assert!(app.opening.contains(&dated));
+    // Then the next one; cancelled, nothing is left to ask.
+    assert_eq!(asked(&app).unwrap().0, csv);
+    let _ = app.update(Message::Import(ImportMessage::Cancel));
+    assert!(app.dialog.is_none() && app.to_import.is_empty());
+
+    // Accepted, the dates are a step; without it they are the file's text.
+    import_csv(&mut app, &dated, source);
+    let doc = app.workbook.get(app.tabs[0].id).unwrap();
+    let types = |doc: &Document| -> Vec<String> {
+        let schema = doc.schema();
+        let types = schema.fields().iter().map(|f| f.data_type());
+        types.map(veta_core::display::type_name).collect()
+    };
+    assert_eq!(
+        (doc.steps().len(), types(doc)),
+        (1, vec!["int64".into(), "date".into()])
+    );
+    let _ = app.update(Message::Action(Action::Undo));
+    let doc = app.workbook.get(app.tabs[0].id).unwrap();
+    assert_eq!(types(doc), ["int64", "string"]);
+}
+
+#[test]
 fn csv_quote_and_custom_separator() {
     let dir = TempDir::new();
     let csv = dir.join("q.txt");

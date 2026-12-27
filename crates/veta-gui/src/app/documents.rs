@@ -282,22 +282,29 @@ impl App {
                 ));
                 continue;
             }
-            let format = veta_core::convert::ImportFormat::from_path(&path);
-            if format == Some(veta_core::convert::ImportFormat::Csv) {
-                // Asks how to read it; one dialog at a time.
-                if self.dialog.is_none() {
-                    self.edit = None;
-                    self.dialog = Some(Dialog::Import(ImportDialog::new(path)));
+            let imported = veta_core::convert::ImportFormat::from_path(&path).is_some();
+            if imported {
+                let dialog = ImportDialog::new(path.clone());
+                if dialog.asks() {
+                    // One dialog at a time: the others follow it.
+                    match self.dialog.is_none() {
+                        true => {
+                            self.edit = None;
+                            self.dialog = Some(Dialog::Import(dialog));
+                        }
+                        false if self.to_import.contains(&path) => {}
+                        false => self.to_import.push(path),
+                    }
+                    continue;
                 }
-                continue;
             }
             self.opening.push(path.clone());
             let order = self.take_order();
             self.open_order.insert(path.clone(), order);
             let worker_path = path.clone();
-            if format == Some(veta_core::convert::ImportFormat::Json) {
+            if imported {
                 let label = tr_with("ST_MSG_IMPORTING", &[("name", &file_label(&path))]);
-                let job = self.import_job(worker_path, ImportSource::Json);
+                let job = self.import_job(worker_path, ImportSource::Json { casts: Vec::new() });
                 tasks.push(self.start_transfer(
                     Some(path.clone()),
                     label,

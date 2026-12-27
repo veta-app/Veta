@@ -185,12 +185,17 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
                     app.active = Some(id);
                     continue;
                 }
-                // JSON is imported, as the app does (CSV goes through the
-                // Import dialog: `import`).
+                // JSON is imported, as the app does: in the background, or
+                // through the Import dialog if it has something to ask (as
+                // CSV: `import`).
                 let json = veta_core::convert::ImportFormat::from_path(&path)
                     == Some(veta_core::convert::ImportFormat::Json);
+                if json && ImportDialog::new(path.clone()).asks() {
+                    let _ = app.update(Message::FilesPicked(vec![path]));
+                    continue;
+                }
                 let result = if json {
-                    app.import_job(path.clone(), ImportSource::Json)
+                    app.import_job(path.clone(), ImportSource::Json { casts: Vec::new() })
                         .run(&mut |_| true)
                         .map(|(doc, _)| Loaded::new(doc))
                 } else {
@@ -1182,14 +1187,15 @@ fn status(app: &App) -> String {
     }
     if let Some(Dialog::Import(dialog)) = &app.dialog {
         // How the dialog will read the file, as it guessed or was told.
-        let o = dialog.options();
-        let _ = writeln!(
-            out,
-            "import: delimiter {:?}, header {}, {}",
-            o.delimiter as char,
-            o.header,
-            dialog.columns().choices(),
-        );
+        let choices = dialog.columns().choices();
+        let _ = match dialog.source() {
+            ImportSource::Csv { options: o, .. } => writeln!(
+                out,
+                "import: delimiter {:?}, header {}, {choices}",
+                o.delimiter as char, o.header,
+            ),
+            ImportSource::Json { .. } => writeln!(out, "import: {choices}"),
+        };
     }
     if let Some(dialog) = &app.dialog {
         let _ = writeln!(out, "dialog: {}", dialog.name());

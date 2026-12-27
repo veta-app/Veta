@@ -435,7 +435,7 @@ fn guess_follows_most_values_and_separators() {
 }
 
 #[test]
-fn json_dates_and_large_numbers_keep_their_type() {
+fn json_dates_are_text_and_large_numbers_keep_their_digits() {
     let dir = TempDir::new();
     let path = dir.join("types.ndjson");
     std::fs::write(
@@ -460,16 +460,10 @@ fn json_dates_and_large_numbers_keep_their_type() {
         ("sci", "float64"),
         ("mixed", "float64"),
         ("long", "float64"),
-        ("day", "date"),
-        ("at", "timestamp[ms]"),
-        ("utc", "timestamp[s, UTC]"),
-        // Some with an offset, some without: which time isn't known.
-        ("part", "string"),
-        ("both", "timestamp[s]"),
-        // Not a date, or not all of them.
-        ("bad", "string"),
-        ("code", "string"),
-        ("in", "struct<day: date, big: list<uint64>>"),
+        // JSON has no dates: they are text, as in the file (#375).
+        ("day", "string"),
+        ("utc", "string"),
+        ("in", "struct<day: string, big: list<uint64>>"),
     ] {
         assert_eq!(type_of(column), expected, "{column}");
     }
@@ -477,7 +471,35 @@ fn json_dates_and_large_numbers_keep_their_type() {
     assert_eq!(shown[0][0].as_deref(), Some("18446744073709551615"));
     assert_eq!(shown[0][1].as_deref(), Some("-9223372036854775809"));
     let utc = schema.index_of("utc").unwrap();
-    assert_eq!(shown[2][utc].as_deref(), Some("2026-03-29T00:30:00Z"));
+    assert_eq!(shown[2][utc].as_deref(), Some("2026-03-29T01:30:00+01:00"));
+
+    // Guessed, for the app to offer.
+    let guessed = guess_json_types(&path).unwrap();
+    let guess_of = |name: &str| crate::display::type_name(&guessed[schema.index_of(name).unwrap()]);
+    for (column, expected) in [
+        ("u", "uint64"),
+        ("day", "date"),
+        ("at", "timestamp[us]"),
+        ("utc", "timestamp[us, UTC]"),
+        // Some with an offset, some without: which time isn't known.
+        ("part", "string"),
+        ("both", "timestamp[us]"),
+        // Not a date, or not all of them.
+        ("bad", "string"),
+        ("code", "string"),
+        // Not looked into.
+        ("in", "struct<day: string, big: list<uint64>>"),
+    ] {
+        assert_eq!(guess_of(column), expected, "{column}");
+    }
+    // Every value reads as its guessed type.
+    let casts: Vec<Cast> = (schema.fields().iter().zip(&guessed))
+        .filter(|(field, to)| field.data_type() != *to)
+        .map(|(field, to)| Cast::new(field.name(), to.clone(), &CastOptions::default()))
+        .collect();
+    assert_eq!(doc.cast_failures(&casts).unwrap(), [0; 4]);
+    let typed = cells(&doc.cast_columns(casts).unwrap());
+    assert_eq!(typed[2][utc].as_deref(), Some("2026-03-29T00:30:00Z"));
 }
 
 #[test]

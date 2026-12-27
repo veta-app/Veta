@@ -18,6 +18,7 @@ Parquet files were made (pyarrow 26.0.1, DuckDB 2.0.1, Polars 2.2.0).
 | `ventas-types.json` | by hand | the types of `ventas_es.csv`'s columns with how each is written, and an error column |
 | `people-types.json` | by hand | a recipe that gives the columns of `people.parquet`, written as CSV with a decimal comma, their types back |
 | `events.ndjson` | by hand | 4 JSON lines with a nested user object, a list, a null and a key appearing late |
+| `signups.ndjson` | by hand | 4 JSON lines with dates as text: ISO dates, times with offsets, dd/mm/yyyy, and one inside an object |
 | `top-sales.json` | by hand | a recipe for `sales.parquet`: filter, formula column, sort, keep columns |
 | `broken-recipe.json` | by hand | a recipe that names columns `sales.parquet` doesn't have |
 | `clean-messy.json` | by hand | a recipe for `messy.parquet`: trim, title case, replace, lower case, casts with formats, split, rename, fill nulls, drop nulls, sort |

@@ -1,4 +1,4 @@
-//! The types given to columns: those of an imported text file, and what is
+//! The types given to columns: those of an imported file, and what is
 //! made of the values a cast didn't convert, once counted (decisions 102
 //! and 146).
 
@@ -108,7 +108,8 @@ pub(crate) enum ImportSource {
         options: CsvOptions,
         casts: Vec<Cast>,
     },
-    Json,
+    /// Its texts as such, then `casts` as a step of its own.
+    Json { casts: Vec<Cast> },
 }
 
 impl Document {

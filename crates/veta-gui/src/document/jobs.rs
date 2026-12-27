@@ -91,7 +91,7 @@ impl ImportJob {
                     ImportSource::Csv { options, casts } => {
                         (read.read_csv(&self.path, options)?, casts)
                     }
-                    ImportSource::Json => (read.read_json(&self.path)?, Vec::new()),
+                    ImportSource::Json { casts } => (read.read_json(&self.path)?, casts),
                 };
                 let mut document = Document::imported(&self.path, frame);
                 document.set_initial_writer_settings(self.settings);

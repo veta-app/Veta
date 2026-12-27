@@ -14,13 +14,14 @@ pub enum CastTarget {
     Boolean,
     Date,
     Timestamp,
+    TimestampUtc,
     Time,
     /// Any type, typed by name.
     Other,
 }
 
 impl CastTarget {
-    pub const ALL: [CastTarget; 10] = [
+    pub const ALL: [CastTarget; 11] = [
         Self::Text,
         Self::Int64,
         Self::Int32,
@@ -29,6 +30,7 @@ impl CastTarget {
         Self::Boolean,
         Self::Date,
         Self::Timestamp,
+        Self::TimestampUtc,
         Self::Time,
         Self::Other,
     ];
@@ -43,6 +45,7 @@ impl CastTarget {
             Self::Boolean => DataType::Boolean,
             Self::Date => DataType::Date32,
             Self::Timestamp => DataType::Timestamp(TimeUnit::Microsecond, None),
+            Self::TimestampUtc => DataType::Timestamp(TimeUnit::Microsecond, Some("UTC".into())),
             Self::Time => DataType::Time64(TimeUnit::Microsecond),
             Self::Other => return None,
         })
@@ -60,6 +63,7 @@ impl std::fmt::Display for CastTarget {
             Self::Boolean => "ST_TYPE_BOOLEAN",
             Self::Date => "ST_TYPE_ONE_DATE",
             Self::Timestamp => "ST_TYPE_TIMESTAMP",
+            Self::TimestampUtc => "ST_TYPE_TIMESTAMP_UTC",
             Self::Time => "ST_TYPE_ONE_TIME",
             Self::Other => "ST_TYPE_OTHER",
         }))

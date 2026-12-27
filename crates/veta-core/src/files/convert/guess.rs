@@ -1,6 +1,7 @@
 //! What a column's values really are, where arrow's guess loses something:
 //! whole numbers too large for `int64` (it reads them as floats, dropping
-//! digits), and dates and times in JSON (it keeps them as text). (#325)
+//! digits, #325), and dates and times (it keeps those in JSON as text, and
+//! leaves out their offset in a CSV, #371).
 
 use arrow::array::timezone::Tz;
 use arrow::compute::kernels::cast_utils::{Parser, string_to_datetime};
@@ -110,15 +111,14 @@ impl Times {
 
     /// The type for them, when every text is one: times with an offset are
     /// in UTC; mixed with others they stay text, as nothing says when the
-    /// others were.
+    /// others were. In microseconds at least: later ones may have more
+    /// digits than those seen.
     fn data_type(&self) -> Option<DataType> {
         if self.other {
             return None;
         }
         let unit = match self.fraction {
-            0 => TimeUnit::Second,
-            1..=3 => TimeUnit::Millisecond,
-            4..=6 => TimeUnit::Microsecond,
+            0..=6 => TimeUnit::Microsecond,
             7..=9 if !self.far => TimeUnit::Nanosecond,
             _ => return None,
         };
@@ -129,6 +129,18 @@ impl Times {
             _ => None,
         }
     }
+}
+
+/// The type for `texts` when all are dates or times (and there are some).
+pub(super) fn date_type<'a>(texts: impl Iterator<Item = &'a str>) -> Option<DataType> {
+    let mut times = Times::default();
+    for text in texts {
+        times.add(text);
+        if times.other {
+            return None;
+        }
+    }
+    times.data_type()
 }
 
 /// The type of a CSV column whose texts arrow or [`Cast::guess`] took for
@@ -173,8 +185,6 @@ fn utc() -> Tz {
 #[derive(Debug, Default)]
 pub(super) struct Seen {
     numbers: Wholes,
-    texts: Times,
-    has_text: bool,
     /// An object's keys, in the order they first appear.
     pub(super) fields: Vec<(String, Seen)>,
     /// A list's items.
@@ -208,13 +218,8 @@ impl Seen {
                     items.add(value)?;
                 }
             }
-            Some(b'"') => {
-                self.has_text = true;
-                // A date or time has nothing escaped.
-                self.texts.add(&text[1..text.len() - 1]);
-            }
             Some(b'-' | b'0'..=b'9') => self.numbers.add(text),
-            // true, false, null.
+            // Text, true, false, null.
             _ => {}
         }
         Ok(())
@@ -225,10 +230,6 @@ impl Seen {
     pub(super) fn refine(&self, guessed: &DataType) -> DataType {
         let better = match guessed {
             DataType::Float64 => self.numbers.large_type(),
-            // Numbers among texts are read as text.
-            DataType::Utf8 if self.has_text && !self.numbers.seen && !self.numbers.other => {
-                self.texts.data_type()
-            }
             DataType::Struct(fields) => Some(DataType::Struct(
                 fields
                     .iter()

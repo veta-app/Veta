@@ -1,4 +1,4 @@
-//! Import a CSV file.
+//! Import a CSV file, or a JSON file with texts that look like dates.
 
 use super::*;
 use iced::widget::column;
@@ -87,11 +87,12 @@ impl std::fmt::Display for Delimiter {
     }
 }
 
-/// Import a CSV file: how it is written, and the types its columns are
+/// Import a file: how it is written (a CSV), and the types its columns are
 /// given, guessed at first.
 #[derive(Debug, Clone)]
 pub struct ImportDialog {
     pub path: std::path::PathBuf,
+    format: ImportFormat,
     delimiter: Delimiter,
     /// The separator typed when `delimiter` is `Other`.
     other: String,
@@ -99,6 +100,8 @@ pub struct ImportDialog {
     header: bool,
     encoding: TextEncoding,
     columns: TypesDialog,
+    /// A JSON file's columns that look like dates.
+    dated: Vec<String>,
     /// Why the file can't be read as chosen.
     error: Option<String>,
 }
@@ -120,9 +123,11 @@ impl ImportDialog {
         let tab = path
             .extension()
             .is_some_and(|e| e.eq_ignore_ascii_case("tsv"));
+        let format = ImportFormat::from_path(&path).unwrap_or(ImportFormat::Csv);
         let empty = SchemaRef::new(veta_core::arrow::datatypes::Schema::empty());
         let mut dialog = Self {
             path,
+            format,
             delimiter: if tab {
                 Delimiter::Tab
             } else {
@@ -133,9 +138,10 @@ impl ImportDialog {
             header: true,
             encoding: TextEncoding::Utf8,
             columns: TypesDialog::new(RecordBatch::new_empty(empty), Vec::new(), false),
+            dated: Vec::new(),
             error: None,
         };
-        if !tab {
+        if format == ImportFormat::Csv && !tab {
             dialog.guess_delimiter();
         }
         dialog.refresh();
@@ -176,10 +182,20 @@ impl ImportDialog {
 
     /// How to import the file.
     pub(crate) fn source(&self) -> ImportSource {
-        ImportSource::Csv {
-            options: self.options(),
-            casts: self.columns.casts(),
+        let casts = self.columns.casts();
+        match self.format {
+            ImportFormat::Csv => ImportSource::Csv {
+                options: self.options(),
+                casts,
+            },
+            ImportFormat::Json => ImportSource::Json { casts },
         }
+    }
+
+    /// Whether there is something to ask before importing the file. JSON
+    /// says what its values are, but for dates.
+    pub(crate) fn asks(&self) -> bool {
+        self.format == ImportFormat::Csv || !self.dated.is_empty()
     }
 
     /// The types and how they are read, for scenarios.
@@ -194,14 +210,36 @@ impl ImportDialog {
     }
 
     fn read(&mut self) -> Result<(), String> {
-        separator(self.delimiter, &self.other)?;
-        let (path, options) = (&self.path, self.options());
-        let sample = preview_csv(path, &options, crate::app::SAMPLE_ROWS);
-        let types = guess_csv_types(path, &options, self.columns.options());
+        let (path, rows) = (&self.path, crate::app::SAMPLE_ROWS);
+        let (sample, types) = match self.format {
+            ImportFormat::Csv => {
+                separator(self.delimiter, &self.other)?;
+                let options = self.options();
+                let types = guess_csv_types(path, &options, self.columns.options());
+                (preview_csv(path, &options, rows), types)
+            }
+            ImportFormat::Json => (preview_json(path, rows), guess_json_types(path)),
+        };
         let shown = |e| error_text(&e);
         self.columns
             .set_columns(sample.map_err(shown)?, types.map_err(shown)?);
+        if self.format == ImportFormat::Json {
+            self.dated = self.columns.casts().into_iter().map(|c| c.column).collect();
+        }
         Ok(())
+    }
+
+    /// What a JSON file is asked about.
+    fn dates_note(&self) -> String {
+        const SHOWN: usize = 5;
+        let mut names = self.dated.iter().take(SHOWN).cloned().collect::<Vec<_>>();
+        if self.dated.len() > SHOWN {
+            names.push("…".into());
+        }
+        tr_with(
+            "ST_DLG_IMPORT_JSON_DATES",
+            &[("columns", &names.join(", "))],
+        )
     }
 
     /// Handles a message. Returns how to import the file on submit.
@@ -236,7 +274,42 @@ impl ImportDialog {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let options = row![
+        // How a CSV is written, or what a JSON file is asked about.
+        let options: Element<'_, ImportMessage> = match self.format {
+            ImportFormat::Csv => self.csv_view(),
+            ImportFormat::Json => text(self.dates_note()).into(),
+        };
+        let preview: Element<'_, ImportMessage> = match &self.error {
+            Some(error) => text(error.clone()).style(iced::widget::text::danger).into(),
+            None => self.columns.table_view(tokens).map(ImportMessage::Columns),
+        };
+        let body = column![
+            text(tr_with("ST_DLG_IMPORT_TITLE", &[("name", &name)]))
+                .size(crate::fonts::scaled(20.0)),
+            options,
+            text(tr("ST_DLG_IMPORT_PREVIEW")).size(crate::fonts::scaled(15.0)),
+            preview,
+            self.columns
+                .reading_view(tokens)
+                .map(ImportMessage::Columns),
+        ]
+        .push(
+            text(tr("ST_DLG_IMPORT_ON_ERROR_NOTE"))
+                .size(crate::fonts::scaled(12.0))
+                .color(tokens.muted_text),
+        )
+        .push(buttons(
+            "ST_DLG_IMPORT_IMPORT",
+            ImportMessage::Cancel,
+            ImportMessage::Import,
+        ))
+        .spacing(14);
+        card(body.into(), tokens, 820.0)
+    }
+
+    /// How a CSV file is written.
+    fn csv_view(&self) -> Element<'_, ImportMessage> {
+        row![
             column![
                 text(tr("ST_DLG_CSV_SEPARATOR")).size(crate::fonts::scaled(13.0)),
                 row![
@@ -281,32 +354,7 @@ impl ImportDialog {
             .spacing(8),
         ]
         .spacing(12)
-        .align_y(Alignment::End);
-        let preview: Element<'_, ImportMessage> = match &self.error {
-            Some(error) => text(error.clone()).style(iced::widget::text::danger).into(),
-            None => self.columns.table_view(tokens).map(ImportMessage::Columns),
-        };
-        let body = column![
-            text(tr_with("ST_DLG_IMPORT_TITLE", &[("name", &name)]))
-                .size(crate::fonts::scaled(20.0)),
-            options,
-            text(tr("ST_DLG_IMPORT_PREVIEW")).size(crate::fonts::scaled(15.0)),
-            preview,
-            self.columns
-                .reading_view(tokens)
-                .map(ImportMessage::Columns),
-        ]
-        .push(
-            text(tr("ST_DLG_IMPORT_ON_ERROR_NOTE"))
-                .size(crate::fonts::scaled(12.0))
-                .color(tokens.muted_text),
-        )
-        .push(buttons(
-            "ST_DLG_IMPORT_IMPORT",
-            ImportMessage::Cancel,
-            ImportMessage::Import,
-        ))
-        .spacing(14);
-        card(body.into(), tokens, 820.0)
+        .align_y(Alignment::End)
+        .into()
     }
 }
