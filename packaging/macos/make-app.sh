@@ -15,6 +15,7 @@ app="$work/Veta.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$src/veta" "$src/veta-cli" "$app/Contents/MacOS/"
 cp "$here/../icons/veta.icns" "$app/Contents/Resources/veta.icns"
+cp "$here/../../LICENSE" "$here/../../crates/veta-gui/assets/LICENSE-phosphor.txt" "$app/Contents/Resources/"
 # macOS takes numbers only as the version: 1.0.0 of 1.0.0-beta.1.
 sed -e "s/@VERSION@/${version%%-*}/" -e "s/@BUILD@/$build/" \
     -e "s/@MINIMUM@/$minimum/" "$here/Info.plist" > "$app/Contents/Info.plist"

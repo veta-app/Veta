@@ -91,7 +91,8 @@ be run by hand); pushing them needs a token with the `workflow` scope.
    | Linux | `Veta-X.Y.Z-x86_64.AppImage`, `veta-X.Y.Z-x86_64-unknown-linux-gnu.tar.gz` |
    | macOS | `Veta-X.Y.Z-<arch>.dmg`, `veta-X.Y.Z-<arch>-apple-darwin.tar.gz` |
 
-   Archives hold `veta`, `veta-cli`, `README.md`, `LICENSE` and
+   Archives hold `veta`, `veta-cli`, `README.md`, `LICENSE`,
+   `LICENSE-phosphor.txt` (the icons) and
    `CHANGELOG.md`.
 
    Tools: Windows from Linux needs `mingw-w64` (`rustup target add

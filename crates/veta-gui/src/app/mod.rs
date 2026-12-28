@@ -350,6 +350,14 @@ impl App {
         }
     }
 
+    /// Opens a web page in the browser, or says why it couldn't.
+    fn open_link(&mut self, url: &str) {
+        if let Err(error) = update::open(url) {
+            let banner = Banner::io("ST_MSG_OPEN_LINK_FAILED", &[("url", &url)], error);
+            self.errors.push(banner);
+        }
+    }
+
     /// A keyboard shortcut's action. Shortcuts act on the document, so not
     /// behind an open dialog; nor undo and redo while a cell is being typed
     /// in (its text field has none of its own, and the edit would be lost).
@@ -536,16 +544,12 @@ impl App {
                 return self.perform(action);
             }
             Message::Ribbon(RibbonMessage::NewVersion) => {
-                if let Some(release) = &self.new_version
-                    && let Err(error) = update::open(&release.url)
-                {
-                    self.errors.push(Banner::io(
-                        "ST_MSG_OPEN_LINK_FAILED",
-                        &[("url", &release.url)],
-                        error,
-                    ));
+                if let Some(release) = &self.new_version {
+                    let url = release.url.clone();
+                    self.open_link(&url);
                 }
             }
+            Message::OpenLink(url) => self.open_link(url),
             Message::Ribbon(message) => self.ribbon.update(message),
             Message::WindowResized(size) => self.window_size = size,
             Message::Frame(now) => {

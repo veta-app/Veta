@@ -1,15 +1,18 @@
-//! Icons from the bundled Lucide subset (`assets/lucide-subset.ttf`).
+//! Icons from the bundled Phosphor subset (`assets/phosphor-subset.ttf`), the
+//! regular weight.
 //!
-//! To add an icon, add it below with its Lucide name and codepoint (from the
-//! `lucide-static` package's `font/codepoints.json`; currently 1.56.0), then
-//! regenerate the subset with `scripts/icons.sh <path to lucide.ttf>`. Icons
-//! Lucide lacks are drawn in `scripts/icon_glyphs.py` (codepoints from U+F000).
+//! To add an icon, add it below with its Phosphor name and codepoint (from the
+//! `@phosphor-icons/web` package's `src/regular/selection.json`, in hex;
+//! currently 2.1.2), then regenerate the subset with `scripts/icons.sh <path
+//! to Phosphor.ttf>`. Icons Phosphor lacks are drawn in
+//! `scripts/icon_glyphs.py` (codepoints from U+F000 that Phosphor leaves
+//! free).
 
 use iced::widget::{Text, text};
 use iced::{Font, Pixels};
 
-pub const FONT_BYTES: &[u8] = include_bytes!("../../assets/lucide-subset.ttf");
-pub const FONT: Font = Font::with_name("lucide");
+pub const FONT_BYTES: &[u8] = include_bytes!("../../assets/phosphor-subset.ttf");
+pub const FONT: Font = Font::with_name("Phosphor");
 
 // Some icons are bundled for commands that are not wired up yet.
 #[allow(dead_code)]
@@ -84,70 +87,70 @@ pub enum Icon {
 impl Icon {
     pub fn codepoint(self) -> char {
         let code = match self {
-            Icon::FolderOpen => 0xe247,      // folder-open
-            Icon::Save => 0xe14d,            // save
-            Icon::SaveAll => 0xe40f,         // save-all
-            Icon::Close => 0xe1b2,           // x
-            Icon::Undo => 0xe2a1,            // undo-2
-            Icon::Redo => 0xe2a0,            // redo-2
-            Icon::Columns => 0xe099,         // columns-3
-            Icon::Trash => 0xe18e,           // trash-2
-            Icon::Filter => 0xe0dc,          // funnel
-            Icon::FilterPlus => 0xe0dd,      // funnel-plus
-            Icon::Rows => 0xe58a,            // rows-3
-            Icon::SortAsc => 0xe41a,         // arrow-up-a-z
-            Icon::SortDesc => 0xe415,        // arrow-down-a-z
-            Icon::Type => 0xe198,            // type
-            Icon::Replace => 0xe3db,         // replace
-            Icon::Split => 0xe440,           // split
-            Icon::Merge => 0xe43f,           // merge
-            Icon::Rename => 0xe265,          // text-cursor-input
-            Icon::CaseUpper => 0xe3da,       // case-upper
-            Icon::Sigma => 0xe201,           // sigma
-            Icon::Calculator => 0xe1bc,      // calculator
-            Icon::Calendar => 0xe063,        // calendar
-            Icon::Function => 0xe22d,        // square-function
-            Icon::MathSymbols => 0xf000,     // veta-math-symbols (own)
-            Icon::ListOrdered => 0xe1d1,     // list-ordered
-            Icon::Copy => 0xe09e,            // copy
-            Icon::PanelRight => 0xe431,      // panel-right
-            Icon::ListTree => 0xe408,        // list-tree
-            Icon::ChartColumn => 0xe2a3,     // chart-column
-            Icon::Sun => 0xe178,             // sun
-            Icon::Moon => 0xe11e,            // moon
-            Icon::Monitor => 0xe11d,         // monitor
-            Icon::Settings => 0xe154,        // settings
-            Icon::FileDown => 0xe318,        // file-down
-            Icon::FileUp => 0xe32a,          // file-up
-            Icon::FilePlus => 0xe0c9,        // file-plus
-            Icon::FillDown => 0xe455,        // arrow-down-to-line
-            Icon::Plus => 0xe13d,            // plus
-            Icon::TableProperties => 0xe4db, // table-properties
-            Icon::Sliders => 0xe29a,         // sliders-horizontal
-            Icon::Help => 0xe082,            // circle-help
-            Icon::Info => 0xe0f9,            // info
-            Icon::Keyboard => 0xe284,        // keyboard
-            Icon::ChevronUp => 0xe070,       // chevron-up
-            Icon::ChevronDown => 0xe06d,     // chevron-down
-            Icon::ChevronRight => 0xe06f,    // chevron-right
-            Icon::Hash => 0xe0ef,            // hash
-            Icon::Eraser => 0xe28f,          // eraser
-            Icon::Scissors => 0xe14e,        // scissors
-            Icon::InsertRows => 0xe592,      // between-horizontal-start
-            Icon::Swap => 0xe417,            // arrow-right-left
-            Icon::Paste => 0xe3e8,           // clipboard-paste
-            Icon::ArrowLeft => 0xe048,       // arrow-left
-            Icon::ArrowRight => 0xe049,      // arrow-right
-            Icon::Braces => 0xe36a,          // braces
-            Icon::Layers => 0xe529,          // layers
-            Icon::FillUp => 0xe45b,          // arrow-up-to-line
-            Icon::RecipeLoad => 0xe0c5,      // file-input
-            Icon::RecipeSave => 0xe0c8,      // file-output
-            Icon::Group => 0xe464,           // group
-            Icon::ListCollapse => 0xe59b,    // list-collapse
-            Icon::ZoomIn => 0xe1b6,          // zoom-in
-            Icon::ZoomOut => 0xe1b7,         // zoom-out
-            Icon::ZoomReset => 0xe151,       // search
+            Icon::FolderOpen => 0xe256,      // folder-open
+            Icon::Save => 0xe248,            // floppy-disk
+            Icon::SaveAll => 0xf000,         // veta-save-as (own)
+            Icon::Close => 0xe4f6,           // x
+            Icon::Undo => 0xe08a,            // arrow-u-up-left
+            Icon::Redo => 0xe08c,            // arrow-u-up-right
+            Icon::Columns => 0xe546,         // columns
+            Icon::Trash => 0xe4a6,           // trash
+            Icon::Filter => 0xe266,          // funnel
+            Icon::FilterPlus => 0xf001,      // veta-funnel-plus (own)
+            Icon::Rows => 0xe5a2,            // rows
+            Icon::SortAsc => 0xf002,         // veta-sort-a-z (own)
+            Icon::SortDesc => 0xf003,        // veta-sort-z-a (own)
+            Icon::Type => 0xe48a,            // text-t
+            Icon::Replace => 0xe83c,         // swap
+            Icon::Split => 0xed3c,           // arrows-split
+            Icon::Merge => 0xed3e,           // arrows-merge
+            Icon::Rename => 0xeb0a,          // textbox
+            Icon::CaseUpper => 0xe6ee,       // text-aa
+            Icon::Sigma => 0xeab8,           // sigma
+            Icon::Calculator => 0xe538,      // calculator
+            Icon::Calendar => 0xe10a,        // calendar-blank
+            Icon::Function => 0xebe4,        // function
+            Icon::MathSymbols => 0xe31e,     // math-operations
+            Icon::ListOrdered => 0xe2f6,     // list-numbers
+            Icon::Copy => 0xe1ca,            // copy
+            Icon::PanelRight => 0xf004,      // veta-panel-right (own)
+            Icon::ListTree => 0xee48,        // tree-view
+            Icon::ChartColumn => 0xe150,     // chart-bar
+            Icon::Sun => 0xe472,             // sun
+            Icon::Moon => 0xe330,            // moon
+            Icon::Monitor => 0xe32e,         // monitor
+            Icon::Settings => 0xe270,        // gear
+            Icon::FileDown => 0xe232,        // file-arrow-down
+            Icon::FileUp => 0xe61e,          // file-arrow-up
+            Icon::FilePlus => 0xe236,        // file-plus
+            Icon::FillDown => 0xe05c,        // arrow-line-down
+            Icon::Plus => 0xe3d4,            // plus
+            Icon::TableProperties => 0xe476, // table
+            Icon::Sliders => 0xe434,         // sliders-horizontal
+            Icon::Help => 0xe3e8,            // question
+            Icon::Info => 0xe2ce,            // info
+            Icon::Keyboard => 0xe2d8,        // keyboard
+            Icon::ChevronUp => 0xe13c,       // caret-up
+            Icon::ChevronDown => 0xe136,     // caret-down
+            Icon::ChevronRight => 0xe13a,    // caret-right
+            Icon::Hash => 0xe2a2,            // hash
+            Icon::Eraser => 0xe21e,          // eraser
+            Icon::Scissors => 0xeae0,        // scissors
+            Icon::InsertRows => 0xe59e,      // rows-plus-bottom
+            Icon::Swap => 0xe0a0,            // arrows-left-right
+            Icon::Paste => 0xe198,           // clipboard-text
+            Icon::ArrowLeft => 0xe058,       // arrow-left
+            Icon::ArrowRight => 0xe06c,      // arrow-right
+            Icon::Braces => 0xe860,          // brackets-curly
+            Icon::Layers => 0xe466,          // stack
+            Icon::FillUp => 0xe066,          // arrow-line-up
+            Icon::RecipeLoad => 0xe010,      // tray-arrow-down
+            Icon::RecipeSave => 0xee52,      // tray-arrow-up
+            Icon::Group => 0xe6ce,           // bounding-box
+            Icon::ListCollapse => 0xe532,    // arrows-in-line-vertical
+            Icon::ZoomIn => 0xe310,          // magnifying-glass-plus
+            Icon::ZoomOut => 0xe30e,         // magnifying-glass-minus
+            Icon::ZoomReset => 0xe30c,       // magnifying-glass
         };
         char::from_u32(code).unwrap_or('?')
     }

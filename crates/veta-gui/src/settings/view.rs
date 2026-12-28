@@ -256,7 +256,22 @@ pub fn view<'a>(
     card(body.into(), tokens, 520.0)
 }
 
-pub fn about<'a, Message: Clone + 'a>(close: Message, tokens: Tokens) -> Element<'a, Message> {
+/// Where Veta's icons come from.
+const PHOSPHOR_URL: &str = "https://phosphoricons.com";
+
+pub fn about<'a, Message: Clone + 'a>(
+    close: Message,
+    open_link: fn(&'static str) -> Message,
+    tokens: Tokens,
+) -> Element<'a, Message> {
+    let icons = column![
+        text(tr("ST_ABOUT_ICONS")).color(tokens.muted_text),
+        button(text("phosphoricons.com").color(tokens.primary))
+            .padding(0)
+            .style(button::text)
+            .on_press(open_link(PHOSPHOR_URL)),
+    ]
+    .spacing(2);
     let body = column![
         text("Veta").size(crate::fonts::scaled(22.0)),
         text(tr_with(
@@ -265,6 +280,7 @@ pub fn about<'a, Message: Clone + 'a>(close: Message, tokens: Tokens) -> Element
         )),
         text(tr("ST_ABOUT_TAGLINE")),
         text(tr("ST_ABOUT_LICENSE")).color(tokens.muted_text),
+        icons,
         row![
             iced::widget::Space::new().width(Length::Fill),
             button(text(tr("ST_COMMON_CLOSE"))).on_press(close),

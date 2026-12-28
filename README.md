@@ -67,3 +67,6 @@ cargo test --workspace
 
 ## License
 Apache-2.0. See [LICENSE](LICENSE).
+
+Icons: [Phosphor](https://phosphoricons.com), by Helena Zhang and Tobias Fried
+([MIT License](crates/veta-gui/assets/LICENSE-phosphor.txt)).

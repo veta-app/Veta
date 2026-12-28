@@ -78,8 +78,10 @@ appimage() { # <bin dir> <arch>
     fi
     appdir=$(mktemp -d)/Veta.AppDir
     mkdir -p "$appdir/usr/bin" "$appdir/usr/share/applications" \
-        "$appdir/usr/share/icons/hicolor/256x256/apps" "$appdir/usr/share/mime/packages"
+        "$appdir/usr/share/icons/hicolor/256x256/apps" "$appdir/usr/share/mime/packages" \
+        "$appdir/usr/share/doc/veta"
     cp "$1/veta" "$1/veta-cli" "$appdir/usr/bin/"
+    cp LICENSE crates/veta-gui/assets/LICENSE-phosphor.txt "$appdir/usr/share/doc/veta/"
     cp packaging/linux/AppRun "$appdir/AppRun"
     cp packaging/linux/veta.desktop "$appdir/veta.desktop"
     cp packaging/linux/veta.desktop "$appdir/usr/share/applications/"
@@ -108,7 +110,8 @@ installer() { # <bin dir> <arch>
     fi
     local src
     src=$(mktemp -d)
-    cp "$1/veta.exe" "$1/veta-cli.exe" README.md LICENSE CHANGELOG.md "$src/"
+    cp "$1/veta.exe" "$1/veta-cli.exe" README.md LICENSE CHANGELOG.md \
+        crates/veta-gui/assets/LICENSE-phosphor.txt "$src/"
     (cd packaging/windows && "$makensis" -V2 -DVERSION="$version" -DNUMBER="${version%%-*}" -DBUILD="$build" \
         -DSRC="$(native_path "$src")" \
         -DOUT="$(native_path "$root/dist/veta-$version-windows-$2.exe")" veta.nsi)
@@ -132,7 +135,7 @@ for target in "${targets[@]}"; do
     exe=""
     [[ $target == *windows* ]] && exe=".exe"
     cp "$bin/veta$exe" "$bin/veta-cli$exe" "$stage/"
-    cp README.md LICENSE CHANGELOG.md "$stage/"
+    cp README.md LICENSE CHANGELOG.md crates/veta-gui/assets/LICENSE-phosphor.txt "$stage/"
     if [[ $target == *windows* ]]; then
         rm -f "dist/$name.zip"
         (cd dist && zip_dir "$name.zip" "$name")

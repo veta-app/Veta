@@ -5,6 +5,7 @@ opened. Newest first.
 
 | Date | Scenario | Seen | Issues |
 |---|---|---|---|
+| 2026-12-28 | every tab, cell menu, About | Phosphor icons: every tab and menu seen in light and dark, English and Spanish; readable at the small size too. About credits their creators, and the link opens the page. | #386 |
 | 2026-12-28 | 026-keyboard-menu | In the QA run (Ubuntu 26.04) Shift+F10 opened no menu: there xdotool adds Alt to F keys pressed by name, so the app got another shortcut. `ux.sh` now sends them by number; seen working with the old and the new keyboard definitions. The app itself was right. | #308 |
 | 2026-12-28 | 013-file-dialogs | Writer Settings: an "All columns" row over the list, which scrolls under fixed headers. It shows what the columns have in common, or Mixed; picking zstd there changed every row and New columns. Each header and the two fields on top have an information icon, and pointing at one or its word explains it. The same in Settings, New files. Seen in light and dark, English and Spanish. | #332 |
 | 2026-12-28 | 026-keyboard-menu | Ctrl+Shift+L opens the filter dialog on the cell's column, ready to type. Shift+F10 opens the menu under the cell, or over the header or row selected, with Cut highlighted; the arrows move the highlight, letters do nothing, and the table stays still under it. Rename and Delete row done with keys alone; after Escape or a command the arrows move in the table again. The first try failed: the menu took the keyboard from the table, so the arrows did nothing (fixed before committing). | #308 |

@@ -54,6 +54,8 @@ pub(crate) enum Message {
     /// The language changed in Settings: read its texts and redraw.
     LanguageChanged(&'static str),
     CloseDialog,
+    /// A web page linked in a dialog.
+    OpenLink(&'static str),
     CloseRequested,
     /// macOS asked to quit the app (⌘Q, the menu, the Dock, logging out) with
     /// unsaved changes.
@@ -197,6 +199,7 @@ impl Message {
             M::CloseAnswer(answer) => (Info, format!("close answer {answer:?}")),
             M::DismissError(n) => (Info, format!("banner {n} dismissed")),
             M::CloseDialog => (Info, "dialog cancelled".into()),
+            M::OpenLink(url) => (Info, format!("open {url}")),
             M::Escape => (Info, "Escape".into()),
             M::CommitEdit => (Info, "cell edit entered".into()),
             M::SideTab(tab) => (Info, format!("side tab {tab:?}")),
@@ -303,6 +306,7 @@ impl Message {
             | M::Settings(_)
             | M::LanguageChanged(_)
             | M::CloseDialog
+            | M::OpenLink(_)
             | M::Escape
             | M::Tab(_)
             | M::Key(_)
