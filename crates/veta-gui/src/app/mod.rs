@@ -412,7 +412,10 @@ impl App {
             window::close_requests().map(|_| Message::CloseRequested),
             iced::system::theme_changes().map(Message::SystemMode),
             Subscription::run(instance::incoming).map(Message::Remote),
-            Subscription::run(macos_finder::incoming).map(Message::Remote),
+            Subscription::run(macos_finder::incoming).map(|request| match request {
+                macos_finder::Request::Open(files) => Message::Remote(files),
+                macos_finder::Request::Quit => Message::Quit,
+            }),
             window::resize_events().map(|(_, size)| Message::WindowResized(size)),
         ])
     }
@@ -452,6 +455,7 @@ impl App {
             };
             task = iced::widget::operation::focus(to).chain(task);
         }
+        macos_finder::set_unsaved(self.has_unsaved());
         // Tables follow the zoom, fonts and theme, whatever changed them
         // (nothing happens when the size is the same).
         self.apply_table_size();

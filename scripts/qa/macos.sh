@@ -133,18 +133,20 @@ if [[ -n "$pid" ]]; then
   if within 60 running && within 60 opened 4; then ok "a file from Finder starts it and opens"; else fail "a file from Finder doesn't open when it starts the app"; fi
   sleep 3
   shot 3-started-by-a-file
-  # Quit from the Dock, the menu or on logging out must ask about unsaved
-  # changes. Known not to (#372), so only noted until it is fixed: then
-  # `fail` in place of the last `note`.
+  # Quit must ask about unsaved changes (#372): here as from the Dock or on
+  # logging out. Then, with nothing left to lose, ⌘Q must close it at once.
   osascript -e 'tell application "System Events"' -e "set frontmost of (first process whose unix id is $pid) to true" \
     -e 'delay 1' -e 'keystroke "1"' -e 'delay 1' -e 'key code 36' -e 'end tell' || note "no keys can be pressed"
   if within 10 grep -q 'cell edit entered' "$log"; then
     osascript -e "tell application \"$app\" to quit" >/dev/null 2>&1 &
     sleep 8
     shot 4-quit-with-changes
-    if kill -0 "$pid" 2>/dev/null; then ok "Quit asks about unsaved changes"; else note "Quit closes it without asking about unsaved changes (#372)"; fi
+    if kill -0 "$pid" 2>/dev/null && grep -q 'quit with unsaved changes' "$log"; then ok "Quit asks about unsaved changes"; else fail "Quit doesn't ask about unsaved changes"; fi
+    osascript -e 'tell application "System Events"' -e 'key code 53' -e 'delay 1' -e 'keystroke "z" using command down' \
+      -e 'delay 2' -e 'keystroke "q" using command down' -e 'end tell' || note "no keys can be pressed"
+    if within 15 eval '! kill -0 "$pid" 2>/dev/null'; then ok "Quit closes it when all is saved"; else shot 5-quit-undone; fail "Quit doesn't close it when all is saved"; fi
   else
-    note "no cell could be changed, so Quit wasn't tried (#372)"
+    note "no cell could be changed, so Quit wasn't tried"
   fi
 fi
 if grep ' ERROR ' "$log"; then fail "errors in its log"; fi

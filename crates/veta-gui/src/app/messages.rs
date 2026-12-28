@@ -55,6 +55,9 @@ pub(crate) enum Message {
     LanguageChanged(&'static str),
     CloseDialog,
     CloseRequested,
+    /// macOS asked to quit the app (⌘Q, the menu, the Dock, logging out) with
+    /// unsaved changes.
+    Quit,
     CloseAnswer(CloseAnswer),
     /// Esc: closes a dialog or cancels an edit.
     Escape,
@@ -190,6 +193,7 @@ impl Message {
             M::SelectTab(_) => (Info, "file tab selected".into()),
             M::CloseTab(_) => (Info, "file tab closed".into()),
             M::CloseRequested => (Info, "window close".into()),
+            M::Quit => (Info, "quit with unsaved changes".into()),
             M::CloseAnswer(answer) => (Info, format!("close answer {answer:?}")),
             M::DismissError(n) => (Info, format!("banner {n} dismissed")),
             M::CloseDialog => (Info, "dialog cancelled".into()),
@@ -257,6 +261,7 @@ impl Message {
             | M::SelectTab(..)
             | M::CloseTab(..)
             | M::CloseRequested
+            | M::Quit
             | M::CloseAnswer(..) => Area::Documents,
             M::Imported(..)
             | M::ImportPicked(..)

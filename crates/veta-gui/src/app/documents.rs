@@ -98,6 +98,13 @@ impl App {
                 let all = self.tabs.iter().map(|t| t.id).collect();
                 return self.request_close(all, true);
             }
+            Message::Quit => {
+                // It can come from the Dock, with the window out of sight.
+                let show = window::latest()
+                    .and_then(|id| window::minimize(id, false).chain(window::gain_focus(id)));
+                let all = self.tabs.iter().map(|t| t.id).collect();
+                return show.chain(self.request_close(all, true));
+            }
             Message::CloseAnswer(answer) => return self.answer_close(answer),
             _ => unreachable!("not a documents message"),
         }
@@ -157,6 +164,14 @@ impl App {
         let mut document = Document::untitled(name);
         document.set_initial_writer_settings(self.config.new_files.settings());
         self.add_tab(document, None);
+    }
+
+    /// Whether quitting now would lose something: changes, a save under way
+    /// or what is being typed in a cell.
+    pub(crate) fn has_unsaved(&self) -> bool {
+        self.saving.is_some()
+            || self.edit.is_some()
+            || self.workbook.iter().any(|(_, d)| d.is_modified())
     }
 
     /// Closes documents, asking about unsaved changes first. With `exit`,

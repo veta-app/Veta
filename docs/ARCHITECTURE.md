@@ -188,8 +188,8 @@ veta-gui/src/
                          view.rs (Settings and About dialogs),
                          config.toml (config.rs), themes (theme.rs)
   platform/              native file dialogs, single instance,
-                         macos_finder.rs (files opened from Finder, the
-                         only unsafe code), system language, icon font,
+                         macos_finder.rs (files opened from Finder, and
+                         Quit; the only unsafe code), system language, icon font,
                          update.rs (the check for new versions, opening
                          links in the browser)
   ribbon/                the ribbon: mod.rs (Actions, tabs, what is
@@ -429,6 +429,11 @@ On macOS, files opened from Finder (double-click, Open With, the Dock) aren't
 arguments but a message to the running app. `veta-gui::platform::macos_finder`
 signs up for it and passes the files on the same way (`Message::Remote`),
 keeping those that come before the window is up.
+
+It also answers macOS when it asks whether the app may quit (⌘Q, the menu, the
+Dock, logging out; decision 148). `App::update` keeps it told whether anything
+is unsaved (`has_unsaved`); if so the answer is no, and `Message::Quit` asks as
+closing the window does.
 
 ## Checking for new versions
 

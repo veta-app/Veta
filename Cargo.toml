@@ -31,7 +31,8 @@ sysinfo = { version = "0.39", default-features = false, features = ["system", "d
 mimalloc = { version = "0.1", features = ["v2"] }
 clap = { version = "4.6", features = ["derive"] }
 uds_windows = "1.2"
-# Decision 143: files opened from Finder, only in `platform/macos_finder.rs`.
+# Decisions 143 and 148: files opened from Finder, and Quit, only in
+# `platform/macos_finder.rs`.
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSAppleEventDescriptor", "NSAppleEventManager", "NSNotification", "NSObject", "NSString", "NSURL"] }
 embed-resource = "3"
@@ -45,8 +46,8 @@ ureq = { version = "3.6", default-features = false, features = ["rustls-no-provi
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 [workspace.lints.rust]
-# One exception, `veta-gui/src/platform/macos_finder.rs`; another needs the
-# owner's approval first (decision 143).
+# Only `veta-gui/src/platform/macos_finder.rs` has exceptions; another needs
+# the owner's approval first (decisions 143 and 148).
 unsafe_code = "deny"
 missing_debug_implementations = "warn"
 

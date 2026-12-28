@@ -225,6 +225,30 @@ fn save_then_close() {
     assert_eq!(Document::open(&a).unwrap().num_rows(), 999);
 }
 
+/// What macOS asks before quitting (#372).
+#[test]
+fn quit_asks_while_something_is_unsaved() {
+    let dir = TempDir::new();
+    let path = dir.join("a.parquet");
+    fixtures::mixed_settings(&path);
+    let mut app = app_with(&[&path]);
+    let id = app.tabs[0].id;
+    assert!(!app.has_unsaved());
+    let first = GridEvent::SelectRows {
+        row: 0,
+        extend: false,
+    };
+    let _ = app.update(Message::Grid(id, first));
+    let _ = app.update(Message::Grid(id, GridEvent::DeleteRows));
+    assert!(app.has_unsaved());
+    let _ = app.update(Message::Quit);
+    assert!(matches!(app.dialog, Some(Dialog::ConfirmClose { document }) if document == id));
+    let _ = app.update(Message::CloseAnswer(CloseAnswer::Cancel));
+    assert!(app.has_unsaved() && app.closing.is_none(), "goes on");
+    let _ = app.update(Message::Action(Action::Undo));
+    assert!(!app.has_unsaved());
+}
+
 #[test]
 fn quitting_goes_through_every_modified_document() {
     let dir = TempDir::new();
