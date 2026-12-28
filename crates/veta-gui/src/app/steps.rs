@@ -452,22 +452,54 @@ impl App {
         Ok(())
     }
 
-    /// Reacts to a document's steps running: a failure is reported.
+    /// Reacts to a document's steps running: a failure is reported, until
+    /// it is fixed.
     pub(crate) fn after_compute(&mut self, id: DocumentId) {
-        let Some(doc) = self.workbook.get(id) else {
-            return;
+        if let Some(banner) = self.stopped_at(id) {
+            self.errors.push(banner.clone());
+            self.stopped.push((id, banner));
+        }
+    }
+
+    /// The step the document stopped at, and why, if it did.
+    fn stopped_at(&self, id: DocumentId) -> Option<Banner> {
+        let doc = self.workbook.get(id)?;
+        let Status::Broken { step, error } = doc.status() else {
+            return None;
         };
-        if let Status::Broken { step, error } = doc.status() {
-            let label = doc
-                .steps()
-                .get(step)
-                .map(crate::i18n::model::step_name)
-                .unwrap_or_default();
-            self.errors.push(Banner::failed(
-                "ST_MSG_STOPPED_AT_STEP",
-                &[("n", &step), ("step", &label)],
-                &error,
-            ));
+        let label = doc
+            .steps()
+            .get(step)
+            .map(crate::i18n::model::step_name)
+            .unwrap_or_default();
+        Some(Banner::failed(
+            "ST_MSG_STOPPED_AT_STEP",
+            &[("n", &step), ("step", &label)],
+            &error,
+        ))
+    }
+
+    /// Keeps the banners [`Self::after_compute`] showed true: they go once
+    /// the step is fixed, undone or running again, or its tab closed, and
+    /// follow a step that moves (#384). One the user closed stays closed.
+    pub(crate) fn update_stopped(&mut self) {
+        let stopped = std::mem::take(&mut self.stopped);
+        for (i, (id, shown)) in stopped.iter().enumerate() {
+            let (id, newer) = (*id, stopped[i + 1..].iter().any(|(other, _)| other == id));
+            // One banner per document: the last.
+            let now = self.stopped_at(id).filter(|_| !newer);
+            let place = self.errors.iter().position(|e| e == shown);
+            if now.as_ref() != Some(shown)
+                && let Some(place) = place
+            {
+                match &now {
+                    Some(now) => self.errors[place] = now.clone(),
+                    None => drop(self.errors.remove(place)),
+                }
+            }
+            if let (Some(now), Some(_)) = (now, place) {
+                self.stopped.push((id, now));
+            }
         }
     }
 

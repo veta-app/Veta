@@ -147,7 +147,6 @@ title: ● products.csv — Veta
 rows: 5, columns: 5
 import: delimiter ';', header true, decimal ',', dates ISO, types string, string, float64, int64
 dialog: Import
-error: Stopped at step 0 (Changed the types of 4 columns): "Pens" in column product is not a valid whole number (int64)
 warning: 5 values didn't fit their column's type and were kept as text in the matching "errors" columns: product (5).
 
 # Tell it the dates are day/month/year; the "x" among the units goes to an
@@ -163,7 +162,6 @@ title: ● products.csv — Veta
 rows: 5, columns: 5
 import: delimiter ';', header true, decimal ',', dates %d/%m/%Y, types date, string, float64, int64
 dialog: Import
-error: Stopped at step 0 (Changed the types of 4 columns): "Pens" in column product is not a valid whole number (int64)
 warning: 5 values didn't fit their column's type and were kept as text in the matching "errors" columns: product (5).
 
 $ ok
@@ -240,6 +238,5 @@ $ save ventas.parquet
 $ status
 title: ventas.parquet — Veta
 rows: 4, columns: 5
-error: Stopped at step 0 (Changed the types of 4 columns): "Pens" in column product is not a valid whole number (int64)
 warning: 5 values didn't fit their column's type and were kept as text in the matching "errors" columns: product (5).
 warning: 1 value didn't fit its column's type and was kept as text in the matching "errors" column: unidades (1).

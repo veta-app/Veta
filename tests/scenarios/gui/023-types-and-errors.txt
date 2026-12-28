@@ -132,7 +132,6 @@ rows: 10, columns: 5
 dialog: CastDialog
 cast: , decimal Dot, thousands None, format ""
 preview: Enter a type name.
-error: Stopped at step 0 (Changed amount_text to float64): "" in column amount_text is not a valid decimal number (float64)
 warning: 2 values didn't fit their column's type and were kept as text in the matching "errors" columns: amount_text (2).
 warning: 5 values didn't fit their column's type and are now null: amount_text (5).
 $ key Escape

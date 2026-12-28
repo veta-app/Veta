@@ -60,6 +60,8 @@ pub(crate) struct App {
     pub(crate) errors: Vec<Banner>,
     /// The banners that say why a document couldn't be changed, with it.
     pub(crate) not_editable: Vec<(DocumentId, Banner)>,
+    /// The banners that say which step a document stopped at, with it.
+    pub(crate) stopped: Vec<(DocumentId, Banner)>,
     pub(crate) ribbon: Ribbon,
     pub(crate) dialog: Option<Dialog>,
     pub(crate) config: Config,

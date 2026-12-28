@@ -272,6 +272,7 @@ impl App {
             next_order: 0,
             errors: startup.errors,
             not_editable: Vec::new(),
+            stopped: Vec::new(),
             ribbon: Ribbon::default(),
             dialog: None,
             config: startup.config,
@@ -446,6 +447,7 @@ impl App {
             log::warn!("banner: {}", error.log);
         }
         self.drop_old_reasons();
+        self.update_stopped();
         if away && self.dialog.is_none() && self.menu.is_none() {
             // The keyboard goes back to the table (#350), first, for `task`
             // to move it on.
