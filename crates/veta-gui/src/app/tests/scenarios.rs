@@ -45,8 +45,8 @@
 //! - In the Metadata dialog: `fill scope N` (0 the file, N column N),
 //!   `fill N key K`, `fill N value V`, `fill add`, `fill N remove`. In
 //!   Writer Settings: `fill version V1|V2`, `fill row-group N`, and
-//!   `fill [N] compression|dictionary|statistics|bloom|encoding VALUE`
-//!   (column N, or without N the defaults for new columns).
+//!   `fill [N|all] compression|dictionary|statistics|bloom|encoding VALUE`
+//!   (column N, every column, or without either the defaults for new ones).
 //! - `save-recipe FILE`, `load-recipe FILE`; `recipe replace|append|cancel`
 //!   answers whether a loaded recipe replaces the steps; `cat FILE` prints a
 //!   file.
@@ -74,7 +74,7 @@ use crate::dialogs::{
     CustomMessage, DecimalMark, Delimiter, Direction, FilterMessage, FormatMessage, ImportMessage,
     Matching, MergeMessage, Nulls, Quote, ReplaceDialog, ReplaceMessage, RowPlace, RowsMessage,
     ScopeChoice, Separator, SortMessage, SplitKeep, SplitMessage, SplitMode, TypeChoice,
-    TypeOption, TypeStep, TypesMessage, WriterMessage,
+    TypeOption, TypeStep, TypesMessage, WriterLine, WriterMessage,
 };
 use crate::document::FilterOp;
 use std::fmt::Write as _;
@@ -154,11 +154,11 @@ fn command_words(command: &str) -> Vec<String> {
         "fill" => {
             let mut words = vec![name.to_string()];
             let mut rest = rest;
-            // [N] FIELD, then the value.
+            // [N|all] FIELD, then the value.
             while let Some(word) = rest.split(' ').next().filter(|w| !w.is_empty()) {
                 words.push(word.into());
                 rest = rest[word.len()..].trim_start();
-                if word.parse::<usize>().is_err() {
+                if word.parse::<usize>().is_err() && word != "all" {
                     break;
                 }
             }
@@ -754,8 +754,16 @@ fn fill(app: &mut App, words: &[String]) -> Result<String, String> {
         Some(n) if n > 0 => (n - 1, &words[1..], true),
         _ => (0, words, false),
     };
-    // Writer settings: column N, or without N the defaults for new columns.
-    let column = given.then_some(n);
+    // Writer settings: column N, `all` of them, or else the defaults for
+    // new columns.
+    let all = words.first().is_some_and(|w| w == "all")
+        && matches!(app.dialog, Some(Dialog::Writer { .. }));
+    let words = &words[usize::from(all)..];
+    let line = match (all, given) {
+        (true, _) => WriterLine::All,
+        (_, true) => WriterLine::Column(n),
+        _ => WriterLine::New,
+    };
     let field = words.first().ok_or("fill: which field?")?.as_str();
     // `\s` for a space where spaces matter (they are trimmed otherwise).
     let value = words[1.min(words.len())..].join(" ").replace("\\s", " ");
@@ -803,14 +811,14 @@ fn fill(app: &mut App, words: &[String]) -> Result<String, String> {
             "remove" => MetadataMessage::Remove(n),
             _ => return Err(format!("fill: no field {field:?} in the metadata dialog")),
         }),
-        // `fill [N] FIELD VALUE`: column N's setting, or without N the
-        // defaults for new columns (compression, dictionary, statistics).
+        // `fill [N|all] FIELD VALUE`: column N's setting, every column's, or
+        // the defaults for new columns (compression, dictionary, statistics).
         Some(Dialog::Writer { .. }) => Message::Writer(match field {
             "version" => {
                 WriterMessage::Version(pick(&[FormatVersion::V1, FormatVersion::V2], &value)?)
             }
             "row-group" => WriterMessage::RowGroup(value),
-            "compression" => WriterMessage::Compression(column, compression(&value)?),
+            "compression" => WriterMessage::Compression(line, compression(&value)?),
             "encoding" => WriterMessage::Encoding(
                 n,
                 pick(
@@ -825,9 +833,9 @@ fn fill(app: &mut App, words: &[String]) -> Result<String, String> {
                     &value,
                 )?,
             ),
-            "dictionary" => WriterMessage::Dictionary(column, flag()?),
+            "dictionary" => WriterMessage::Dictionary(line, flag()?),
             "statistics" => WriterMessage::Statistics(
-                column,
+                line,
                 pick(
                     &[
                         StatisticsLevel::None,
@@ -837,7 +845,7 @@ fn fill(app: &mut App, words: &[String]) -> Result<String, String> {
                     &value,
                 )?,
             ),
-            "bloom" => WriterMessage::Bloom(column, flag()?),
+            "bloom" => WriterMessage::Bloom(line, flag()?),
             _ => return Err(format!("fill: no field {field:?} in the writer dialog")),
         }),
         Some(Dialog::Step { dialog, .. }) => {

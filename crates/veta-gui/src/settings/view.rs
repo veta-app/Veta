@@ -10,7 +10,7 @@ use veta_core::{Compression, FormatVersion, StatisticsLevel};
 
 use super::choices::{DATE_PRESETS, TIMESTAMP_PRESETS, sample};
 use super::{Draft, FormatChoice, Language, SettingsMessage};
-use crate::dialogs::{card, level_picker};
+use crate::dialogs::{Level, card, level_picker, term};
 use crate::settings::config::ModePreference;
 use crate::settings::theme::{Mode, Tokens, VetaTheme};
 
@@ -31,6 +31,12 @@ pub fn view<'a>(
     let label = |s: String| text(s).width(160);
     let field_row = |l: String, input: Element<'a, SettingsMessage>| {
         row![label(l), input].spacing(12).align_y(Alignment::Center)
+    };
+    // A Parquet setting, explained as in Writer Settings.
+    let term_row = |tag: &str, input: Element<'a, SettingsMessage>| {
+        row![term(tag, tokens).width(160), input]
+            .spacing(12)
+            .align_y(Alignment::Center)
     };
     let note = |s: String| text(s).color(tokens.muted_text);
     let chosen_font = draft.font_family.font(draft.theme_font);
@@ -148,8 +154,8 @@ pub fn view<'a>(
     let d = &draft.new_files.default_column;
     let new_files = column![
         section(tr("ST_SETTINGS_SECTION_NEW_FILES")),
-        field_row(
-            tr("ST_SETTINGS_COMPRESSION"),
+        term_row(
+            "ST_SETTINGS_COMPRESSION",
             row![
                 pick_list(
                     Compression::CHOICES,
@@ -157,14 +163,19 @@ pub fn view<'a>(
                     SettingsMessage::Compression
                 )
                 .width(130),
-                level_picker(d.compression, 82.0, SettingsMessage::Level),
+                level_picker(
+                    d.compression,
+                    Some(Level(d.compression.level())),
+                    82.0,
+                    SettingsMessage::Level
+                ),
             ]
             .spacing(8)
             .align_y(Alignment::Center)
             .into()
         ),
-        field_row(
-            tr("ST_SETTINGS_STATISTICS"),
+        term_row(
+            "ST_SETTINGS_STATISTICS",
             pick_list(
                 StatisticsLevel::ALL,
                 Some(d.statistics),
@@ -173,8 +184,8 @@ pub fn view<'a>(
             .width(220)
             .into()
         ),
-        field_row(
-            tr("ST_SETTINGS_FORMAT_VERSION"),
+        term_row(
+            "ST_SETTINGS_FORMAT_VERSION",
             pick_list(
                 FormatVersion::ALL,
                 Some(draft.new_files.format_version),
@@ -183,15 +194,15 @@ pub fn view<'a>(
             .width(220)
             .into()
         ),
-        field_row(
-            tr("ST_SETTINGS_ROW_GROUP"),
+        term_row(
+            "ST_SETTINGS_ROW_GROUP",
             text_input("1048576", &draft.row_group)
                 .on_input(SettingsMessage::RowGroup)
                 .width(220)
                 .into()
         ),
-        field_row(
-            tr("ST_SETTINGS_DICTIONARY"),
+        term_row(
+            "ST_SETTINGS_DICTIONARY",
             checkbox(d.dictionary)
                 .on_toggle(SettingsMessage::Dictionary)
                 .into()

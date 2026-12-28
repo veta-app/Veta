@@ -138,3 +138,26 @@ title: copy.parquet — Veta
 rows: 12, columns: 7
 dialog: Writer
 dialog error: Rows per row group must be a whole number above 0.
+
+# One change for the whole file (#332): every column gets zstd, what it had
+# besides stays, and a column added later follows.
+$ click WriterSettings
+$ fill all compression Zstd
+$ fill all statistics Page
+$ ok
+$ click DuplicateColumn
+$ save all.parquet
+$ file-info all.parquet
+source = veta test files
+team = data team
+reviewed = 2026-12-17
+format V2, 3 row groups of up to 4 rows
+id: Zstd(None), Plain, dictionary true, statistics Page, bloom true
+id - Copy: Zstd(None), Plain, dictionary true, statistics Page, bloom false
+name: Zstd(None), DeltaByteArray, dictionary false, statistics Page, bloom false
+  unit = person
+city: Zstd(None), Plain, dictionary true, statistics Page, bloom false
+age: Zstd(None), Plain, dictionary true, statistics Page, bloom false
+score: Zstd(None), Plain, dictionary true, statistics Page, bloom false
+joined: Zstd(None), Plain, dictionary true, statistics Page, bloom false
+active: Zstd(None), Plain, dictionary false, statistics Page, bloom false
