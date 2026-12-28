@@ -93,11 +93,11 @@ impl Icon {
             Icon::Close => 0xe4f6,           // x
             Icon::Undo => 0xe08a,            // arrow-u-up-left
             Icon::Redo => 0xe08c,            // arrow-u-up-right
-            Icon::Columns => 0xe546,         // columns
+            Icon::Columns => 0xf005,         // veta-columns (own)
             Icon::Trash => 0xe4a6,           // trash
             Icon::Filter => 0xe266,          // funnel
             Icon::FilterPlus => 0xf001,      // veta-funnel-plus (own)
-            Icon::Rows => 0xe5a2,            // rows
+            Icon::Rows => 0xf006,            // veta-rows (own)
             Icon::SortAsc => 0xf002,         // veta-sort-a-z (own)
             Icon::SortDesc => 0xf003,        // veta-sort-z-a (own)
             Icon::Type => 0xe48a,            // text-t

@@ -39,6 +39,16 @@ def letter_z(top):
     ]
 
 
+def box(x1, y1, x2, y2):
+    return [(x1, y1, x2, y1), (x2, y1, x2, y2), (x2, y2, x1, y2), (x1, y2, x1, y1)]
+
+
+# Phosphor's have two bars and look like a pause and an equals sign.
+BARS = [(32, 72), (108, 148), (184, 224)]
+COLUMNS = [side for a, b in BARS for side in box(a, 44, b, 212)]
+ROWS = [side for a, b in BARS for side in box(36, a, 220, b)]
+
+
 # name: (codepoint, Phosphor icon under the strokes as (codepoint, x scale,
 # y scale, x offset, y offset) or None, strokes as (x1, y1, x2, y2))
 ICONS = {
@@ -58,6 +68,8 @@ ICONS = {
     "veta-sort-z-a": (0xF003, None, ARROW_DOWN + letter_z(44) + letter_a(144)),
     # sidebar-simple, mirrored
     "veta-panel-right": (0xF004, (0xEC24, -1, 1, 256, 0), []),
+    "veta-columns": (0xF005, None, COLUMNS),
+    "veta-rows": (0xF006, None, ROWS),
 }
 
 GRID = 256
