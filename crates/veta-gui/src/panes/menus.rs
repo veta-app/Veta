@@ -23,7 +23,12 @@ const BLANK: &[Spec] = &[
         "Ctrl++",
         MenuItem::AddRow,
     ),
-    (Icon::Plus, "ST_MENU_ADD_COLUMN", "", MenuItem::AddColumn),
+    (
+        Icon::InsertColumns,
+        "ST_MENU_ADD_COLUMN",
+        "",
+        MenuItem::AddColumn,
+    ),
     (
         Icon::MathSymbols,
         "ST_MENU_ADD_FORMULA_COLUMN",
@@ -153,13 +158,13 @@ const FILTER: &[Spec] = &[
 
 const COLUMN: &[Spec] = &[
     (
-        Icon::Plus,
+        Icon::InsertColumns,
         "ST_MENU_INSERT_COLUMN_LEFT",
         "",
         MenuItem::InsertColumnLeft,
     ),
     (
-        Icon::Plus,
+        Icon::InsertColumns,
         "ST_MENU_INSERT_COLUMN_RIGHT",
         "",
         MenuItem::InsertColumnRight,

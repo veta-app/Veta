@@ -71,6 +71,7 @@ pub enum Icon {
     Eraser,
     Scissors,
     InsertRows,
+    InsertColumns,
     Swap,
     Paste,
     ArrowLeft,
@@ -143,6 +144,7 @@ impl Icon {
             Icon::Eraser => 0xe21e,          // eraser
             Icon::Scissors => 0xeae0,        // scissors
             Icon::InsertRows => 0xe59e,      // rows-plus-bottom
+            Icon::InsertColumns => 0xe542,   // columns-plus-right
             Icon::Swap => 0xe0a0,            // arrows-left-right
             Icon::Paste => 0xe198,           // clipboard-text
             Icon::ArrowLeft => 0xe058,       // arrow-left

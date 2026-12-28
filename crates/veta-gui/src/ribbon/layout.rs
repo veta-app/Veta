@@ -198,7 +198,11 @@ pub(super) fn groups(tab: Tab) -> Vec<Group> {
             group(
                 "ST_RIBBON_GROUP_ADD",
                 vec![
-                    large(A::AddColumn, "ST_RIBBON_BTN_EMPTY_COLUMN", Icon::Plus),
+                    large(
+                        A::AddColumn,
+                        "ST_RIBBON_BTN_EMPTY_COLUMN",
+                        Icon::InsertColumns,
+                    ),
                     large(
                         A::CustomColumn,
                         "ST_RIBBON_BTN_FORMULA_COLUMN",
