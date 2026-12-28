@@ -266,7 +266,7 @@ pub fn menu_sections(
         MenuTarget::Column(_) => {
             let mut column = entries(COLUMN);
             column.push((
-                Icon::Columns,
+                Icon::KeepColumns,
                 count(
                     columns,
                     "ST_MENU_KEEP_ONLY_THIS_COLUMN",
@@ -276,7 +276,7 @@ pub fn menu_sections(
                 MenuItem::KeepColumns,
             ));
             column.push((
-                Icon::Trash,
+                Icon::RemoveColumns,
                 count(columns, "ST_MENU_REMOVE_COLUMN", "ST_MENU_REMOVE_N_COLUMNS"),
                 "",
                 MenuItem::RemoveColumns,
@@ -342,7 +342,7 @@ fn rows_section(rows: usize) -> Section {
             MenuItem::InsertRowsBelow,
         ),
         (
-            Icon::FilterPlus,
+            Icon::KeepRows,
             count(
                 rows,
                 "ST_MENU_KEEP_ONLY_THIS_ROW",
@@ -352,7 +352,7 @@ fn rows_section(rows: usize) -> Section {
             MenuItem::KeepRows,
         ),
         (
-            Icon::Trash,
+            Icon::RemoveRows,
             count(rows, "ST_MENU_DELETE_ROW", "ST_MENU_DELETE_N_ROWS"),
             "Ctrl+-",
             MenuItem::DeleteRows,

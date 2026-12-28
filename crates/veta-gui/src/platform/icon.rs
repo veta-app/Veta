@@ -27,8 +27,11 @@ pub enum Icon {
     Columns,
     Trash,
     Filter,
-    FilterPlus,
     Rows,
+    KeepColumns,
+    RemoveColumns,
+    KeepRows,
+    RemoveRows,
     SortAsc,
     SortDesc,
     Type,
@@ -96,8 +99,11 @@ impl Icon {
             Icon::Columns => 0xf005,         // veta-columns (own)
             Icon::Trash => 0xe4a6,           // trash
             Icon::Filter => 0xe266,          // funnel
-            Icon::FilterPlus => 0xf001,      // veta-funnel-plus (own)
             Icon::Rows => 0xf006,            // veta-rows (own)
+            Icon::KeepColumns => 0xf007,     // veta-columns-keep (own)
+            Icon::RemoveColumns => 0xf008,   // veta-columns-remove (own)
+            Icon::KeepRows => 0xf009,        // veta-rows-keep (own)
+            Icon::RemoveRows => 0xf00a,      // veta-rows-remove (own)
             Icon::SortAsc => 0xf002,         // veta-sort-a-z (own)
             Icon::SortDesc => 0xf003,        // veta-sort-z-a (own)
             Icon::Type => 0xe48a,            // text-t

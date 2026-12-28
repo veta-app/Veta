@@ -43,10 +43,31 @@ def box(x1, y1, x2, y2):
     return [(x1, y1, x2, y1), (x2, y1, x2, y2), (x2, y2, x1, y2), (x1, y2, x1, y1)]
 
 
+def solid(x1, y1, x2, y2):
+    """A box filled in, as strokes side by side."""
+    fill = [(x, y1, x, y2) for x in range(x1, x2, 12)]
+    return box(x1, y1, x2, y2) + fill
+
+
+def flip(strokes):
+    """Columns to rows: x and y swapped."""
+    return [(y1, x1, y2, x2) for x1, y1, x2, y2 in strokes]
+
+
+def moved(strokes, dx, dy):
+    return [(x1 + dx, y1 + dy, x2 + dx, y2 + dy) for x1, y1, x2, y2 in strokes]
+
+
 # Phosphor's have two bars and look like a pause and an equals sign.
 BARS = [(32, 72), (108, 148), (184, 224)]
-COLUMNS = [side for a, b in BARS for side in box(a, 44, b, 212)]
-ROWS = [side for a, b in BARS for side in box(36, a, 220, b)]
+COLUMNS = [side for a, b in BARS for side in box(a, 36, b, 220)]
+# The middle one picked, to be kept (tick) or removed (cross); the mark goes
+# under it, or beside it for rows.
+PICKED = (
+    box(32, 24, 72, 136) + solid(108, 24, 148, 136) + box(184, 24, 224, 136)
+)
+TICK = [(-38, 2, -10, 30), (-10, 30, 40, -26)]
+CROSS = [(-32, -32, 32, 32), (-32, 32, 32, -32)]
 
 
 # name: (codepoint, Phosphor icon under the strokes as (codepoint, x scale,
@@ -58,18 +79,16 @@ ICONS = {
         (0xE248, 0.86, 0.86, 36, -8),
         [(28, 84, 28, 228), (28, 228, 172, 228)],
     ),
-    # funnel, with a plus beside its stem
-    "veta-funnel-plus": (
-        0xF001,
-        (0xE266, 1, 1, 0, 0),
-        [(176, 188, 232, 188), (204, 160, 204, 216)],
-    ),
     "veta-sort-a-z": (0xF002, None, ARROW_DOWN + letter_a(44) + letter_z(144)),
     "veta-sort-z-a": (0xF003, None, ARROW_DOWN + letter_z(44) + letter_a(144)),
     # sidebar-simple, mirrored
     "veta-panel-right": (0xF004, (0xEC24, -1, 1, 256, 0), []),
     "veta-columns": (0xF005, None, COLUMNS),
-    "veta-rows": (0xF006, None, ROWS),
+    "veta-rows": (0xF006, None, flip(COLUMNS)),
+    "veta-columns-keep": (0xF007, None, PICKED + moved(TICK, 128, 202)),
+    "veta-columns-remove": (0xF008, None, PICKED + moved(CROSS, 128, 202)),
+    "veta-rows-keep": (0xF009, None, flip(PICKED) + moved(TICK, 202, 128)),
+    "veta-rows-remove": (0xF00A, None, flip(PICKED) + moved(CROSS, 202, 128)),
 }
 
 GRID = 256
