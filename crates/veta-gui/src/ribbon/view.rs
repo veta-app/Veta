@@ -345,7 +345,7 @@ fn new_version_style(tokens: Tokens, status: button::Status) -> button::Style {
             b: p.b * shade,
             a: p.a,
         })),
-        text_color: Color::WHITE,
+        text_color: tokens.on_primary,
         border: Border {
             color: Color::TRANSPARENT,
             width: 0.0,

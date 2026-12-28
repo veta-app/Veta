@@ -65,6 +65,8 @@ pub struct Tokens {
     pub nested_even: Color,
     pub selection: Color,
     pub primary: Color,
+    /// Text on `primary`: light or dark, whichever reads better.
+    pub on_primary: Color,
     /// Errors and failures.
     pub danger: Color,
 }
@@ -206,6 +208,7 @@ pub fn parse(source: &str) -> Result<VetaTheme, String> {
             .map_or(mix(palette.background, palette.primary, 0.14), |h| h.0),
         selection: c.selection.map_or(palette.primary, |h| h.0),
         primary: palette.primary,
+        on_primary: extended.primary.base.text,
         danger: palette.danger,
     };
     Ok(VetaTheme {
@@ -270,6 +273,9 @@ mod tests {
         assert_eq!(names, [DEFAULT_LIGHT, DEFAULT_DARK]);
         assert_eq!(themes[0].mode, Mode::Light);
         assert_eq!(themes[1].mode, Mode::Dark);
+        // Light text on walnut, dark text on maple.
+        assert!(themes[0].tokens.on_primary.r > 0.5);
+        assert!(themes[1].tokens.on_primary.r < 0.5);
     }
 
     #[test]
@@ -308,7 +314,7 @@ mod tests {
     #[test]
     fn invalid_themes_report_errors() {
         assert!(parse("name = 'x'").is_err());
-        let bad_color = BUILT_IN[0].replace("#2f6fde", "blue");
+        let bad_color = BUILT_IN[0].replace("#835c43", "brown");
         assert!(parse(&bad_color).unwrap_err().contains("invalid color"));
         let unknown = format!("{}\nextra = 1", BUILT_IN[0]);
         assert!(parse(&unknown).is_err());
@@ -324,7 +330,7 @@ mod tests {
         .unwrap();
         std::fs::write(
             dir.join("override.toml"),
-            BUILT_IN[1].replace("#5b9bff", "#ff00ff"),
+            BUILT_IN[1].replace("#e1c69d", "#ff00ff"),
         )
         .unwrap();
         std::fs::write(dir.join("broken.toml"), "nope").unwrap();
