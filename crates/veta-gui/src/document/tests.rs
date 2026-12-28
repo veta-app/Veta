@@ -3,6 +3,8 @@
 use super::*;
 use veta_core::Order;
 use veta_core::arrow::array::{Array, Int64Array, StringArray};
+use veta_core::arrow::datatypes::DataType;
+use veta_core::transforms::cast::Cast;
 use veta_testkit::{TempDir, fixtures};
 
 fn large(dir: &TempDir, rows: usize) -> Document {
@@ -256,4 +258,37 @@ fn metadata_changes_are_steps() {
         value: None,
     });
     assert!(doc.execute(Command::SetMetadata(bad)).is_err());
+}
+
+#[test]
+fn an_import_reports_one_progress_for_all_its_parts() {
+    let dir = TempDir::new();
+    let path = dir.join("n.csv");
+    let rows: String = (0..200_000).map(|i| format!("{i},text {i}\n")).collect();
+    std::fs::write(&path, format!("n,t\n{rows}")).unwrap();
+    let import = |casts| {
+        let options = veta_core::CsvOptions::default();
+        let job = ImportJob {
+            path: path.clone(),
+            source: ImportSource::Csv { options, casts },
+            settings: Default::default(),
+        };
+        let mut seen: Vec<f32> = Vec::new();
+        job.run(&mut |done| {
+            seen.push(done);
+            true
+        })
+        .unwrap();
+        seen
+    };
+    let options = veta_core::CastOptions::default();
+    let integer = Cast::new("n", DataType::Int64, &options);
+    // Reading, then counting what doesn't fit, which goes on from there.
+    let seen = import(vec![integer]);
+    assert!(seen.is_sorted(), "{seen:?}");
+    assert!(*seen.last().unwrap() > 0.85, "{seen:?}");
+    assert!(seen.iter().all(|done| *done <= 1.0), "{seen:?}");
+    // With nothing to convert, reading is all of it.
+    let seen = import(Vec::new());
+    assert!(seen.is_sorted() && *seen.last().unwrap() > 0.85, "{seen:?}");
 }
