@@ -179,6 +179,7 @@ fn filter_view_then_keep_or_remove() {
         GridEvent::ContextMenu {
             target: MenuTarget::Cell,
             position: iced::Point::ORIGIN,
+            by_key: false,
         },
     ));
     let _ = app.update(Message::Menu(MenuItem::ExcludeValue));
@@ -203,6 +204,7 @@ fn filter_view_then_keep_or_remove() {
         GridEvent::ContextMenu {
             target: MenuTarget::Cell,
             position: iced::Point::ORIGIN,
+            by_key: false,
         },
     ));
     let _ = app.update(Message::Menu(MenuItem::KeepValue));
@@ -215,6 +217,7 @@ fn filter_view_then_keep_or_remove() {
         GridEvent::ContextMenu {
             target: MenuTarget::Cell,
             position: iced::Point::ORIGIN,
+            by_key: false,
         },
     ));
     let _ = app.update(Message::Menu(MenuItem::KeepValue));
@@ -295,6 +298,7 @@ fn no_edits_while_computing_but_other_files_work() {
         GridEvent::ContextMenu {
             target: MenuTarget::Column(0),
             position: iced::Point::ORIGIN,
+            by_key: false,
         },
     ));
     let _ = app.update(Message::Menu(MenuItem::RemoveColumns));

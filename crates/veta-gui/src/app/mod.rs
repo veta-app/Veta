@@ -41,7 +41,7 @@ use crate::document::{
     Command, ComputeJob, Document, DocumentId, ImportJob, ImportSource, Status, Unconverted,
     Workbook, is_positional,
 };
-use crate::grid::{GRID_ID, GridEvent, GridView, MenuTarget, Nav, Selection};
+use crate::grid::{GRID_ID, GridEvent, GridView, MenuKey, MenuTarget, Nav, Selection};
 use crate::i18n::errors::error_text;
 use crate::i18n::{tr, tr_with};
 use crate::platform::files::FileKind;
@@ -358,6 +358,7 @@ impl App {
         if self.dialog.is_some() || typing {
             return Task::none();
         }
+        self.menu = None;
         self.handle(Message::Action(action))
     }
 

@@ -393,6 +393,28 @@ impl<Message> Grid<'_, Message> {
         rect.intersection(&regions.body)
     }
 
+    /// Where the menu key opens the context menu for `target`: under the
+    /// selected cell or column header, or at the table's corner when that
+    /// is out of sight.
+    pub(super) fn menu_anchor(&self, regions: &Regions, target: MenuTarget) -> Point {
+        let body = regions.body;
+        let column = match target {
+            MenuTarget::Column(_) => self.view.selected_display_columns().map(|c| c.start),
+            _ => None,
+        };
+        let header = self
+            .visible_columns(body)
+            .into_iter()
+            .find(|&(c, ..)| Some(c) == column)
+            .map(|(_, x, _)| Point::new(x.max(body.x), body.y));
+        let cell = || {
+            self.selected_cell_rect(regions)
+                .filter(|_| column.is_none())
+                .map(|r| Point::new(r.x, r.y + r.height))
+        };
+        header.or_else(cell).unwrap_or(body.position())
+    }
+
     /// Where the editor goes: the selected cell, or for an item the part
     /// after its label (index, key or field name), unless the editor covers
     /// the label.

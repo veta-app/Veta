@@ -8,6 +8,8 @@ pub(crate) struct ContextMenu {
     pub(crate) document: DocumentId,
     pub(crate) target: MenuTarget,
     pub(crate) position: iced::Point,
+    /// The entry highlighted with the keyboard, counted across sections.
+    pub(crate) chosen: Option<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,6 +89,61 @@ impl MenuItem {
 }
 
 impl App {
+    /// The sections of `menu`, for what is selected.
+    pub(crate) fn menu_sections(&self, menu: &ContextMenu) -> Vec<panes::Section> {
+        let rows = self.selected_rows(menu.document).map_or(1, |r| r.len());
+        let columns = self.selected_columns(menu.document).map_or(1, |c| c.len());
+        let column = match menu.target {
+            MenuTarget::Column(c) => Some(c),
+            MenuTarget::Cell => self
+                .tab(menu.document)
+                .and_then(|t| t.grid.selected())
+                .map(|(_, c)| c),
+            _ => None,
+        };
+        let column_type = column.and_then(|c| {
+            self.workbook
+                .get(menu.document)
+                .and_then(|d| d.schema().fields().get(c).map(|f| f.data_type().clone()))
+        });
+        let line = self
+            .tab(menu.document)
+            .and_then(|t| t.grid.selected_item())
+            .and_then(|i| i.kind);
+        panes::menu_sections(menu.target, rows, columns, column_type.as_ref(), line)
+    }
+
+    /// A key in the open menu: moves the highlight, round and round, or
+    /// does the highlighted entry (#308).
+    pub(crate) fn menu_key(&mut self, key: MenuKey) -> Task<Message> {
+        let Some(menu) = &self.menu else {
+            return Task::none();
+        };
+        let items: Vec<MenuItem> = self
+            .menu_sections(menu)
+            .into_iter()
+            .flat_map(|(_, entries)| entries)
+            .map(|(.., item)| item)
+            .collect();
+        let count = items.len().max(1);
+        let chosen = match (key, menu.chosen) {
+            (MenuKey::Choose, chosen) => {
+                return match chosen.and_then(|i| items.get(i)) {
+                    Some(item) => self.menus_message(Message::Menu(*item)),
+                    None => Task::none(),
+                };
+            }
+            (MenuKey::First, _) | (MenuKey::Next, None) => 0,
+            (MenuKey::Last, _) | (MenuKey::Previous, None) => count - 1,
+            (MenuKey::Next, Some(i)) => (i + 1) % count,
+            (MenuKey::Previous, Some(i)) => (i + count - 1) % count,
+        };
+        if let Some(menu) = &mut self.menu {
+            menu.chosen = Some(chosen);
+        }
+        Task::none()
+    }
+
     /// Right-click menu messages.
     pub(crate) fn menus_message(&mut self, message: Message) -> Task<Message> {
         match message {

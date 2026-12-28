@@ -192,11 +192,26 @@ pub enum GridEvent {
         column: usize,
         item: usize,
     },
-    /// Right-click; `position` is in window coordinates.
+    /// Right-click, or its key (`by_key`); `position` is in window
+    /// coordinates.
     ContextMenu {
         target: MenuTarget,
         position: Point,
+        by_key: bool,
     },
+    /// A key pressed while the context menu is open.
+    Menu(MenuKey),
+}
+
+/// What a key does in the open context menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuKey {
+    Next,
+    Previous,
+    First,
+    Last,
+    /// Does the highlighted entry.
+    Choose,
 }
 
 /// What a context menu was opened on.
@@ -429,6 +444,19 @@ impl GridView {
             });
         }
         self.value(row, column)
+    }
+
+    /// What the menu key opens a context menu for: what is selected.
+    pub fn menu_target(&self) -> MenuTarget {
+        if let Some(line) = self.selected_line() {
+            return line.menu_target();
+        }
+        match self.selection() {
+            Selection::None => MenuTarget::Blank,
+            Selection::Cell(..) => MenuTarget::Cell,
+            Selection::Rows(_) => MenuTarget::Rows,
+            Selection::Columns(columns) => MenuTarget::Column(columns.start),
+        }
     }
 
     /// The selected screen columns (or the selected cell's) as document
@@ -699,7 +727,8 @@ impl GridView {
             | GridEvent::InsertRows
             | GridEvent::DeleteRows
             | GridEvent::MoveColumn { .. }
-            | GridEvent::ContextMenu { .. } => {}
+            | GridEvent::ContextMenu { .. }
+            | GridEvent::Menu(_) => {}
             GridEvent::ColumnResized { column, width } => {
                 if let Some(c) = self.columns.get_mut(column) {
                     c.width = width.max(MIN_COLUMN_WIDTH);

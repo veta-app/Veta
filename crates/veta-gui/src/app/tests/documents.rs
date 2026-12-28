@@ -519,6 +519,7 @@ fn new_file_takes_columns_and_rows() {
             document: id,
             target: MenuTarget::Blank,
             position: iced::Point::ORIGIN,
+            chosen: None,
         });
     };
     // The table says why it is empty (#350, #367).

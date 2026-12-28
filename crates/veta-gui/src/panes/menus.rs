@@ -8,13 +8,13 @@ use veta_core::values::node::NodeKind;
 /// One entry of a right-click menu: icon, label, shortcut, action. The
 /// shortcut is shown through `tr`: key names (`ST_KEY_ENTER`) are tags,
 /// key combinations ("Ctrl+X") show as they are.
-type MenuEntry = (Icon, String, &'static str, MenuItem);
+pub type MenuEntry = (Icon, String, &'static str, MenuItem);
 
 /// A menu entry before translation: icon, label tag, shortcut, action.
 type Spec = (Icon, &'static str, &'static str, MenuItem);
 
 /// A menu section: its title tag and entries.
-type Section = (&'static str, Vec<MenuEntry>);
+pub type Section = (&'static str, Vec<MenuEntry>);
 
 const BLANK: &[Spec] = &[
     (
@@ -198,7 +198,12 @@ const COLUMN: &[Spec] = &[
 ];
 
 const DATA: &[Spec] = &[
-    (Icon::Filter, "ST_MENU_FILTER", "", MenuItem::FilterColumn),
+    (
+        Icon::Filter,
+        "ST_MENU_FILTER",
+        "Ctrl+Shift+L",
+        MenuItem::FilterColumn,
+    ),
     (
         Icon::SortAsc,
         "ST_MENU_SORT_ASCENDING",
@@ -382,11 +387,16 @@ pub fn menu_height(sections: &[Section], ui: Ui) -> f32 {
 }
 
 /// Right-click menu for cells, rows or columns. `rows` is how many rows are
-/// selected.
-pub fn context_menu<'a>(sections: Vec<Section>, ui: Ui) -> Element<'a, Message> {
+/// selected; entry `chosen`, counted across sections, is highlighted.
+pub fn context_menu<'a>(
+    sections: Vec<Section>,
+    chosen: Option<usize>,
+    ui: Ui,
+) -> Element<'a, Message> {
     let t = ui.tokens;
     let mut list = column![].spacing(1);
     let count = sections.len();
+    let mut entry = 0;
     for (i, (title, entries)) in sections.into_iter().enumerate() {
         list = list.push(
             container(
@@ -398,6 +408,8 @@ pub fn context_menu<'a>(sections: Vec<Section>, ui: Ui) -> Element<'a, Message> 
             .padding(iced::Padding::from([2, 10]).top(4)),
         );
         for (glyph, label, shortcut, message) in entries {
+            let highlighted = chosen == Some(entry);
+            entry += 1;
             list = list.push(
                 button(
                     row![
@@ -412,7 +424,10 @@ pub fn context_menu<'a>(sections: Vec<Section>, ui: Ui) -> Element<'a, Message> 
                 )
                 .width(Length::Fill)
                 .padding([5, 10])
-                .style(move |_theme: &Theme, status| subtle_button(t, status))
+                .style(move |_theme: &Theme, status| match highlighted {
+                    true => subtle_button(t, button::Status::Pressed),
+                    false => subtle_button(t, status),
+                })
                 .on_press(Message::Menu(message)),
             );
         }

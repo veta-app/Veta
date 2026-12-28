@@ -232,6 +232,7 @@ impl Message {
                 | GridEvent::MoveColumn { .. }
                 | GridEvent::ColumnResized { .. }
                 | GridEvent::ContextMenu { .. }
+                | GridEvent::Menu(_)
                 | GridEvent::Zoom(_) => (Debug, format!("table {event:?}")),
                 // The name only: starting an edit carries the typed text.
                 other => {

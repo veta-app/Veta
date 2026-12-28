@@ -134,7 +134,8 @@ impl App {
         });
         let grid = grid::grid(&tab.grid, ui.tokens, move |e| Message::Grid(id, e))
             .editor(editor)
-            .editor_covers_label(covers_label);
+            .editor_covers_label(covers_label)
+            .menu_open(self.menu.is_some());
         let grid: Element<'_, Message> = match self.computing.as_ref().filter(|c| c.document == id)
         {
             // Not opaque: the table can still be scrolled and read; edits
@@ -198,26 +199,7 @@ impl App {
         menu: &ContextMenu,
         ui: Ui,
     ) -> Element<'a, Message> {
-        let rows = self.selected_rows(menu.document).map_or(1, |r| r.len());
-        let columns = self.selected_columns(menu.document).map_or(1, |c| c.len());
-        let column = match menu.target {
-            MenuTarget::Column(c) => Some(c),
-            MenuTarget::Cell => self
-                .tab(menu.document)
-                .and_then(|t| t.grid.selected())
-                .map(|(_, c)| c),
-            _ => None,
-        };
-        let column_type = column.and_then(|c| {
-            self.workbook
-                .get(menu.document)
-                .and_then(|d| d.schema().fields().get(c).map(|f| f.data_type().clone()))
-        });
-        let line = self
-            .tab(menu.document)
-            .and_then(|t| t.grid.selected_item())
-            .and_then(|i| i.kind);
-        let sections = panes::menu_sections(menu.target, rows, columns, column_type.as_ref(), line);
+        let sections = self.menu_sections(menu);
         let height = panes::menu_height(&sections, ui);
         // The menu's corner where it was clicked, its shadow around it.
         let raise = dialogs::RAISE;
@@ -237,7 +219,7 @@ impl App {
             )
             .on_press(Message::CloseMenu)
             .on_right_press(Message::CloseMenu),
-            pin(panes::context_menu(sections, ui)).position(position),
+            pin(panes::context_menu(sections, menu.chosen, ui)).position(position),
         ]
         .into()
     }

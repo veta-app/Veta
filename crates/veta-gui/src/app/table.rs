@@ -53,13 +53,23 @@ impl App {
                 GridEvent::InsertRows => self.insert_rows(id, false),
                 GridEvent::MoveColumn { from, to } => self.move_column(id, from, to),
                 GridEvent::DeleteRows => self.delete_rows(id),
-                GridEvent::ContextMenu { target, position } => {
+                GridEvent::Menu(key) => return self.menu_key(key),
+                GridEvent::ContextMenu {
+                    target,
+                    position,
+                    by_key,
+                } => {
                     self.commit_edit();
                     self.menu = Some(ContextMenu {
                         document: id,
                         target,
                         position,
+                        // By key, Enter does the first entry at once.
+                        chosen: by_key.then_some(0),
                     });
+                    // Drawn over the window, the menu takes the keyboard from
+                    // the table, which passes it its keys.
+                    return iced::widget::operation::focus(GRID_ID);
                 }
                 GridEvent::ClearCell => self.clear_selection(id),
                 event => {

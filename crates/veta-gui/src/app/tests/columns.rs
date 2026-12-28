@@ -31,6 +31,7 @@ fn column_commands() {
         document: id,
         target: MenuTarget::Column(1),
         position: iced::Point::ORIGIN,
+        chosen: None,
     });
     let _ = app.update(Message::Menu(MenuItem::InsertColumnRight));
     let _ = app.update(Message::Step(StepMessage::Column(ColumnMessage::Name(
@@ -105,6 +106,7 @@ fn column_commands() {
         GridEvent::ContextMenu {
             target: MenuTarget::Column(1),
             position: iced::Point::ORIGIN,
+            by_key: false,
         },
     ));
     let _ = app.update(Message::Grid(

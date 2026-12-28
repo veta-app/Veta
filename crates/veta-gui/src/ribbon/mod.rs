@@ -93,6 +93,7 @@ pub const SHORTCUTS: &[(Action, &str, bool, &str)] = &[
     (Action::Copy, "c", false, "Ctrl+C"),
     (Action::Cut, "x", false, "Ctrl+X"),
     (Action::Paste, "v", false, "Ctrl+V"),
+    (Action::FilterRows, "l", true, "Ctrl+Shift+L"),
     (Action::ZoomReset, "0", false, "Ctrl+0"),
 ];
 

@@ -32,6 +32,7 @@ fn insert_and_delete_rows() {
         GridEvent::ContextMenu {
             target: MenuTarget::Rows,
             position: iced::Point::ORIGIN,
+            by_key: false,
         },
     ));
     assert!(app.menu.is_some());
@@ -84,6 +85,7 @@ fn keep_selected_rows_from_the_menu() {
         GridEvent::ContextMenu {
             target: MenuTarget::Rows,
             position: iced::Point::ORIGIN,
+            by_key: false,
         },
     ));
     let _ = app.update(Message::Menu(MenuItem::KeepRows));
@@ -205,6 +207,7 @@ fn rows_before_columns_in_a_new_file() {
         document: id,
         target: MenuTarget::Blank,
         position: iced::Point::ORIGIN,
+        chosen: None,
     });
     let _ = app.update(Message::Menu(MenuItem::AddRow));
     let _ = app.update(Message::Grid(id, GridEvent::InsertRows));

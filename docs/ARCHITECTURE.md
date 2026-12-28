@@ -403,6 +403,9 @@ first step, `cast_columns` (`document/casts.rs`, decision 146).
 - Clipboard: Ctrl+C/X/V copy, cut and paste tab-separated text (as
   spreadsheets do) for a cell, rows, or whole columns (with their names).
   A paste is one undo step and adds rows if needed.
+- The right-click menu keeps the keyboard in the table, which passes it its
+  keys (`GridEvent::Menu`); Shift+F10 opens it for the selection
+  (`GridView::menu_target`).
 - Themes: TOML files with font family/size, palette and light/dark flag,
   converted to an iced `Theme` plus Veta's own style tokens.
 - Fonts apply live: text widgets come from `fonts.rs`, which `App::view`

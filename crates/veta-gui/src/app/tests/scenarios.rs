@@ -16,7 +16,9 @@
 //!   click a cell, row numbers or column headers.
 //! - `type TEXT`: start typing in the selected cell; `key NAME`: Enter,
 //!   Escape, Delete, Backspace, F2, Up, Down, Left, Right, Home,
-//!   End, Ctrl+Z, Ctrl+Y, Ctrl+- (delete rows), Ctrl++ (insert rows), …
+//!   End, Ctrl+Z, Ctrl+Y, Ctrl+- (delete rows), Ctrl++ (insert rows),
+//!   Ctrl+Space and Shift+Space (select the column or row), Shift+F10
+//!   (the menu, which Up, Down, Home, End and Enter then work), …
 //! - `click ACTION`: a ribbon button (`SortAscending`, `Undo`, …); fails
 //!   if the button is greyed out.
 //! - `fill [N] FIELD [VALUE…]`: set a field of the open dialog (of its
@@ -402,7 +404,11 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
             let position = iced::Point::ORIGIN;
             let _ = app.update(Message::Grid(
                 id,
-                GridEvent::ContextMenu { target, position },
+                GridEvent::ContextMenu {
+                    target,
+                    position,
+                    by_key: false,
+                },
             ));
             let _ = app.update(Message::Menu(item));
             Ok(String::new())
@@ -655,7 +661,41 @@ fn column(app: &App, name: &str) -> Result<usize, String> {
 fn key(app: &mut App, name: &str) -> Result<String, String> {
     let nav = |nav| GridEvent::Navigate(nav);
     let editing = app.edit.is_some();
+    // Keys for the open context menu.
+    if app.menu.is_some() {
+        let menu = match name {
+            "Down" => Some(MenuKey::Next),
+            "Up" => Some(MenuKey::Previous),
+            "Home" => Some(MenuKey::First),
+            "End" => Some(MenuKey::Last),
+            "Enter" => Some(MenuKey::Choose),
+            _ => None,
+        };
+        if let Some(key) = menu {
+            return grid(app, GridEvent::Menu(key));
+        }
+    }
     let message = match name {
+        "Shift+F10" => {
+            let target = active_tab(app)?.grid.menu_target();
+            let event = GridEvent::ContextMenu {
+                target,
+                position: iced::Point::ORIGIN,
+                by_key: true,
+            };
+            return grid(app, event);
+        }
+        "Ctrl+Space" | "Shift+Space" => {
+            let (row, _) = active_tab(app)?.grid.selected().ok_or("nothing selected")?;
+            let extend = false;
+            let columns = active_tab(app)?.grid.selected_display_columns();
+            let column = columns.ok_or("nothing selected")?.start;
+            let event = match name {
+                "Ctrl+Space" => GridEvent::SelectColumns { column, extend },
+                _ => GridEvent::SelectRows { row, extend },
+            };
+            return grid(app, event);
+        }
         "Enter" if editing => Message::CommitEdit,
         "Enter" => {
             return grid(app, GridEvent::StartEdit { initial: None });
@@ -1196,6 +1236,13 @@ fn status(app: &App) -> String {
             ),
             ImportSource::Json { .. } => writeln!(out, "import: {choices}"),
         };
+    }
+    if let Some(menu) = &app.menu {
+        let sections = app.menu_sections(menu);
+        let mut entries = sections.iter().flat_map(|(_, entries)| entries);
+        let chosen = menu.chosen.and_then(|i| entries.nth(i));
+        let label = chosen.map_or("", |(_, label, ..)| label);
+        let _ = writeln!(out, "menu: {label}");
     }
     if let Some(dialog) = &app.dialog {
         let _ = writeln!(out, "dialog: {}", dialog.name());
