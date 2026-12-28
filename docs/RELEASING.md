@@ -134,5 +134,6 @@ be run by hand); pushing them needs a token with the `workflow` scope.
   (#288).
 - **Flatpak**: the only Linux store package planned, for Flathub
   (decision 34, #242); not built yet.
-- **Icon**: edit `packaging/icons/veta.svg`, then run
+- **Icon** (decision 149): `packaging/icons/veta.lua` draws it in Aseprite and
+  saves the PNGs (its first lines say how); then run
   `packaging/icons/render.sh` and commit the outputs.
