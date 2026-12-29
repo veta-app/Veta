@@ -103,7 +103,7 @@ impl Selection {
             Rows::All => return Self::new(Rows::Range(0..input_rows), input_rows, drop),
             Rows::Range(range) => {
                 if range.end > input_rows {
-                    return Err(invalid!(RowPastEnd, row = range.end, rows = input_rows));
+                    return Err(invalid!(RowPastEnd, row = range.end - 1, rows = input_rows));
                 }
                 let range = range.start.min(range.end)..range.end;
                 let ranges = match drop {

@@ -2,7 +2,7 @@
 # and read back: a key added and one changed, column metadata, compression,
 # dictionary and statistics per column, the row group size. Compression
 # without a column number is the default for new columns, so no column here
-# changes to Zstd. Column metadata is named as the file's (#331).
+# changes to Zstd. A column metadata step names the column (#331).
 $ open people.parquet
 
 $ save original.parquet
@@ -41,7 +41,7 @@ title: ● original.parquet — Veta
 rows: 12, columns: 7
 
 $ steps
-1. Changed the file's metadata
+0. Changed the file's metadata
 
 # Column metadata: scope 2 is the second column (name).
 $ click FileMetadata
@@ -78,9 +78,9 @@ $ fill 1 bloom yes
 $ ok
 
 $ steps
-1. Changed the file's metadata
-2. Changed the file's metadata
-3. Changed the writer settings
+0. Changed the file's metadata
+1. Changed the metadata of column name
+2. Changed the writer settings
 
 $ save copy.parquet
 
@@ -98,7 +98,7 @@ score: Snappy, Plain, dictionary true, statistics Page, bloom false
 joined: Snappy, Plain, dictionary true, statistics Chunk, bloom false
 active: Snappy, Plain, dictionary false, statistics Chunk, bloom false
 
-# Bad input: an empty key is left out (but still adds a step, #331); the
+# Bad input: an empty key is left out, so no step is added (#331); the
 # same key twice and a row group of 0 are refused in the dialog.
 $ click FileMetadata
 
@@ -107,10 +107,9 @@ $ fill add
 $ ok
 
 $ steps
-1. Changed the file's metadata
-2. Changed the file's metadata
-3. Changed the writer settings
-4. Changed the file's metadata
+0. Changed the file's metadata
+1. Changed the metadata of column name
+2. Changed the writer settings
 
 $ click FileMetadata
 
@@ -121,7 +120,7 @@ $ fill 4 key team
 $ ok
 
 $ status
-title: ● copy.parquet — Veta
+title: copy.parquet — Veta
 rows: 12, columns: 7
 dialog: Metadata
 dialog error: Metadata key "team" appears twice
@@ -135,7 +134,30 @@ $ fill row-group 0
 $ ok
 
 $ status
-title: ● copy.parquet — Veta
+title: copy.parquet — Veta
 rows: 12, columns: 7
 dialog: Writer
 dialog error: Rows per row group must be a whole number above 0.
+
+# One change for the whole file (#332): every column gets zstd, what it had
+# besides stays, and a column added later follows.
+$ click WriterSettings
+$ fill all compression Zstd
+$ fill all statistics Page
+$ ok
+$ click DuplicateColumn
+$ save all.parquet
+$ file-info all.parquet
+source = veta test files
+team = data team
+reviewed = 2026-12-17
+format V2, 3 row groups of up to 4 rows
+id: Zstd(None), Plain, dictionary true, statistics Page, bloom true
+id - Copy: Zstd(None), Plain, dictionary true, statistics Page, bloom false
+name: Zstd(None), DeltaByteArray, dictionary false, statistics Page, bloom false
+  unit = person
+city: Zstd(None), Plain, dictionary true, statistics Page, bloom false
+age: Zstd(None), Plain, dictionary true, statistics Page, bloom false
+score: Zstd(None), Plain, dictionary true, statistics Page, bloom false
+joined: Zstd(None), Plain, dictionary true, statistics Page, bloom false
+active: Zstd(None), Plain, dictionary false, statistics Page, bloom false

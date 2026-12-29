@@ -1,7 +1,9 @@
 //! Writer settings used when saving.
 
 use super::*;
+use crate::platform::icon::{Icon, icon};
 use iced::widget::column;
+use veta_core::io::LeafColumn;
 
 /// A compression level choice: `None` is the codec's default.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,29 +34,38 @@ impl std::fmt::Display for Level {
 #[derive(Debug, Clone, PartialEq)]
 pub struct WriterDialog {
     settings: WriterSettings,
-    /// Leaf columns (dotted Parquet paths) and their types, in order.
-    columns: Vec<(String, DataType)>,
+    /// Leaf columns, in order.
+    columns: Vec<LeafColumn>,
     row_group: String,
     error: Option<String>,
+}
+
+/// The columns a line of the dialog sets.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WriterLine {
+    /// Every column, and the defaults for new ones with them (#332).
+    All,
+    /// The defaults for columns added later.
+    New,
+    Column(usize),
 }
 
 #[derive(Debug, Clone)]
 pub enum WriterMessage {
     Version(FormatVersion),
     RowGroup(String),
-    /// `None` edits the defaults for new columns.
-    Compression(Option<usize>, Compression),
-    Level(Option<usize>, Level),
+    Compression(WriterLine, Compression),
+    Level(WriterLine, Level),
     Encoding(usize, Encoding),
-    Dictionary(Option<usize>, bool),
-    Statistics(Option<usize>, StatisticsLevel),
-    Bloom(Option<usize>, bool),
+    Dictionary(WriterLine, bool),
+    Statistics(WriterLine, StatisticsLevel),
+    Bloom(WriterLine, bool),
     Apply,
     Cancel,
 }
 
 impl WriterDialog {
-    pub fn new(settings: WriterSettings, columns: Vec<(String, DataType)>) -> Self {
+    pub fn new(settings: WriterSettings, columns: Vec<LeafColumn>) -> Self {
         Self {
             row_group: settings.max_row_group_rows.to_string(),
             settings,
@@ -79,8 +90,20 @@ impl WriterDialog {
             WriterMessage::Level(i, level) => {
                 self.edit(i, |s| s.compression = s.compression.with_level(level.0));
             }
-            WriterMessage::Encoding(i, e) => self.edit(Some(i), |s| s.encoding = e),
-            WriterMessage::Dictionary(i, on) => self.edit(i, |s| s.dictionary = on),
+            // An encoding is used only without the dictionary (#310): choosing
+            // one turns the dictionary off, and turning it on goes back to plain.
+            WriterMessage::Encoding(i, e) => self.edit(WriterLine::Column(i), |s| {
+                s.encoding = e;
+                if e != Encoding::Plain {
+                    s.dictionary = false;
+                }
+            }),
+            WriterMessage::Dictionary(i, on) => self.edit(i, |s| {
+                s.dictionary = on;
+                if on {
+                    s.encoding = Encoding::Plain;
+                }
+            }),
             WriterMessage::Statistics(i, level) => self.edit(i, |s| s.statistics = level),
             WriterMessage::Bloom(i, on) => self.edit(i, |s| s.bloom_filter = on),
             WriterMessage::Cancel => {}
@@ -96,99 +119,163 @@ impl WriterDialog {
         None
     }
 
-    pub(super) fn column_settings(&self, i: Option<usize>) -> ColumnSettings {
-        match i.and_then(|i| self.columns.get(i)) {
-            Some((name, _)) => *self.settings.column(name),
+    fn column_settings(&self, i: usize) -> ColumnSettings {
+        match self.columns.get(i) {
+            Some(leaf) => *self.settings.column(&leaf.path),
             None => self.settings.default_column,
         }
     }
 
-    fn edit(&mut self, i: Option<usize>, change: impl FnOnce(&mut ColumnSettings)) {
-        let Some((name, _)) = i.and_then(|i| self.columns.get(i)) else {
-            change(&mut self.settings.default_column);
-            return;
+    /// What `get` gives for `line`: for all columns, `None` when they
+    /// differ.
+    fn shown<T: PartialEq>(
+        &self,
+        line: WriterLine,
+        get: impl Fn(&ColumnSettings) -> T,
+    ) -> Option<T> {
+        let first = match line {
+            WriterLine::New => return Some(get(&self.settings.default_column)),
+            WriterLine::Column(i) => return Some(get(&self.column_settings(i))),
+            WriterLine::All => get(&self.column_settings(0)),
         };
-        let mut column = *self.settings.column(name);
-        change(&mut column);
-        match self.settings.columns.iter_mut().find(|(p, _)| p == name) {
-            Some((_, existing)) => *existing = column,
-            None => self.settings.columns.push((name.clone(), column)),
+        (1..self.columns.len())
+            .all(|i| get(&self.column_settings(i)) == first)
+            .then_some(first)
+    }
+
+    fn edit(&mut self, line: WriterLine, change: impl Fn(&mut ColumnSettings)) {
+        let columns = match line {
+            WriterLine::All => 0..self.columns.len(),
+            WriterLine::New => 0..0,
+            WriterLine::Column(i) => i..(i + 1).min(self.columns.len()),
+        };
+        for leaf in &self.columns[columns] {
+            let mut column = *self.settings.column(&leaf.path);
+            change(&mut column);
+            let set = &mut self.settings.columns;
+            match set.iter_mut().find(|(p, _)| *p == leaf.path) {
+                Some((_, existing)) => *existing = column,
+                None => set.push((leaf.path.clone(), column)),
+            }
+        }
+        // After the columns, which may take their settings from it.
+        if matches!(line, WriterLine::All | WriterLine::New) {
+            change(&mut self.settings.default_column);
         }
     }
 
     pub fn view(&self, tokens: Tokens) -> Element<'_, WriterMessage> {
-        const NAME: f32 = 160.0;
+        const NAME: f32 = 155.0;
         const COMPRESSION: f32 = 145.0;
         const LEVEL: f32 = 90.0;
         const ENCODING: f32 = 185.0;
-        const STATISTICS: f32 = 90.0;
-        const FLAG: f32 = 85.0;
+        const STATISTICS: f32 = 105.0;
+        const FLAG: f32 = 100.0;
 
         let header = row![
             text(tr("ST_DLG_WRITER_COLUMN")).width(NAME),
-            text(tr("ST_SETTINGS_COMPRESSION")).width(COMPRESSION),
-            text(tr("ST_DLG_WRITER_LEVEL")).width(LEVEL),
-            text(tr("ST_DLG_WRITER_ENCODING")).width(ENCODING),
-            text(tr("ST_SETTINGS_DICTIONARY")).width(FLAG),
-            text(tr("ST_SETTINGS_STATISTICS")).width(STATISTICS),
-            text(tr("ST_DLG_WRITER_BLOOM")).width(FLAG),
+            term("ST_SETTINGS_COMPRESSION", tokens).width(COMPRESSION),
+            term("ST_DLG_WRITER_LEVEL", tokens).width(LEVEL),
+            term("ST_DLG_WRITER_ENCODING", tokens).width(ENCODING),
+            term("ST_SETTINGS_DICTIONARY", tokens).width(FLAG),
+            term("ST_SETTINGS_STATISTICS", tokens).width(STATISTICS),
+            term("ST_DLG_WRITER_BLOOM", tokens).width(FLAG),
         ]
         .spacing(8);
 
-        let settings_row = |i: Option<usize>, label: String, encodings: Option<Vec<Encoding>>| {
-            let s = self.column_settings(i);
-            let encoding: Element<'_, WriterMessage> = match (encodings, i) {
-                (Some(choices), Some(i)) => pick_list(choices, Some(s.encoding), move |e| {
-                    WriterMessage::Encoding(i, e)
-                })
-                .width(ENCODING)
-                .into(),
-                _ => text("plain")
+        // A box that isn't ticked for every column says so when it is for
+        // some.
+        let flag = |on: Option<bool>, message: fn(WriterLine, bool) -> WriterMessage, line| {
+            let mut flag =
+                row![checkbox(on.unwrap_or(false)).on_toggle(move |on| message(line, on))]
+                    .spacing(5)
+                    .align_y(Alignment::Center);
+            if on.is_none() {
+                flag = flag.push(
+                    text(tr("ST_DLG_WRITER_MIXED"))
+                        .size(crate::fonts::scaled(12.0))
+                        .color(tokens.muted_text),
+                );
+            }
+            iced::widget::container(flag).width(FLAG)
+        };
+        let settings_row = |line: WriterLine, label: String, encodings: Vec<Encoding>| {
+            let compression = self.shown(line, |s| s.compression.without_level());
+            let encoding: Element<'_, WriterMessage> = match line {
+                WriterLine::Column(i) => {
+                    pick_list(encodings, self.shown(line, |s| s.encoding), move |e| {
+                        WriterMessage::Encoding(i, e)
+                    })
+                    .width(ENCODING)
+                    .into()
+                }
+                // Which ones there are depends on the column's type.
+                WriterLine::All => text("—").width(ENCODING).into(),
+                WriterLine::New => text("plain")
                     .width(ENCODING)
                     .color(tokens.muted_text)
                     .into(),
             };
             row![
                 text(label).width(NAME),
-                pick_list(
-                    Compression::CHOICES,
-                    Some(s.compression.without_level()),
-                    move |c| { WriterMessage::Compression(i, c) }
-                )
-                .width(COMPRESSION),
-                level_picker(s.compression, LEVEL, move |l| WriterMessage::Level(i, l)),
-                encoding,
-                iced::widget::container(
-                    checkbox(s.dictionary).on_toggle(move |on| WriterMessage::Dictionary(i, on))
-                )
-                .width(FLAG),
-                pick_list(StatisticsLevel::ALL, Some(s.statistics), move |l| {
-                    WriterMessage::Statistics(i, l)
+                pick_list(Compression::CHOICES, compression, move |c| {
+                    WriterMessage::Compression(line, c)
                 })
-                .width(STATISTICS),
-                iced::widget::container(
-                    checkbox(s.bloom_filter).on_toggle(move |on| WriterMessage::Bloom(i, on))
+                .placeholder(tr("ST_DLG_WRITER_MIXED"))
+                .width(COMPRESSION),
+                level_picker(
+                    compression.unwrap_or(Compression::Uncompressed),
+                    self.shown(line, |s| Level(s.compression.level())),
+                    LEVEL,
+                    move |l| WriterMessage::Level(line, l)
+                ),
+                encoding,
+                flag(
+                    self.shown(line, |s| s.dictionary),
+                    WriterMessage::Dictionary,
+                    line
+                ),
+                pick_list(
+                    StatisticsLevel::ALL,
+                    self.shown(line, |s| s.statistics),
+                    move |l| WriterMessage::Statistics(line, l)
                 )
-                .width(FLAG),
+                .placeholder(tr("ST_DLG_WRITER_MIXED"))
+                .width(STATISTICS),
+                flag(
+                    self.shown(line, |s| s.bloom_filter),
+                    WriterMessage::Bloom,
+                    line
+                ),
             ]
             .spacing(8)
             .align_y(Alignment::Center)
         };
 
-        let mut columns = column![header].spacing(6);
-        for (i, (name, data_type)) in self.columns.iter().enumerate() {
+        let mut columns = column![].spacing(6);
+        for (i, leaf) in self.columns.iter().enumerate() {
             columns = columns.push(settings_row(
-                Some(i),
-                name.clone(),
-                Some(Encoding::choices_for(data_type)),
+                WriterLine::Column(i),
+                leaf.name.clone(),
+                Encoding::choices_for(&leaf.data_type),
             ));
         }
+        let rule = || {
+            iced::widget::rule::horizontal(1).style(move |_theme: &Theme| {
+                iced::widget::rule::Style {
+                    color: tokens.border,
+                    radius: 0.0.into(),
+                    fill_mode: iced::widget::rule::FillMode::Full,
+                    snap: true,
+                }
+            })
+        };
 
         let mut body = column![
-            text(tr("ST_DLG_WRITER_TITLE")).size(20),
+            text(tr("ST_DLG_WRITER_TITLE")).size(crate::fonts::scaled(20.0)),
             text(tr("ST_DLG_WRITER_NOTE")).color(tokens.muted_text),
             row![
-                text(tr("ST_SETTINGS_FORMAT_VERSION")).width(NAME),
+                term("ST_SETTINGS_FORMAT_VERSION", tokens).width(NAME),
                 pick_list(
                     FormatVersion::ALL,
                     Some(self.settings.format_version),
@@ -196,21 +283,25 @@ impl WriterDialog {
                 )
                 .width(COMPRESSION),
                 Space::new().width(24),
-                text(tr("ST_SETTINGS_ROW_GROUP")),
+                term("ST_SETTINGS_ROW_GROUP", tokens),
                 text_input("1048576", &self.row_group)
                     .on_input(WriterMessage::RowGroup)
                     .width(140),
             ]
             .spacing(8)
             .align_y(Alignment::Center),
-            text(tr("ST_DLG_WRITER_COLUMNS")).size(16),
-            scrollable(columns.padding(iced::Padding::ZERO.right(16))).height(Length::Fixed(260.0)),
-            settings_row(None, tr("ST_DLG_WRITER_NEW_COLUMNS"), None),
+            text(tr("ST_DLG_WRITER_COLUMNS")).size(crate::fonts::scaled(16.0)),
+            header,
+            settings_row(WriterLine::All, tr("ST_DLG_WRITER_ALL_COLUMNS"), Vec::new()),
+            rule(),
+            scrollable(columns.padding(iced::Padding::ZERO.right(16))).height(Length::Fixed(220.0)),
+            rule(),
+            settings_row(WriterLine::New, tr("ST_DLG_WRITER_NEW_COLUMNS"), Vec::new()),
             text(tr("ST_DLG_WRITER_NESTED_NOTE"))
-                .size(13)
+                .size(crate::fonts::scaled(13.0))
                 .color(tokens.muted_text),
         ]
-        .spacing(14);
+        .spacing(12);
         if let Some(error) = &self.error {
             body = body.push(text(error).style(iced::widget::text::danger));
         }
@@ -219,13 +310,36 @@ impl WriterDialog {
             WriterMessage::Cancel,
             WriterMessage::Apply,
         ));
-        card(body.into(), tokens, 940.0)
+        card(body.into(), tokens, 980.0)
     }
 }
 
-/// A level pick list for `compression`, or a dash for codecs without levels.
+/// The label `tag` of a Parquet setting, explained (tag `<tag>_HELP`) when
+/// pointed at; an icon tells there is something to read.
+pub fn term<'a, M: 'a>(tag: &str, tokens: Tokens) -> iced::widget::Container<'a, M> {
+    let small = crate::fonts::scaled(13.0);
+    let label = row![
+        text(tr(tag)),
+        icon(Icon::Info, small).color(tokens.muted_text)
+    ]
+    .spacing(5)
+    .align_y(Alignment::Center);
+    let help = text(tr(&format!("{tag}_HELP"))).size(small);
+    let tip = iced::widget::tooltip(
+        label,
+        iced::widget::container(help).max_width(440.0),
+        iced::widget::tooltip::Position::Bottom,
+    )
+    .padding(8)
+    .style(move |_theme: &Theme| crate::ribbon::tooltip_style(tokens));
+    iced::widget::container(tip)
+}
+
+/// A level pick list for `compression`, or a dash for codecs without
+/// levels; no `level` when columns differ.
 pub fn level_picker<'a, M: Clone + 'a>(
     compression: Compression,
+    level: Option<Level>,
     width: f32,
     on_pick: impl Fn(Level) -> M + 'a,
 ) -> Element<'a, M> {
@@ -235,18 +349,24 @@ pub fn level_picker<'a, M: Clone + 'a>(
             .align_y(Alignment::Center)
             .into();
     }
-    pick_list(
-        Level::choices(compression),
-        Some(Level(compression.level())),
-        on_pick,
-    )
-    .width(width)
-    .into()
+    pick_list(Level::choices(compression), level, on_pick)
+        .placeholder(tr("ST_DLG_WRITER_MIXED"))
+        .width(width)
+        .into()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn leaf(name: &str, data_type: DataType) -> LeafColumn {
+        LeafColumn {
+            path: name.into(),
+            name: name.into(),
+            column: name.into(),
+            data_type,
+        }
+    }
 
     #[test]
     fn writer_dialog_edits_columns_and_defaults() {
@@ -256,11 +376,14 @@ mod tests {
             .push(("a".into(), ColumnSettings::default()));
         let mut dialog = WriterDialog::new(
             settings,
-            vec![("a".into(), DataType::Int64), ("b".into(), DataType::Utf8)],
+            vec![leaf("a", DataType::Int64), leaf("b", DataType::Utf8)],
         );
-        dialog.update(WriterMessage::Compression(Some(0), Compression::Zstd(None)));
+        dialog.update(WriterMessage::Compression(
+            WriterLine::Column(0),
+            Compression::Zstd(None),
+        ));
         dialog.update(WriterMessage::Encoding(1, Encoding::DeltaByteArray));
-        dialog.update(WriterMessage::Dictionary(None, false));
+        dialog.update(WriterMessage::Dictionary(WriterLine::New, false));
         dialog.update(WriterMessage::Version(FormatVersion::V1));
         dialog.update(WriterMessage::RowGroup("x".into()));
         assert_eq!(dialog.update(WriterMessage::Apply), None);
@@ -273,34 +396,73 @@ mod tests {
         assert_eq!(s.format_version, FormatVersion::V1);
         assert_eq!(s.column("a").compression, Compression::Zstd(None));
         assert_eq!(s.column("b").encoding, Encoding::DeltaByteArray);
+        assert!(
+            !s.column("b").dictionary,
+            "an encoding turns the dictionary off"
+        );
         assert!(!s.default_column.dictionary);
         assert_eq!(s.columns.len(), 2);
     }
 
     #[test]
     fn compression_levels() {
-        let mut dialog = WriterDialog::new(
-            WriterSettings::default(),
-            vec![("a".into(), DataType::Int64)],
-        );
-        dialog.update(WriterMessage::Compression(Some(0), Compression::Zstd(None)));
-        dialog.update(WriterMessage::Level(Some(0), Level(Some(7))));
+        let mut dialog =
+            WriterDialog::new(WriterSettings::default(), vec![leaf("a", DataType::Int64)]);
+        dialog.update(WriterMessage::Compression(
+            WriterLine::Column(0),
+            Compression::Zstd(None),
+        ));
+        dialog.update(WriterMessage::Level(WriterLine::Column(0), Level(Some(7))));
         assert_eq!(
-            dialog.column_settings(Some(0)).compression,
+            dialog.column_settings(0).compression,
             Compression::Zstd(Some(7))
         );
-        // Gzip takes 0-10: the level carries over; Brotli then keeps it too.
-        dialog.update(WriterMessage::Compression(Some(0), Compression::Gzip(None)));
+        // Gzip takes 0-9: the level carries over; Brotli then keeps it too.
+        dialog.update(WriterMessage::Compression(
+            WriterLine::Column(0),
+            Compression::Gzip(None),
+        ));
         assert_eq!(
-            dialog.column_settings(Some(0)).compression,
+            dialog.column_settings(0).compression,
             Compression::Gzip(Some(7))
         );
-        dialog.update(WriterMessage::Compression(Some(0), Compression::Snappy));
-        assert_eq!(
-            dialog.column_settings(Some(0)).compression,
-            Compression::Snappy
-        );
+        dialog.update(WriterMessage::Compression(
+            WriterLine::Column(0),
+            Compression::Snappy,
+        ));
+        assert_eq!(dialog.column_settings(0).compression, Compression::Snappy);
         assert_eq!(Level::choices(Compression::Zstd(None)).len(), 23);
         assert_eq!(Level::choices(Compression::Snappy), vec![Level(None)]);
+    }
+
+    #[test]
+    fn all_columns_change_at_once() {
+        let mut dialog = WriterDialog::new(
+            WriterSettings::default(),
+            vec![leaf("a", DataType::Int64), leaf("b", DataType::Utf8)],
+        );
+        let compression = |d: &WriterDialog| d.shown(WriterLine::All, |s| s.compression);
+        assert_eq!(compression(&dialog), Some(Compression::Snappy));
+        dialog.update(WriterMessage::Compression(
+            WriterLine::Column(1),
+            Compression::Zstd(None),
+        ));
+        assert_eq!(compression(&dialog), None, "they differ");
+
+        dialog.update(WriterMessage::Compression(
+            WriterLine::All,
+            Compression::Zstd(None),
+        ));
+        dialog.update(WriterMessage::Level(WriterLine::All, Level(Some(9))));
+        dialog.update(WriterMessage::Bloom(WriterLine::All, true));
+        assert_eq!(compression(&dialog), Some(Compression::Zstd(Some(9))));
+        let Some(Command::SetWriterSettings(s)) = dialog.update(WriterMessage::Apply) else {
+            panic!("expected settings");
+        };
+        // New columns follow; what wasn't changed stays.
+        for column in [s.column("a"), s.column("b"), &s.default_column] {
+            assert_eq!(column.compression, Compression::Zstd(Some(9)));
+            assert!(column.bloom_filter && column.dictionary);
+        }
     }
 }

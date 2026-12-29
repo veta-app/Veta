@@ -24,8 +24,11 @@ use super::{OUTPUT_ROWS, ReadInput, Sort, Sorter, sorted_order};
 use crate::error::{Error, Result};
 use crate::files::temp::{TempFile, write_part};
 
-/// Decoded size of a bucket to aim for.
+/// Decoded size of a bucket to aim for, when the memory budget allows.
 const BUCKET_BYTES: usize = 48 * 1024 * 1024;
+/// The smallest bucket to aim for when buckets are fitted to the budget:
+/// smaller ones split every input batch into too many slices.
+const MIN_BUCKET_BYTES: usize = 4 * 1024 * 1024;
 const MAX_BUCKETS: usize = 4096;
 /// Buckets in memory are compacted after this many input batches.
 const COMPACT_EVERY: usize = 64;
@@ -47,12 +50,23 @@ pub(crate) struct Plan {
 impl Plan {
     /// The plan for an input of about `bytes` decoded bytes: buckets in
     /// memory when it fits half the memory budget, otherwise written to
-    /// part files whenever they hold a quarter of it.
-    fn for_input(bytes: usize) -> Self {
+    /// part files whenever they hold a quarter of it. With `fit_budget`,
+    /// buckets are small enough that one sorting on every thread fits the
+    /// budget (a sort holds three to four times its bucket: rows, keys,
+    /// sorted copy). That keeps sorts of a single column, read back from
+    /// disk, within it; whole-row sorts measured more memory with them,
+    /// not less (#359).
+    fn for_input(bytes: usize, fit_budget: bool) -> Self {
         let threads = crate::parallel::threads();
         let budget = crate::memory::budget();
+        let bucket = match fit_budget {
+            true => BUCKET_BYTES
+                .min(budget / (4 * threads.max(1)))
+                .max(MIN_BUCKET_BYTES),
+            false => BUCKET_BYTES,
+        };
         Self {
-            buckets: (bytes / BUCKET_BYTES).clamp(2 * threads, MAX_BUCKETS),
+            buckets: (bytes / bucket).clamp(2 * threads, MAX_BUCKETS),
             flush_bytes: (bytes > budget / 2).then(|| (budget / 4).max(crate::memory::MIN_BUDGET)),
         }
     }
@@ -71,7 +85,9 @@ struct Bucket {
     single_key: bool,
 }
 
-/// Sorts the input by key range. See the module documentation.
+/// Sorts the input by key range. See the module documentation. Without a
+/// `plan`, one is made for the input's size; `fit_budget` as in
+/// [`Plan::for_input`].
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn sort_buckets(
     sort: &Sort,
@@ -81,6 +97,7 @@ pub(crate) fn sort_buckets(
     read_keys: &ReadInput<'_>,
     batch_rows: usize,
     plan: Option<Plan>,
+    fit_budget: bool,
     progress: &mut dyn FnMut(f32) -> bool,
 ) -> Result<Sorted> {
     let sorter = Arc::new(Sorter::new(sort, schema)?);
@@ -89,7 +106,7 @@ pub(crate) fn sort_buckets(
         None => {
             let sample = read(0..batch_rows.min(num_rows))?;
             let per_row = crate::memory::data_bytes(&sample) / sample.num_rows().max(1);
-            Plan::for_input(per_row.saturating_mul(num_rows))
+            Plan::for_input(per_row.saturating_mul(num_rows), fit_budget)
         }
     };
     let cuts = crate::profile::time("sort: sample keys", || {

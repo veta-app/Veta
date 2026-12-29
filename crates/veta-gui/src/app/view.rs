@@ -7,7 +7,7 @@ use iced::widget::{column, text_input};
 pub(crate) fn computing_label(doc: &Document, c: &Computing) -> String {
     match (c.target, doc.steps().get(c.step)) {
         (Target::Document, Some(step)) => {
-            format!("{}. {}", c.step + 1, crate::i18n::model::step_name(step))
+            format!("{}. {}", c.step, crate::i18n::model::step_name(step))
         }
         (Target::Check, _) => tr("ST_MSG_CHECKING_CAST"),
         _ => tr("ST_MSG_FILTERING_ROWS"),
@@ -125,14 +125,17 @@ impl App {
                 .id(EDITOR_ID)
                 .on_input(Message::EditInput)
                 .on_submit(Message::CommitEdit)
-                .size(ui.size - 1.0)
+                .size(tab.grid.text_size())
+                // As high as the cell.
+                .line_height(Pixels(tab.grid.row_height() - 2.0))
                 .padding([1, 5])
                 .style(move |theme: &Theme, status| flashed(theme, status, flash))
                 .into()
         });
         let grid = grid::grid(&tab.grid, ui.tokens, move |e| Message::Grid(id, e))
             .editor(editor)
-            .editor_covers_label(covers_label);
+            .editor_covers_label(covers_label)
+            .menu_open(self.menu.is_some());
         let grid: Element<'_, Message> = match self.computing.as_ref().filter(|c| c.document == id)
         {
             // Not opaque: the table can still be scrolled and read; edits
@@ -196,26 +199,7 @@ impl App {
         menu: &ContextMenu,
         ui: Ui,
     ) -> Element<'a, Message> {
-        let rows = self.selected_rows(menu.document).map_or(1, |r| r.len());
-        let columns = self.selected_columns(menu.document).map_or(1, |c| c.len());
-        let column = match menu.target {
-            MenuTarget::Column(c) => Some(c),
-            MenuTarget::Cell => self
-                .tab(menu.document)
-                .and_then(|t| t.grid.selected())
-                .map(|(_, c)| c),
-            _ => None,
-        };
-        let column_type = column.and_then(|c| {
-            self.workbook
-                .get(menu.document)
-                .and_then(|d| d.schema().fields().get(c).map(|f| f.data_type().clone()))
-        });
-        let line = self
-            .tab(menu.document)
-            .and_then(|t| t.grid.selected_item())
-            .and_then(|i| i.kind);
-        let sections = panes::menu_sections(menu.target, rows, columns, column_type.as_ref(), line);
+        let sections = self.menu_sections(menu);
         let height = panes::menu_height(&sections, ui);
         // The menu's corner where it was clicked, its shadow around it.
         let raise = dialogs::RAISE;
@@ -235,7 +219,7 @@ impl App {
             )
             .on_press(Message::CloseMenu)
             .on_right_press(Message::CloseMenu),
-            pin(panes::context_menu(sections, ui)).position(position),
+            pin(panes::context_menu(sections, menu.chosen, ui)).position(position),
         ]
         .into()
     }
@@ -248,16 +232,27 @@ impl App {
                     .map(Message::Settings)
             }
             Dialog::Shortcuts => dialogs::shortcuts(Message::CloseDialog, ui.tokens),
-            Dialog::About => settings::about(Message::CloseDialog, ui.tokens),
+            Dialog::About => settings::about(Message::CloseDialog, Message::OpenLink, ui.tokens),
             Dialog::Summary { document } => {
                 let view = self.stats_view(*document, true);
-                dialogs::summary(view.columns, view.progress, Message::CloseDialog, ui.tokens)
+                dialogs::summary(
+                    view.columns,
+                    view.progress,
+                    Message::CloseDialog,
+                    self.window_size,
+                    ui.tokens,
+                )
             }
             Dialog::Step { dialog, .. } => dialog.view(ui.tokens).map(Message::Step),
             Dialog::Import(dialog) => dialog.view(ui.tokens).map(Message::Import),
             Dialog::Export { dialog, .. } => dialog.view(ui.tokens).map(Message::Export),
             Dialog::Rows { dialog, .. } => dialog.view(ui.tokens).map(Message::Rows),
-            Dialog::ConfirmStep { .. } => dialogs::confirm_step(ui.tokens),
+            Dialog::ConfirmStep {
+                document, breaks, ..
+            } => dialogs::confirm_step(
+                self.confirm_step_text(*document, breaks.as_deref()),
+                ui.tokens,
+            ),
             Dialog::ConfirmRecipe { document, .. } => {
                 let steps = self.workbook.get(*document).map_or(0, |d| d.steps().len());
                 dialogs::confirm_recipe(steps, ui.tokens)

@@ -56,6 +56,10 @@ const SECTIONS: &[Section] = &[
             (Keys::Text("ST_KEY_TYPING"), "ST_KEYS_TYPE_OVER"),
             (Keys::Text("Delete"), "ST_KEYS_CLEAR"),
             (Keys::Text("Space"), "ST_KEYS_TOGGLE"),
+            (Keys::Text("Shift+Space"), "ST_KEYS_SELECT_ROW"),
+            (Keys::Text("Ctrl+Space"), "ST_KEYS_SELECT_COLUMN"),
+            (Keys::Text("ST_KEY_MENU"), "ST_KEYS_MENU"),
+            (Keys::Of(Action::FilterRows), "ST_KEYS_FILTER"),
             (Keys::Text("Ctrl++"), "ST_KEYS_INSERT_ROWS"),
             (Keys::Text("Ctrl+-"), "ST_KEYS_DELETE_ROWS"),
             (Keys::Text("ST_KEY_CTRL_WHEEL"), "ST_KEYS_ZOOM"),
@@ -124,7 +128,7 @@ pub fn shortcuts<'a, Message: Clone + 'a>(close: Message, tokens: Tokens) -> Ele
         }
     }
     let body = column![
-        text(tr("ST_KEYS_TITLE")).size(20),
+        text(tr("ST_KEYS_TITLE")).size(crate::fonts::scaled(20.0)),
         scrollable(list.padding(iced::Padding::ZERO.right(14))).height(Length::Fixed(480.0)),
         row![
             Space::new().width(Length::Fill),

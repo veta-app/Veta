@@ -20,7 +20,10 @@ use veta_core::DataFrame;
 #[command(name = "veta-cli", version = veta_core::version::LONG)]
 struct Cli {
     /// Memory Veta may use for data, e.g. 4G, 512M or 25% (default: half
-    /// of RAM).
+    /// of RAM). On large files the process can use more: freed memory is
+    /// kept a moment for reuse. To return it sooner, at no cost in speed,
+    /// set the environment variable MIMALLOC_PURGE_DELAY=1.
+    // Measurements in decision 136.
     #[arg(long, global = true, value_name = "SIZE", value_parser = parse_memory)]
     memory: Option<usize>,
     #[command(subcommand)]
@@ -40,20 +43,28 @@ pub enum Command {
     Schema { file: PathBuf },
     /// Print the first rows.
     Head {
+        /// The Parquet file.
         file: PathBuf,
         /// Number of rows to print.
         #[arg(short = 'n', long, default_value_t = 10)]
         rows: usize,
     },
-    /// Set one cell. Rows are numbered from 1.
+    /// Set one cell. Rows are numbered from 0.
     SetCell {
+        /// The Parquet file.
         file: PathBuf,
         #[arg(long)]
         row: usize,
+        /// The column, or a struct's field by its path (`address.city`).
         #[arg(long)]
         column: String,
-        /// New value, parsed as the column's type.
-        #[arg(long, required_unless_present = "null", conflicts_with = "null")]
+        /// New value, parsed as the column's type; nested values as JSON.
+        #[arg(
+            long,
+            required_unless_present = "null",
+            conflicts_with = "null",
+            allow_hyphen_values = true
+        )]
         value: Option<String>,
         /// Set the cell to null instead.
         #[arg(long)]
@@ -61,10 +72,11 @@ pub enum Command {
         #[command(flatten)]
         output: commands::Output,
     },
-    /// Insert empty rows at the top, at the bottom, or before row AT (the
-    /// row count + 1 also appends).
+    /// Insert empty rows at the top, at the bottom, or before row AT, from 0
+    /// (the row count also appends).
     #[command(group(clap::ArgGroup::new("place").required(true).args(["top", "bottom", "at"])))]
     InsertRows {
+        /// The Parquet file.
         file: PathBuf,
         #[arg(long)]
         top: bool,
@@ -97,12 +109,14 @@ pub enum Command {
     },
     /// Add an empty column.
     AddColumn {
+        /// The Parquet file.
         file: PathBuf,
+        /// Name of the new column.
         name: String,
         /// Type, e.g. string, int64, float64, bool, date, timestamp[ms].
         #[arg(long = "type", value_name = "TYPE")]
         data_type: String,
-        /// Position, from 1 (default: last).
+        /// Position, from 0 (default: last).
         #[arg(long)]
         at: Option<usize>,
         #[command(flatten)]
@@ -110,7 +124,9 @@ pub enum Command {
     },
     /// Remove columns.
     RemoveColumn {
+        /// The Parquet file.
         file: PathBuf,
+        /// The columns to remove.
         #[arg(required = true)]
         names: Vec<String>,
         #[command(flatten)]
@@ -118,16 +134,22 @@ pub enum Command {
     },
     /// Rename a column.
     RenameColumn {
+        /// The Parquet file.
         file: PathBuf,
+        /// The column to rename.
         from: String,
+        /// Its new name.
         to: String,
         #[command(flatten)]
         output: commands::Output,
     },
-    /// Move a column to a position, from 1.
+    /// Move a column to a position, from 0.
     MoveColumn {
+        /// The Parquet file.
         file: PathBuf,
+        /// The column.
         name: String,
+        /// The new position, from 0.
         #[arg(long)]
         to: usize,
         #[command(flatten)]
@@ -141,9 +163,10 @@ pub enum Command {
     /// Show writer settings, or change them with the options below.
     WriterSettings(meta::WriterArgs),
     /// Column statistics, exact: count, nulls, distinct, min, max, mean,
-    /// std dev, median and quartiles (and, on request, text lengths and the
-    /// most frequent value).
+    /// std dev, median and quartiles (and, on request, the lengths of
+    /// text and lists and the most frequent value).
     Stats {
+        /// The Parquet file.
         file: PathBuf,
         /// Only these columns (repeatable; default: all).
         #[arg(short, long = "column", value_name = "NAME")]
@@ -151,20 +174,24 @@ pub enum Command {
         /// Print JSON instead of a table.
         #[arg(long)]
         json: bool,
-        /// Also the most frequent value.
+        /// Also the most frequent value (null if none is there twice).
         #[arg(long)]
         top: bool,
-        /// Also text lengths.
+        /// Also lengths: characters of text, items of lists and maps.
         #[arg(long)]
         lengths: bool,
     },
     /// Convert between Parquet, CSV and JSON (formats from the file
     /// extensions unless --format is given).
-    Convert(convert::ConvertArgs),
+    ///
+    /// The columns of a CSV are text, as in the file, unless --type or --types
+    /// gives their type.
+    ConvertFile(convert::ConvertArgs),
     /// Apply a recipe (steps saved from the desktop app) to a file.
-    Apply {
+    ApplyRecipe {
         /// Recipe file (.json).
         recipe: PathBuf,
+        /// The Parquet file (convert CSV or JSON first).
         file: PathBuf,
         #[command(flatten)]
         output: commands::Output,
@@ -243,7 +270,8 @@ impl std::fmt::Display for Error {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Error::Core(veta_core::Error::Io(e)) => f.write_str(&io_text(e)),
-            Error::Core(e) => e.fmt(f),
+            // After "veta-cli: ", in lower case as the CLI's own (#327).
+            Error::Core(e) => f.write_str(&e.message()),
             Error::Io(e) => f.write_str(&io_text(e)),
             Error::File(path, e) => write!(f, "{}: {}", path.display(), io_text(e)),
             Error::Usage(msg) => f.write_str(msg),
@@ -265,13 +293,28 @@ fn io_text(e: &std::io::Error) -> String {
     }
 }
 
-/// `e`, naming `path` when it is an I/O error.
+/// `e`, naming `path` when it is an I/O error or the file isn't of its
+/// kind.
 pub(crate) fn file_error(path: &std::path::Path, e: veta_core::Error) -> Error {
+    use veta_core::error::ErrorCode;
     match e {
         veta_core::Error::Io(io) => Error::File(
             path.to_path_buf(),
             std::io::Error::new(io.kind(), io.to_string()),
         ),
+        // Which file isn't what it should be (#305).
+        veta_core::Error::Invalid(ref invalid)
+            if matches!(
+                invalid.code,
+                ErrorCode::NotParquet
+                    | ErrorCode::NotARecipe
+                    | ErrorCode::NotTypes
+                    | ErrorCode::Types
+                    | ErrorCode::TypesColumn
+            ) =>
+        {
+            Error::Usage(format!("{}: {}", path.display(), e.message()))
+        }
         other => Error::Core(other),
     }
 }
@@ -282,7 +325,7 @@ impl Error {
         match self {
             Error::Core(e) => e.log_text(),
             Error::Io(e) => e.to_string(),
-            Error::File(path, e) => format!("{}: {e}", path.display()),
+            Error::File(path, e) => format!("{}: {e}", veta_core::logging::file_kind(path)),
             Error::Usage(_) => "usage error".into(),
         }
     }
@@ -325,8 +368,8 @@ fn execute(command: Command, out: &mut impl Write) -> Result<(), Error> {
         | Command::MoveColumn { .. }) => edit::run(command, out),
         Command::Meta { command } => meta::meta(command, out),
         Command::WriterSettings(args) => meta::writer_settings(args, out),
-        Command::Convert(args) => convert::convert(args, out),
-        Command::Apply {
+        Command::ConvertFile(args) => convert::convert(args, out),
+        Command::ApplyRecipe {
             recipe,
             file,
             output,
@@ -341,6 +384,23 @@ pub(crate) fn open(path: &std::path::Path) -> Result<DataFrame, Error> {
     if path.is_dir() {
         let e = std::io::Error::from(std::io::ErrorKind::IsADirectory);
         return Err(Error::File(path.to_path_buf(), e));
+    }
+    // A CSV or JSON file would read as a Parquet file with a corrupt
+    // footer (#320): say what to do instead.
+    use commands::convert::FileFormat;
+    if let Some(format @ (FileFormat::Csv | FileFormat::Json | FileFormat::Ndjson)) =
+        FileFormat::from_path(path)
+    {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+        let kind = match format {
+            FileFormat::Csv => "CSV",
+            _ => "JSON",
+        };
+        return Err(Error::Usage(format!(
+            "{name} is a {kind} file and this command works on Parquet files; \
+             convert it first: veta-cli convert-file {name} {stem}.parquet"
+        )));
     }
     veta_core::read_parquet(path, true).map_err(|e| file_error(path, e))
 }

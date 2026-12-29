@@ -106,7 +106,8 @@ veta-core/src/
                          structs.rs (.field, structs::of),
                          formula/ (text: syntax.rs reads it, lower.rs
                          and functions.rs turn it into an Expr,
-                         print.rs writes one back),
+                         print.rs writes one back, suggest.rs finds the
+                         function a wrong name meant),
                          tests/ (one file per module)
   model/                 file metadata and writer settings
   transforms/            kernels the operations call: cast/, sort/ (in
@@ -123,9 +124,10 @@ veta-core/src/
                          writer/ (parallel Parquet writer), replace.rs
                          (write beside a file, rename over it), convert/
                          (CSV, JSON, encodings, export)
-  values/                display/ (cell text, types, paths), node (one
+  values/                display/ (cell text, types, paths, durations), node (one
                          value and its children, at any depth), parse/
-                         (text to values, nested edits), clipboard
+                         (text to values, nested edits), uuid (UUID
+                         columns), clipboard
 veta-core/tests/         integration tests through the public API: one
                          file per area (frame, rows, columns, edits,
                          formula, history, lazy, stats), workflows,
@@ -137,6 +139,7 @@ veta-gui/src/
     mod.rs               startup, update, the Message dispatcher
     state.rs             App and the types it holds (Tab, Dialog, Edit, …)
     messages.rs          Message
+    banners.rs           Banner: a message shown, and its data-free log line
     actions.rs           the ribbon Action dispatcher; panes, theme
     view.rs              the window: the document, ribbon context,
                          context menu, dialog cards, saving overlay
@@ -154,7 +157,10 @@ veta-gui/src/
     commands.rs          Command: every change the GUI makes to a document
     filter.rs            the filter dialog's conditions as formula text
                          and back
-    jobs.rs              steps run in the background, saving, progress
+    casts.rs             the types given to columns; counting the values
+                         that don't fit them
+    jobs.rs              steps run in the background, importing, saving,
+                         progress
     workbook.rs          open documents and their ids
   grid/                  the virtualized table
     mod.rs               GridView: per-tab state, selection, events
@@ -174,14 +180,18 @@ veta-gui/src/
                          preview.rs (a formula's values on rows in sight)
   dialogs/               one file per dialog (shortcuts.rs lists the
                          keyboard shortcuts); mod.rs has the shared
-                         widgets and the StepDialog trait
+                         widgets and the StepDialog trait, sample.rs the
+                         preview of a step on the first rows, types.rs the
+                         columns' types, also in the Import dialog
   settings/              Settings: mod.rs (the draft being edited),
                          choices.rs (fonts, date formats, languages),
                          view.rs (Settings and About dialogs),
                          config.toml (config.rs), themes (theme.rs)
-  platform/              native file dialogs, single instance, system
-                         language, icon font, update.rs (the check for
-                         new versions, opening links in the browser)
+  platform/              native file dialogs, single instance,
+                         macos_finder.rs (files opened from Finder, and
+                         Quit; the only unsafe code), system language, icon font,
+                         update.rs (the check for new versions, opening
+                         links in the browser)
   ribbon/                the ribbon: mod.rs (Actions, tabs, what is
                          enabled, the shortcut tables), layout.rs (each
                          tab's groups), view.rs
@@ -265,7 +275,7 @@ Document
 ├── saved: Option<DataFrame>    // the frame as last opened or saved
 ├── steps: Vec<Op>              // the steps after base, as shown
 ├── revision                    // bumped when the data shown may change
-└── error_check                 // a cast just added with an error column
+└── error_check                 // casts just added or changed, to count
 ```
 
 The file's metadata and writer settings are the frame's (`metadata()`,
@@ -273,9 +283,13 @@ The file's metadata and writer settings are the frame's (`metadata()`,
 input (filter, sort, fill down) leaves the document `Computing` until the
 app runs it on a worker thread (`ComputeJob`); the grid shows the output
 of the steps before it. A step that no longer fits after a change in the
-middle is `Broken`, with its error. A cast just added with an error column has that
-column counted by the same kind of job: when no value failed, the cast is
-changed to fail on such values instead, in the same change (decision 102).
+middle is `Broken`, with its error. The values that casts just added or
+changed don't convert are counted by the same kind of job: a cast with an
+error column and none of them is changed to fail on such values instead, in
+the same change (decision 102).
+
+A CSV is imported as text; the types chosen in the Import dialog are then its
+first step, `cast_columns` (`document/casts.rs`, decision 146).
 
 ## Storage
 
@@ -293,7 +307,10 @@ changed to fail on such values instead, in the same change (decision 102).
   once, and reads them into memory in the background (decision 117).
 - Both binaries use `mimalloc` as their allocator (decision 46): with the
   Windows system heap, the multi-GB allocations of sorts and saves were
-  several times slower. Only visible on Windows.
+  several times slower. Only visible on Windows. It keeps freed memory
+  10 ms before returning it, so a large sort can stay resident well above
+  the budget; `MIMALLOC_PURGE_DELAY=1` in the environment shortens that
+  (decision 136).
 - The memory budget (`memory.rs`) defaults to half of RAM; Settings and the
   CLI's `--memory` change it.
 - Sorts of input not held in memory sort by key range
@@ -326,8 +343,8 @@ changed to fail on such values instead, in the same change (decision 102).
   the tag.
 - `i18n/model.rs` names the model's values in the app's language: step
   names (from the `Op`s; the core has no step names),
-  filter / text / on-error options (`Labeled<T>` for pick lists), value
-  summaries and the import report.
+  filter / text / on-error options (`Labeled<T>` for pick lists) and value
+  summaries.
 - Errors from the core are codes with values (`Error::Invalid`); the GUI
   words them with the tag `ERR_<CODE>` (`errors::error_text`), the CLI
   prints the core's English. A new error: add its code and English to
@@ -386,6 +403,9 @@ changed to fail on such values instead, in the same change (decision 102).
 - Clipboard: Ctrl+C/X/V copy, cut and paste tab-separated text (as
   spreadsheets do) for a cell, rows, or whole columns (with their names).
   A paste is one undo step and adds rows if needed.
+- The right-click menu keeps the keyboard in the table, which passes it its
+  keys (`GridEvent::Menu`); Shift+F10 opens it for the selection
+  (`GridView::menu_target`).
 - Themes: TOML files with font family/size, palette and light/dark flag,
   converted to an iced `Theme` plus Veta's own style tokens.
 - Fonts apply live: text widgets come from `fonts.rs`, which `App::view`
@@ -407,6 +427,16 @@ then NUL-terminated absolute paths; the server answers `ok`, opens them as
 tabs and focuses the window. A socket left by a crash is replaced. If
 anything fails, the launch simply opens its own window. Windows uses
 `uds_windows` until `std::os::windows::net` is stable.
+
+On macOS, files opened from Finder (double-click, Open With, the Dock) aren't
+arguments but a message to the running app. `veta-gui::platform::macos_finder`
+signs up for it and passes the files on the same way (`Message::Remote`),
+keeping those that come before the window is up.
+
+It also answers macOS when it asks whether the app may quit (⌘Q, the menu, the
+Dock, logging out; decision 148). `App::update` keeps it told whether anything
+is unsaved (`has_unsaved`); if so the answer is no, and `Message::Quit` asks as
+closing the window does.
 
 ## Checking for new versions
 
@@ -443,21 +473,37 @@ veta-cli writer-settings <file> [--column C]... [--compression ...] [--level N]
           [--encoding ...] [--dictionary on|off] [--statistics none|chunk|page]
           [--bloom-filter on|off] [--row-group-rows N] [--format-version 1|2]
 veta-cli stats <file> [-c NAME]... [--json] [--top] [--lengths]
-veta-cli convert <in> <out> [--from F] [--format parquet|csv|json|ndjson]
+veta-cli convert-file <in> <out> [--from F] [--format parquet|csv|json|ndjson]
           [--delimiter C] [--quote C|none] [--decimal C] [--no-header]
           [--encoding utf8|latin1|windows1252|utf16le|utf16be] [--date-format F]
-          [--on-error column|null|fail]
-veta-cli apply <recipe.json> <file>        # run steps saved from the GUI
+          [--type COLUMN=TYPE]... [--types types.json] [--thousands C]
+veta-cli apply-recipe <recipe.json> <file> # run steps saved from the GUI
 ```
 
-Rows and positions are numbered from 1, as in the GUI. Commands that modify
+Rows and positions are numbered from 0, as in the GUI (decision 131). Commands that modify
 write in place unless `-o FILE` is given. Every command takes `--memory SIZE`
-(`4G`, `512M`, `25%`; half of RAM by default).
+(`4G`, `512M`, `25%`; half of RAM by default). On large files the process can
+stay above it while the allocator keeps freed memory: running with
+`MIMALLOC_PURGE_DELAY=1` in the environment returns it sooner (decision 136).
 The CLI runs on `DataFrame` (#221): it reads Parquet files lazily, adds the
 command's steps and writes the result (to a temporary file renamed over the
 original). `stats` gives exact statistics from `describe()` (count is of
 values, nulls apart). Recipes are version 2 (see "Step lists and recipes");
-a step that fails stops `apply`, naming it, before anything is written.
+a step that fails stops `apply-recipe`, naming it, before anything is written.
+`convert-file` reads a CSV, and dates in JSON, as text and never guesses
+types: `--type` and `--types` give them (decisions 146 and 147), with
+`--decimal`, `--thousands` and `--date-format` saying how the file writes its
+numbers and dates. A types file
+(`recipe::types_from_json`) holds the type of each column, alone or with how
+it is written; a value that doesn't fit stops the command unless the file
+says otherwise:
+
+```json
+{ "price": "float64",
+  "added": { "type": "date", "format": "%d/%m/%Y" },
+  "total": { "type": "float64", "decimal": ",", "thousands": "." },
+  "units": { "type": "int64", "on_error": "error_column" } }
+```
 
 ## Testing
 
@@ -651,11 +697,11 @@ struct that implements `Default`, always passed
 |---|---|
 | Reading and writing | `read_parquet(path, lazy)`, `read_csv(path, CsvOptions)`, `read_json(path)`, `DataFrame::new()`, `from_batches`; `write_parquet(path, &WriterSettings)` (`writer_settings()`: those of the file read), `write_csv(path, CsvExportOptions)`, `write_json`, `write_ndjson` |
 | Inspecting | `num_rows`, `num_columns`, `columns`, `column_types`, `schema`, `column(name or position)`, `value(row, column)`, `rows(range) -> RecordBatch`, `head(n)`, `tail(n)`, `collect`, `describe` |
-| Column steps | `keep_columns`, `drop_columns`, `rename([(from, to)])`, `move_column(name, at)`, `move_columns(names, at)`, `reorder_columns(names)`, `insert_column(name, type, at)`, `apply_formula(name, expr, Invalid)`, `cast(column, type, CastOptions)`, `fill_null(column, Fill::Value / Down / Up)`, `replace(column, find, with, ReplaceOptions { whole_cell, case_sensitive })`, `format_text`, `split`, `split_part`, `merge_columns`, `unnest`, `unnest_all`, `combine_columns(columns, name)`, `explode`, `implode`, `add_field`, `remove_field`, `shift(column, n)`, `shift_all(n)` |
+| Column steps | `keep_columns`, `drop_columns`, `rename([(from, to)])`, `move_column(name, at)`, `move_columns(names, at)`, `reorder_columns(names)`, `insert_column(name, type, at)`, `apply_formula(name, expr, Invalid)`, `insert_formula(name, expr, at, Invalid)`, `cast(column, type, CastOptions)`, `cast_columns([Cast])` (`cast_failures([Cast])` counts the values they wouldn't convert, with no step), `fill_null(column, Fill::Value / Down / Up)`, `replace(column, find, with, ReplaceOptions { whole_cell, case_sensitive })`, `format_text`, `split`, `split_part`, `merge_columns`, `unnest`, `unnest_all`, `combine_columns(columns, name)`, `explode`, `implode`, `add_field`, `remove_field`, `shift(column, n)`, `shift_all(n)` |
 | Row steps | `filter(expr)`, `sort(keys, nulls_first)`, `slice(rows, columns)` (like `iloc`: rows and columns each `..`, a range or list, names or positions, or a mask), `keep_rows(rows)`, `sample(fraction, seed)`, `insert_rows(at, count)`, `drop_rows(rows)`, `set(row, column, value)`, `drop_nulls(columns)` (a row goes if any listed column is null; no columns means all), `unique(columns, Keep)`, `reverse`, `buffer` |
 | Column statistics | `len` (rows, nulls included), `count_values` (non-null), `count_nulls`, `n_unique`, `min`, `max`, `sum`, `mean`, `median`, `std(sample)`, `var(sample)`, `quantile(q, Interpolation)`, `mode`, `skew(sample)`, `kurtosis(sample)`; later `frequencies` (how often each value appears; also the input for histograms and violin plots) |
 | Cell edits from text | `set_text`, `paste(row, column, lines)`, `paste_fields` (into struct fields), `set_at(row, column, path, text)` (a value inside a struct, list or map), `insert_item`, `remove_item`, `set_key` |
-| File settings | `metadata`, `set_metadata(FileMetadata)`, `writer_settings`, `set_writer_settings(WriterSettings)` (both steps), `file_info`, `import_report` |
+| File settings | `metadata`, `set_metadata(FileMetadata)`, `writer_settings`, `set_writer_settings(WriterSettings)` (both steps), `file_info` |
 | Modes, steps and history | `lazy`, `collect`, `read_into_memory`, `with_history`, `undo`, `redo`, `ops`, `edit_step`, `move_step`, `remove_step`, `broken_step`, `with_progress` |
 | Frame statistics | `describe`, `stats(columns, [Stat])` (several in one pass), `footer_stats(column)` (from the file's footer, no data read) |
 
@@ -725,4 +771,7 @@ without running pending steps; the Stats pane shows them while the full
 pass runs (#226).
 `var`, `std`, `skew` and `kurtosis` take `sample: bool`: `false` for the
 values as the whole population (dividing by n; m₃/m₂^1.5; m₄/m₂² − 3),
-`true` for a sample (n − 1; bias-corrected, as pandas).
+`true` for a sample (n − 1; bias-corrected, as pandas). Formulas take a
+sample unless told otherwise (`skew([x], FALSE)`); so do the summaries,
+`describe()` and `StatsJob`, unless asked with `describe_as(false)` and
+`StatsOptions::population` (#299).

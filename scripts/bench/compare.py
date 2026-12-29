@@ -125,22 +125,22 @@ def veta_command(veta: str, op: str, src: Path, out: Path, work: Path) -> list[s
             return [veta, "stats", str(src), "--json"]
         case "filter":
             steps = [{"filter": {"condition": f"[{column}] > {value}"}}]
-            return [veta, "apply", recipe(steps), str(src), "-o", str(out)]
+            return [veta, "apply-recipe", recipe(steps), str(src), "-o", str(out)]
         case "sort":
             steps = [{"sort": {"keys": [[SORT_BY, "asc"]]}}]
-            return [veta, "apply", recipe(steps), str(src), "-o", str(out)]
+            return [veta, "apply-recipe", recipe(steps), str(src), "-o", str(out)]
         case "formula":
             steps = [{"apply_formula": {"name": "total", "formula": "[amount] * [qty]"}}]
-            return [veta, "apply", recipe(steps), str(src), "-o", str(out)]
+            return [veta, "apply-recipe", recipe(steps), str(src), "-o", str(out)]
         case "edit":
             return [
                 veta, "set-cell", str(src), "--row", "1", "--column", "amount",
                 "--value", "1.5", "-o", str(out),
             ]
         case "to_csv":
-            return [veta, "convert", str(src), str(out)]
+            return [veta, "convert-file", str(src), str(out)]
         case "from_csv":
-            return [veta, "convert", str(src), str(out)]
+            return [veta, "convert-file", str(src), str(out)]
     raise ValueError(op)
 
 

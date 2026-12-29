@@ -28,6 +28,20 @@ pub(super) struct Line {
     pub(super) what: What,
 }
 
+impl Line {
+    /// What a context menu opened on the line is for.
+    pub(super) fn menu_target(&self) -> MenuTarget {
+        match self.what {
+            What::Node { at, .. } | What::Slot(at) => match at.parent {
+                NodeKind::Struct => MenuTarget::Field,
+                NodeKind::Map => MenuTarget::Entry,
+                _ => MenuTarget::Item,
+            },
+            What::More(_) => MenuTarget::Item,
+        }
+    }
+}
+
 /// What a line shows.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum What {

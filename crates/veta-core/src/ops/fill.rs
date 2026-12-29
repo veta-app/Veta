@@ -46,7 +46,7 @@ impl Step for FillNearest {
 
     /// The filled column, in one pass (from the end when filling up), kept
     /// as a table laid over the input.
-    fn compute(&self, input: &Arc<Node>, context: &Context) -> Result<Effect> {
+    fn compute(self: Arc<Self>, input: &Arc<Node>, context: &Context) -> Result<Effect> {
         let position = input.schema().index_of(&self.column)?;
         let schema = Arc::new(Schema::new(vec![input.schema().field(position).clone()]));
         let pieces: Vec<ArrayRef> = input
@@ -81,6 +81,7 @@ impl Step for FillNearest {
             .into_iter()
             .map(|column| Ok(RecordBatch::try_new(schema.clone(), vec![column])?))
             .collect::<Result<Vec<_>>>()?;
-        Ok(Effect::Patch(Table::new(schema, batches)?))
+        let table = Table::new(schema, batches)?;
+        Ok(Effect::patch(input.schema(), table))
     }
 }

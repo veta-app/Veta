@@ -240,7 +240,7 @@ fn missing_font_message_clears_once_fixed() {
     let mut app = app();
     app.config.appearance.font_family = Some("No Such Font 123".into());
     let message = missing_font(&app.config, app.current_theme()).unwrap();
-    assert!(message.contains("No Such Font 123"));
+    assert!(message.text.contains("No Such Font 123"));
     app.errors.push(message);
     let _ = app.update(Message::Action(Action::Settings));
     let _ = app.update(Message::Settings(SettingsMessage::FontFamily(

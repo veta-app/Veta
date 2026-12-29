@@ -1,13 +1,12 @@
 //! Statistics computed in full ([`StatsOptions::exact`](super::StatsOptions)):
 //! one column at a time, every value is hashed (distinct values and, when
 //! asked for, how often each is there) and every number kept for the
-//! quartiles (on disk past the memory budget, decision 105). One column at
+//! quartiles (both on disk past the memory budget, decision 105, #359). One column at
 //! a time keeps memory to what that column needs.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::hash::BuildHasherDefault;
 use std::ops::Range;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use arrow::array::{Array, AsArray};
 use arrow::datatypes::{DataType, Float64Type};
@@ -15,6 +14,7 @@ use arrow::row::{RowConverter, SortField};
 
 use super::accumulator::as_numbers;
 use super::distinct::{Identity, for_each_hash};
+use super::hashes::HashParts;
 use super::numbers::Numbers;
 use crate::error::{Result, invalid};
 use crate::frame::DataFrame;
@@ -37,40 +37,9 @@ type Counts = HashMap<u64, (u64, u64), BuildHasherDefault<Identity>>;
 
 /// What one piece of the column found.
 enum Seen {
-    Hashes(HashSet<u64, BuildHasherDefault<Identity>>),
+    /// Sorted, without repeats: a third of a set's memory (#359).
+    Hashes(Vec<u64>),
     Counts(Counts),
-}
-
-/// Parts the hashes of the pieces are split into, by their top bits: a
-/// value can be in several pieces, and appending the pieces' hashes to
-/// parts, then sorting each part on its own on all cores, counts them
-/// faster than putting them into one set.
-pub(super) const PARTS: usize = 64;
-
-/// Adds `hashes` to their parts.
-pub(super) fn into_parts(parts: &mut [Vec<u64>], hashes: impl IntoIterator<Item = u64>) {
-    for hash in hashes {
-        parts[(hash >> (64 - PARTS.trailing_zeros())) as usize].push(hash);
-    }
-}
-
-/// Distinct hashes in `parts`, each part sorted on its own, on all cores.
-pub(super) fn count_parts(mut parts: Vec<Vec<u64>>) -> u64 {
-    let chunk = PARTS.div_ceil(crate::parallel::threads().max(1));
-    let total = AtomicU64::new(0);
-    std::thread::scope(|scope| {
-        for group in parts.chunks_mut(chunk) {
-            let total = &total;
-            scope.spawn(move || {
-                for part in group {
-                    part.sort_unstable();
-                    part.dedup();
-                    total.fetch_add(part.len() as u64, Ordering::Relaxed);
-                }
-            });
-        }
-    });
-    total.into_inner()
 }
 
 /// Reads column `column` of `frame` in pieces on all cores. Values are hashed when `hashed`
@@ -97,7 +66,7 @@ pub(super) fn full_column(
     let pieces = frame.read_columns_parallel(&columns, move |batches, first| {
         let mut seen = match top > 0 {
             true => Seen::Counts(Counts::default()),
-            false => Seen::Hashes(HashSet::default()),
+            false => Seen::Hashes(Vec::new()),
         };
         let mut values = Vec::new();
         let mut row = first as u64;
@@ -107,9 +76,7 @@ pub(super) fn full_column(
                 .ok_or_else(|| invalid!(StatsFailed))?;
             if let Some(converter) = &converter {
                 for_each_hash(array, row, converter, |hash, n, at| match &mut seen {
-                    Seen::Hashes(set) => {
-                        set.insert(hash);
-                    }
+                    Seen::Hashes(hashes) => hashes.push(hash),
                     Seen::Counts(counts) => {
                         let entry = counts.entry(hash).or_insert((0, at));
                         entry.0 += n;
@@ -123,16 +90,21 @@ pub(super) fn full_column(
             }
             row += array.len() as u64;
         }
+        if let Seen::Hashes(hashes) = &mut seen {
+            hashes.sort_unstable();
+            hashes.dedup();
+            hashes.shrink_to_fit();
+        }
         Ok((seen, values, row as usize - first))
     });
-    let mut parts = vec![Vec::new(); PARTS];
+    let mut parts = HashParts::default();
     let mut counts = Counts::default();
     let mut values = Numbers::default();
     let mut done = 0;
     for piece in pieces {
         let (seen, piece_values, n) = piece?;
         match seen {
-            Seen::Hashes(set) => into_parts(&mut parts, set),
+            Seen::Hashes(hashes) => parts.extend(hashes)?,
             Seen::Counts(piece_counts) => {
                 for (hash, (n, at)) in piece_counts {
                     let entry = counts.entry(hash).or_insert((0, at));
@@ -150,7 +122,7 @@ pub(super) fn full_column(
     let distinct = match (hashing, top > 0) {
         (false, _) => 0,
         (true, true) => counts.len() as u64,
-        (true, false) => count_parts(parts),
+        (true, false) => parts.count()?,
     };
     let mut most_frequent: Vec<(u64, u64)> =
         counts.into_values().map(|(n, row)| (row, n)).collect();

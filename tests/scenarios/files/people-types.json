@@ -1,0 +1,14 @@
+{
+  "format": "veta-recipe",
+  "version": 2,
+  "name": "people types",
+  "steps": [
+    {"cast_columns": {"casts": [
+      {"column": "id", "type": "int64"},
+      {"column": "age", "type": "int32"},
+      {"column": "score", "type": "float64", "options": {"decimal": ","}},
+      {"column": "joined", "type": "date", "options": {"format": "%d/%m/%Y"}},
+      {"column": "active", "type": "bool"}
+    ]}}
+  ]
+}

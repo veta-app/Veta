@@ -3,6 +3,7 @@
 //! handlers, then its ribbon actions, then its helpers.
 
 mod actions;
+mod banners;
 mod clipboard;
 mod columns;
 mod documents;
@@ -23,6 +24,7 @@ mod tests;
 mod transfers;
 mod view;
 
+pub(crate) use banners::Banner;
 pub(crate) use menus::*;
 pub(crate) use messages::*;
 pub(crate) use state::*;
@@ -32,14 +34,18 @@ use crate::dialogs::{
     CastDialog, ChooseColumns, ChooseMessage, CollectDialog, ColumnDialog, CombineDialog,
     CustomDialog, ExportDialog, ExportMessage, FilterDialog, FormatDialog, ImportDialog,
     ImportMessage, MergeDialog, MetadataDialog, MetadataMessage, ReplaceDialog, RowsDialog,
-    RowsMessage, SortDialog, SplitDialog, StepDialog, StepMessage, WriterDialog, WriterMessage,
+    RowsMessage, SortDialog, SplitDialog, StepDialog, StepMessage, TypesDialog, WriterDialog,
+    WriterMessage,
 };
-use crate::document::{Command, ComputeJob, Document, DocumentId, Status, Workbook, is_positional};
-use crate::grid::{GRID_ID, GridEvent, GridView, MenuTarget, Nav, Selection};
-use crate::i18n::errors::{error_text, io_text};
+use crate::document::{
+    Command, ComputeJob, Document, DocumentId, ImportJob, ImportSource, Status, Unconverted,
+    Workbook, is_positional,
+};
+use crate::grid::{GRID_ID, GridEvent, GridView, MenuKey, MenuTarget, Nav, Selection};
+use crate::i18n::errors::error_text;
 use crate::i18n::{tr, tr_with};
 use crate::platform::files::FileKind;
-use crate::platform::{files, icon, instance, update};
+use crate::platform::{files, icon, instance, macos_finder, update};
 use crate::ribbon::{Action, Ribbon, RibbonMessage};
 use crate::settings::config::Config;
 #[cfg(test)]
@@ -58,7 +64,6 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use veta_core::DataFrame;
 use veta_core::arrow::array::ArrayRef;
-use veta_core::convert::ImportReport;
 use veta_core::recipe::Op;
 use veta_core::stats::ColumnStats;
 
@@ -88,6 +93,7 @@ pub fn run(files: Vec<PathBuf>) -> iced::Result {
             instance::Claim::Alone => {}
         }
     }
+    macos_finder::listen();
     // Temp files from earlier sessions that crashed.
     std::thread::spawn(veta_core::io::remove_stale_temp_files);
     let startup = Startup::load();
@@ -162,7 +168,7 @@ pub(crate) struct Startup {
     pub(crate) config_path: Option<PathBuf>,
     pub(crate) themes: Vec<VetaTheme>,
     pub(crate) themes_dir: Option<PathBuf>,
-    pub(crate) errors: Vec<String>,
+    pub(crate) errors: Vec<Banner>,
 }
 
 impl Startup {
@@ -215,11 +221,11 @@ fn font_family<'a>(config: &'a Config, theme: &'a VetaTheme) -> Option<&'a str> 
 }
 
 /// A message when the font the settings or theme name isn't installed.
-pub(crate) fn missing_font(config: &Config, theme: &VetaTheme) -> Option<String> {
+pub(crate) fn missing_font(config: &Config, theme: &VetaTheme) -> Option<Banner> {
     let family = font_family(config, theme)?;
     crate::fonts::find(family)
         .is_none()
-        .then(|| tr_with("ST_MSG_FONT_MISSING", &[("font", &family)]))
+        .then(|| Banner::with("ST_MSG_FONT_MISSING", &[("font", &family)]))
 }
 
 /// A document's name as shown on its tab and in the window title, marked
@@ -261,7 +267,12 @@ impl App {
             show_side_pane: true,
             side_tab: SideTab::default(),
             opening: Vec::new(),
+            to_import: Vec::new(),
+            open_order: Default::default(),
+            next_order: 0,
             errors: startup.errors,
+            not_editable: Vec::new(),
+            stopped: Vec::new(),
             ribbon: Ribbon::default(),
             dialog: None,
             config: startup.config,
@@ -339,6 +350,14 @@ impl App {
         }
     }
 
+    /// Opens a web page in the browser, or says why it couldn't.
+    fn open_link(&mut self, url: &str) {
+        if let Err(error) = update::open(url) {
+            let banner = Banner::io("ST_MSG_OPEN_LINK_FAILED", &[("url", &url)], error);
+            self.errors.push(banner);
+        }
+    }
+
     /// A keyboard shortcut's action. Shortcuts act on the document, so not
     /// behind an open dialog; nor undo and redo while a cell is being typed
     /// in (its text field has none of its own, and the edit would be lost).
@@ -347,6 +366,7 @@ impl App {
         if self.dialog.is_some() || typing {
             return Task::none();
         }
+        self.menu = None;
         self.handle(Message::Action(action))
     }
 
@@ -402,12 +422,18 @@ impl App {
             window::close_requests().map(|_| Message::CloseRequested),
             iced::system::theme_changes().map(Message::SystemMode),
             Subscription::run(instance::incoming).map(Message::Remote),
+            Subscription::run(macos_finder::incoming).map(|request| match request {
+                macos_finder::Request::Open(files) => Message::Remote(files),
+                macos_finder::Request::Quit => Message::Quit,
+            }),
             window::resize_events().map(|(_, size)| Message::WindowResized(size)),
         ])
     }
 
     fn update(&mut self, message: Message) -> Task<Message> {
-        let had_dialog = self.dialog.is_some();
+        // What takes the keyboard from the table while it is open or pressed.
+        let away =
+            self.dialog.is_some() || self.menu.is_some() || matches!(message, Message::Action(_));
         let banners = self.errors.len();
         // What the user did and which dialog opens or closes, for the log.
         if let Some((level, action)) = message.user_action() {
@@ -415,20 +441,32 @@ impl App {
         }
         let dialog = self.dialog.as_ref().map(std::mem::discriminant);
         let mut task = self.handle(message);
+        if self.dialog.is_none() && !self.to_import.is_empty() {
+            let files = std::mem::take(&mut self.to_import);
+            task = Task::batch([task, self.open(files)]);
+        }
         if self.dialog.as_ref().map(std::mem::discriminant) != dialog {
             match &self.dialog {
                 Some(open) => log::info!("dialog {} open", open.name()),
                 None => log::info!("dialog closed"),
             }
         }
-        // What the user was told went wrong, as shown (in their language).
+        // What the user was told went wrong, without data (decision 123).
         for error in self.errors.iter().skip(banners) {
-            log::warn!("banner: {error}");
+            log::warn!("banner: {}", error.log);
         }
-        if had_dialog && self.dialog.is_none() {
-            // The keyboard goes back to the table.
-            task = task.chain(iced::widget::operation::focus(GRID_ID));
+        self.drop_old_reasons();
+        self.update_stopped();
+        if away && self.dialog.is_none() && self.menu.is_none() {
+            // The keyboard goes back to the table (#350), first, for `task`
+            // to move it on.
+            let to = match self.edit {
+                Some(_) => EDITOR_ID,
+                None => GRID_ID,
+            };
+            task = iced::widget::operation::focus(to).chain(task);
         }
+        macos_finder::set_unsaved(self.has_unsaved());
         // Tables follow the zoom, fonts and theme, whatever changed them
         // (nothing happens when the size is the same).
         self.apply_table_size();
@@ -506,15 +544,12 @@ impl App {
                 return self.perform(action);
             }
             Message::Ribbon(RibbonMessage::NewVersion) => {
-                if let Some(release) = &self.new_version
-                    && let Err(error) = update::open(&release.url)
-                {
-                    self.errors.push(tr_with(
-                        "ST_MSG_OPEN_LINK_FAILED",
-                        &[("url", &release.url), ("error", &io_text(error))],
-                    ));
+                if let Some(release) = &self.new_version {
+                    let url = release.url.clone();
+                    self.open_link(&url);
                 }
             }
+            Message::OpenLink(url) => self.open_link(url),
             Message::Ribbon(message) => self.ribbon.update(message),
             Message::WindowResized(size) => self.window_size = size,
             Message::Frame(now) => {
@@ -533,7 +568,11 @@ impl App {
                 } else if self.dialog.is_some() {
                     self.dialog = None;
                     self.closing = None;
-                } else if self.edit.take().is_some() {
+                } else {
+                    // A cell edit is dropped; from the formula bar or
+                    // anywhere else, the keyboard goes back to the table,
+                    // as in spreadsheets (#307).
+                    self.edit = None;
                     return iced::widget::operation::focus(GRID_ID);
                 }
             }
@@ -612,7 +651,7 @@ impl App {
                 true
             }
             Err(e) => {
-                self.errors.push(error_text(&e));
+                self.errors.push(Banner::error(&e));
                 false
             }
         }
@@ -643,29 +682,56 @@ impl App {
         !computing && !filtered
     }
 
-    /// Explains why a change can't be made right now.
-    fn not_editable(&mut self, id: DocumentId) {
-        let message = match self.workbook.get(id).map(Document::status) {
+    /// Why a document that isn't [`editable`](Self::editable) can't be
+    /// changed right now.
+    fn reason(&self, id: DocumentId) -> Banner {
+        match self.workbook.get(id).map(Document::status) {
             Some(Status::Broken { step, .. }) => {
-                tr_with("ST_MSG_STEP_BROKEN", &[("n", &(step + 1))])
+                Banner::with("ST_MSG_STEP_BROKEN", &[("n", &step)])
             }
             Some(Status::Computing { step }) => {
-                tr_with("ST_MSG_STEP_COMPUTING", &[("n", &(step + 1))])
+                Banner::with("ST_MSG_STEP_COMPUTING", &[("n", &step)])
             }
-            _ if self.tab(id).is_some_and(|t| t.grid.filter().is_some()) => tr("ST_MSG_FILTER_ON"),
-            _ => tr("ST_MSG_EARLIER_STEP"),
-        };
-        if !self.errors.contains(&message) {
-            self.errors.push(message);
+            _ if self.tab(id).is_some_and(|t| t.grid.filter().is_some()) => {
+                Banner::new("ST_MSG_FILTER_ON")
+            }
+            _ => Banner::new("ST_MSG_EARLIER_STEP"),
         }
+    }
+
+    /// Explains why a change can't be made right now, until it can.
+    fn not_editable(&mut self, id: DocumentId) {
+        let reason = self.reason(id);
+        if !self.errors.contains(&reason) {
+            self.errors.push(reason.clone());
+        }
+        let shown = (id, reason);
+        if !self.not_editable.contains(&shown) {
+            self.not_editable.push(shown);
+        }
+    }
+
+    /// Takes away the reasons [`Self::not_editable`] showed that no longer
+    /// hold: the step was fixed, the filter cleared, the tab closed (#373).
+    fn drop_old_reasons(&mut self) {
+        let shown = std::mem::take(&mut self.not_editable);
+        let (hold, gone): (Vec<_>, Vec<_>) = shown.into_iter().partition(|(id, reason)| {
+            self.tab(*id).is_some() && !self.editable(*id) && self.reason(*id) == *reason
+        });
+        // Another tab may still show the same text.
+        let has = |list: &[(DocumentId, Banner)], e: &Banner| list.iter().any(|(_, r)| r == e);
+        self.errors.retain(|e| !has(&gone, e) || has(&hold, e));
+        self.not_editable = hold;
     }
 
     fn save_config(&mut self) {
         if let Some(path) = &self.config_path
             && let Err(e) = self.config.save(path)
         {
-            self.errors
-                .push(tr_with("ST_MSG_SETTINGS_SAVE_FAILED", &[("error", &e)]));
+            self.errors.push(Banner::with(
+                "ST_MSG_SETTINGS_SAVE_FAILED",
+                &[("error", &e)],
+            ));
         }
     }
 

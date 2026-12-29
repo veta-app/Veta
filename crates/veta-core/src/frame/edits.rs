@@ -7,14 +7,19 @@ use arrow::datatypes::DataType;
 use super::DataFrame;
 use crate::display::{PathPart, field_type, map_key_type, type_at, value_json};
 use crate::error::{Error, Result, invalid};
-use crate::values::{ListEdit, MapEdit, edit_list, edit_map, fill_null_list, parse_value};
+use crate::values::{
+    ListEdit, MapEdit, edit_list, edit_map, fill_null_list, parse_field_value, parse_value,
+};
 
 impl DataFrame {
     /// `row` of `column` set from text, read as the column's type: `None`,
     /// or blank text in a non-text column, sets null.
     pub fn set_text(&self, row: usize, column: &str, text: Option<&str>) -> Result<Self> {
-        let data_type = self.column_type(column)?;
-        self.set(row, column, parse_value(text, &data_type)?)
+        let schema = self.schema_ref();
+        let field = schema
+            .field_with_name(column)
+            .map_err(|_| invalid!(ColumnNotFound, column = column))?;
+        self.set(row, column, parse_field_value(text, field)?)
     }
 
     /// A block of cells set from text, from `row` and the column at index
@@ -213,10 +218,10 @@ impl DataFrame {
                 let leaf = field_type(field.data_type(), path)
                     .ok_or_else(|| invalid!(FieldNotFound, at = name, field = path.join(".")))?;
                 if path.is_empty() {
-                    let value =
-                        parse_value(value.as_deref(), leaf).map_err(|e| at_cell(r, name, e))?;
+                    let value = parse_field_value(value.as_deref(), field)
+                        .map_err(|e| at_cell(r, name, e))?;
                     if value.null_count() > 0 && !field.is_nullable() {
-                        return Err(invalid!(NotNullableRow, column = name, row = r + 1));
+                        return Err(invalid!(NotNullableRow, column = name, row = r));
                     }
                     cells.retain(|(cc, _)| cc != c);
                     frame = frame.set(r, *c, value)?;
@@ -295,7 +300,7 @@ fn paste_width(values: &[Vec<Option<String>>]) -> Result<usize> {
 
 /// An error about row `row` (0-based) of `column`.
 fn at_cell(row: usize, column: &str, cause: Error) -> Error {
-    invalid!(RowColumn, row = row + 1, column = column; cause = cause)
+    invalid!(RowColumn, row = row, column = column; cause = cause)
 }
 
 /// A path as text, e.g. `orders[0].options{1}` (`{1}`: entry 1 of a map).

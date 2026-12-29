@@ -1,10 +1,11 @@
 # Import CSV files through the Import dialog: what it guesses, changing
-# its choices, and what happens to values that don't fit.
+# its choices, and what happens to values that don't fit. The types are a
+# step on the file's text, which can be undone, changed or removed (#374).
 $ import products.csv
 
 $ status
 title: Veta
-import: delimiter ',', decimal '.', header true, dates ISO, types int64, string, float64, bool, date
+import: delimiter ',', header true, decimal '.', dates ISO, types int64, string, float64, bool, date
 dialog: Import
 
 $ ok
@@ -16,25 +17,140 @@ rows: 5, columns: 5
 $ show
 row │ id    │ product        │ price   │ in_stock │ added
     │ int64 │ string         │ float64 │ bool     │ date
-1   │ ▸1    │ Pens           │ 1.2     │ true     │ 2026-01-05
-2   │ 2     │ Paper          │ 4.99    │ true     │ 2026-01-07
-3   │ 3     │ Ink            │ 18.5    │ false    │ 2026-02-01
-4   │ 4     │ Stapler, heavy │ 7.25    │ true     │ null
-5   │ 5     │ Folder         │ 0.85    │ null     │ 2026-03-10
+0   │ ▸1    │ Pens           │ 1.2     │ true     │ 2026-01-05
+1   │ 2     │ Paper          │ 4.99    │ true     │ 2026-01-07
+2   │ 3     │ Ink            │ 18.5    │ false    │ 2026-02-01
+3   │ 4     │ Stapler, heavy │ 7.25    │ true     │ null
+4   │ 5     │ Folder         │ 0.85    │ null     │ 2026-03-10
 (5 rows)
 
-# A Spanish CSV: the dialog sees ";" and assumes decimal commas, but
-# guesses every column as text (#302).
+# The types it was given are a step; before it, the text as in the file.
+$ steps
+0. Changed the types of 4 columns
+   id → int64
+   price → float64
+   in_stock → bool
+   added → date
+
+$ preview-step source
+
+$ show 0-1
+row │ id     │ product │ price  │ in_stock │ added
+    │ string │ string  │ string │ string   │ string
+0   │ ▸1     │ Pens    │ 1.20   │ true     │ 2026-01-05
+1   │ 2      │ Paper   │ 4.99   │ true     │ 2026-01-07
+(5 rows)
+
+$ preview-step 0
+
+# Its dialog changes them: the prices as text, and a column that doesn't
+# fit its type, whose values go to an errors column.
+$ edit-step 0
+
+$ status
+title: ● products.csv — Veta
+rows: 5, columns: 5
+dialog: TypesDialog
+columns: decimal '.', dates ISO, types int64, string, float64, bool, date
+
+$ fill 3 type Text
+
+$ fill 2 type Int64
+
+$ fill on-error Fail
+
+$! ok
+Stopped at step 0 (Changed the types of 4 columns): "Pens" in column product is not a valid whole number (int64)
+
+# Undone in one go; asked again, with an errors column.
+$ key Ctrl+Z
+
+$ edit-step 0
+
+$ fill 3 type Text
+
+$ fill 2 type Int64
+
+$! ok
+5 values didn't fit their column's type and were kept as text in the matching "errors" columns: product (5).
+
+$ steps
+0. Changed the types of 4 columns
+   id → int64
+   product → int64
+   in_stock → bool
+   added → date
+
+$ show
+row │ id    │ product │ product errors │ price  │ in_stock │ added
+    │ int64 │ int64   │ string         │ string │ bool     │ date
+0   │ ▸1    │ null    │ Pens           │ 1.20   │ true     │ 2026-01-05
+1   │ 2     │ null    │ Paper          │ 4.99   │ true     │ 2026-01-07
+2   │ 3     │ null    │ Ink            │ 18.50  │ false    │ 2026-02-01
+3   │ 4     │ null    │ Stapler, heavy │ 7.25   │ true     │ null
+4   │ 5     │ null    │ Folder         │ 0.85   │ null     │ 2026-03-10
+(5 rows)
+
+$ key Ctrl+Z
+
+$ steps
+0. Changed the types of 4 columns
+   id → int64
+   price → float64
+   in_stock → bool
+   added → date
+
+# The types undone too: all text. And back.
+$ key Ctrl+Z
+
+$ steps
+
+$ show 0-1
+row │ id     │ product │ price  │ in_stock │ added
+    │ string │ string  │ string │ string   │ string
+0   │ ▸1     │ Pens    │ 1.20   │ true     │ 2026-01-05
+1   │ 2      │ Paper   │ 4.99   │ true     │ 2026-01-07
+(5 rows)
+
+$ key Ctrl+Y
+
+$ steps
+0. Changed the types of 4 columns
+   id → int64
+   price → float64
+   in_stock → bool
+   added → date
+
+# With every column text again the step does nothing, and goes.
+$ edit-step 0
+
+$ fill 1 type Text
+
+$ fill 3 type Text
+
+$ fill 4 type Text
+
+$ fill 5 type Text
+
+$ ok
+
+$ steps
+
+$ key Ctrl+Z
+
+# A Spanish CSV: the dialog sees ";" and assumes decimal commas (and dot
+# thousands); amounts are numbers, and units too, as three in four fit.
 $ import ventas_es.csv
 
 $ status
 title: ● products.csv — Veta
 rows: 5, columns: 5
-import: delimiter ';', decimal ',', header true, dates ISO, types string, string, string, string
+import: delimiter ';', header true, decimal ',', dates ISO, types string, string, float64, int64
 dialog: Import
+warning: 5 values didn't fit their column's type and were kept as text in the matching "errors" columns: product (5).
 
-# Tell it the dates are day/month/year and units are whole numbers; the "x"
-# goes to an errors column, and a banner says how many ("1 values": #315).
+# Tell it the dates are day/month/year; the "x" among the units goes to an
+# errors column, and an amber banner says how many (#315).
 $ fill date-format %d/%m/%Y
 
 $ fill 1 type Date
@@ -44,20 +160,77 @@ $ fill 4 type Int64
 $ status
 title: ● products.csv — Veta
 rows: 5, columns: 5
-import: delimiter ';', decimal ',', header true, dates %d/%m/%Y, types date, string, string, int64
+import: delimiter ';', header true, decimal ',', dates %d/%m/%Y, types date, string, float64, int64
 dialog: Import
+warning: 5 values didn't fit their column's type and were kept as text in the matching "errors" columns: product (5).
 
 $ ok
-1 values didn't fit their column's type and were kept as text in the matching "errors" columns: unidades (1).
+1 value didn't fit its column's type and was kept as text in the matching "errors" column: unidades (1).
 
 $ show
-row │ fecha       │ tienda │ importe  │ unidades │ unidades errors
-    │ date        │ string │ string   │ int64    │ string
-1   │ ▸2026-02-01 │ Centro │ 1.234,50 │ 3        │ null
-2   │ 2026-02-02  │ Norte  │ 99,95    │ 1        │ null
-3   │ 2026-02-03  │ Centro │ null     │ 2        │ null
-4   │ 2026-02-04  │ Sur    │ 12,00    │ null     │ x
+row │ fecha       │ tienda │ importe │ unidades │ unidades errors
+    │ date        │ string │ float64 │ int64    │ string
+0   │ ▸2026-02-01 │ Centro │ 1234.5  │ 3        │ null
+1   │ 2026-02-02  │ Norte  │ 99.95   │ 1        │ null
+2   │ 2026-02-03  │ Centro │ null    │ 2        │ null
+3   │ 2026-02-04  │ Sur    │ 12.0    │ null     │ x
 (4 rows)
+
+# Only the column with a value that doesn't fit has an errors column.
+$ steps
+0. Changed the types of 3 columns
+   fecha → date
+   importe → float64
+   unidades → int64
+
+# A recipe has the types too, for the next file like this one.
+$ save-recipe ventas-recipe.json
+
+$ cat ventas-recipe.json
+{
+  "format": "veta-recipe",
+  "version": 2,
+  "name": "ventas-recipe",
+  "created_with": "[…]",
+  "steps": [
+    {
+      "cast_columns": {
+        "casts": [
+          {
+            "column": "fecha",
+            "type": "date",
+            "options": {
+              "decimal": ",",
+              "thousands": ".",
+              "format": "%d/%m/%Y",
+              "on_error": "fail"
+            }
+          },
+          {
+            "column": "importe",
+            "type": "float64",
+            "options": {
+              "decimal": ",",
+              "thousands": ".",
+              "format": null,
+              "on_error": "fail"
+            }
+          },
+          {
+            "column": "unidades",
+            "type": "int64",
+            "options": {
+              "decimal": ",",
+              "thousands": ".",
+              "format": null,
+              "on_error": "error_column"
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
 
 # The imported file is new: Save asks where (Save As here).
 $ save ventas.parquet
@@ -65,4 +238,5 @@ $ save ventas.parquet
 $ status
 title: ventas.parquet — Veta
 rows: 4, columns: 5
-error: 1 values didn't fit their column's type and were kept as text in the matching "errors" columns: unidades (1).
+warning: 5 values didn't fit their column's type and were kept as text in the matching "errors" columns: product (5).
+warning: 1 value didn't fit its column's type and was kept as text in the matching "errors" column: unidades (1).

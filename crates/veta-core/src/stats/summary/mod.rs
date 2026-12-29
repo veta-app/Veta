@@ -53,8 +53,9 @@ pub struct ColumnStats {
     /// times and timestamps.
     #[serde(serialize_with = "value_as_json")]
     pub std_dev: Option<ArrayRef>,
-    /// Lengths of text values, in characters.
-    pub text_lengths: Option<TextLengths>,
+    /// Lengths of text values (in characters), lists (in items) and maps
+    /// (in entries).
+    pub lengths: Option<Lengths>,
     /// Quartiles of numbers, dates, times and durations.
     pub quartiles: Option<Quartiles>,
     /// How those values are spread (histogram and density), in their
@@ -108,9 +109,9 @@ pub struct Quartiles {
     pub estimated: bool,
 }
 
-/// Lengths of a text column's values, in characters.
+/// Lengths of a column's values.
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct TextLengths {
+pub struct Lengths {
     pub min: u64,
     pub max: u64,
     pub mean: f64,
@@ -138,10 +139,13 @@ pub struct StatsOptions {
     pub exact: bool,
     /// The most frequent values.
     pub top_values: bool,
-    /// Text lengths.
-    pub text_lengths: bool,
+    /// Lengths of text, lists and maps.
+    pub lengths: bool,
     /// The values' distribution (histogram and density), for drawing.
     pub distribution: bool,
+    /// The standard deviation of the values as the whole population
+    /// (dividing by n) instead of a sample of it (n − 1).
+    pub population: bool,
 }
 
 impl StatsOptions {
@@ -150,8 +154,9 @@ impl StatsOptions {
     pub const ALL: StatsOptions = StatsOptions {
         exact: false,
         top_values: true,
-        text_lengths: true,
+        lengths: true,
         distribution: true,
+        population: false,
     };
 }
 
@@ -278,6 +283,7 @@ impl StatsJob {
                 return Err(Error::Cancelled);
             }
         }
+        let schema = self.frame.schema();
         let mut stats = Vec::with_capacity(accumulators.len());
         for (k, acc) in accumulators.into_iter().enumerate() {
             let column = [acc.column.clone()];
@@ -303,11 +309,18 @@ impl StatsJob {
             // The most frequent values, read back from a row holding each.
             let mut sorting = |f: f32| column_progress(0.8 + 0.2 * f);
             let (mut column_stats, top) = acc.finish(full, &mut sorting)?;
+            let field = schema.field_with_name(&column[0]).ok();
+            if let Some(field) = field {
+                column_stats.type_name = crate::display::field_type_name(field);
+            }
             for (row, count) in top {
                 let row = row as usize;
                 let batch = self.frame.rows(row..row + 1)?;
                 if let (1, Some(value)) = (batch.num_rows(), batch.column_by_name(&column[0])) {
-                    let value = value.clone();
+                    let value = match field {
+                        Some(field) => crate::display::uuids_as_text(field, value),
+                        None => value.clone(),
+                    };
                     column_stats.top_values.push(TopValue { value, count });
                 }
             }
@@ -374,7 +387,7 @@ fn value_as_text<S: serde::Serializer>(
 ) -> std::result::Result<S::Ok, S::Error> {
     let text = value
         .as_ref()
-        .and_then(|a| array_value_to_string(a.as_ref(), 0).ok());
+        .and_then(|a| array_value_to_string(crate::display::durations_as_text(a).as_ref(), 0).ok());
     serializer.serialize_some(&text)
 }
 

@@ -97,9 +97,15 @@ impl Condition {
         let column = column_ref(&self.column);
         let ignore = self.ignores_case(schema);
         let nested = column_type(schema, &self.column).is_some_and(DataType::is_nested);
+        // Ignoring case lowers both sides, so the value keeps the case it
+        // was typed in (#303).
         let (left, value) = match ignore {
-            true => (format!("lower({column})"), self.value.to_lowercase()),
+            true => (format!("lower({column})"), self.value.clone()),
             false => (column.clone(), self.value.clone()),
+        };
+        let text = |value: &str| match ignore {
+            true => format!("lower({})", quoted(value)),
+            false => quoted(value),
         };
         // Text tests on a struct, list or map search its JSON text; `=`
         // reads the value as JSON.
@@ -111,9 +117,9 @@ impl Condition {
             && value.trim().parse::<f64>().is_ok();
         let literal = match number {
             true => value.trim().to_owned(),
-            false => quoted(&value),
+            false => text(&value),
         };
-        let test = |f: &str| format!("{f}({tested}, {})", quoted(&value));
+        let test = |f: &str| format!("{f}({tested}, {})", text(&value));
         match self.op {
             FilterOp::IsNull => format!("is_null({column})"),
             FilterOp::IsNotNull => format!("not(is_null({column}))"),
@@ -236,10 +242,28 @@ fn column_read(node: &SyntaxNode) -> Option<(String, Read)> {
     }
 }
 
+/// Text compared with: `"text"`, or `lower("text")` when the case is
+/// ignored.
+fn text_value(node: &SyntaxNode) -> Option<String> {
+    match &node.ast {
+        Ast::Text(text) => Some(text.clone()),
+        Ast::Call(f, args) if f.eq_ignore_ascii_case("lower") => match &args[..] {
+            [
+                SyntaxNode {
+                    ast: Ast::Text(text),
+                    ..
+                },
+            ] => Some(text.clone()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// A value compared with: text, or a number as text.
 fn literal(node: &SyntaxNode) -> Option<String> {
     match &node.ast {
-        Ast::Text(text) => Some(text.clone()),
+        Ast::Text(_) | Ast::Call(..) => text_value(node),
         Ast::Int(n) => Some(n.to_string()),
         Ast::Float(x) => Some(x.to_string()),
         Ast::Neg(inner) if matches!(inner.ast, Ast::Int(_) | Ast::Float(_)) => {
@@ -306,10 +330,7 @@ fn condition(node: &SyntaxNode, schema: &Schema) -> Option<Condition> {
                 return None;
             };
             let (column, read) = column_read(column)?;
-            let Ast::Text(value) = &value.ast else {
-                return None;
-            };
-            make(column, *op, value.clone(), read)
+            make(column, *op, text_value(value)?, read)
         }
         Ast::Binary(symbol, left, right) => {
             let (op, _) = COMPARISONS.iter().find(|(_, s)| s == symbol)?;
@@ -363,15 +384,21 @@ mod tests {
         let text = filter.formula(&schema);
         assert_eq!(
             text,
-            "NOT fill_null(contains(lower([name]), \"ann \"\"a\"\"\") AND not(contains([name], \"x\")) \
+            "NOT fill_null(contains(lower([name]), lower(\"Ann \"\"A\"\"\")) AND not(contains([name], \"x\")) \
              AND [score] >= 2.5 AND [day] < \"2024-01-31\" AND not(is_null([name])) \
              AND is_null([score]), FALSE)"
         );
         assert!(veta_core::expr::parse(&text, &schema).is_ok());
         let back = Filter::from_formula(&text, &schema).unwrap();
-        // Text is written lower-cased when the case is ignored.
-        assert_eq!(back.conditions[0].value, "ann \"a\"");
-        assert_eq!(back.conditions[1..], filter.conditions[1..]);
+        // The value keeps its case when the case is ignored (#303).
+        assert_eq!(back.conditions, filter.conditions);
+        // Filters saved before lowered the value itself; they still read.
+        let old = "contains(lower([name]), \"ann\")";
+        let old = Filter::from_formula(old, &schema).unwrap();
+        assert_eq!(
+            old.conditions[0],
+            c("name", FilterOp::Contains, "ann", false)
+        );
         let any = Filter {
             conditions: vec![
                 c("name", FilterOp::Equals, "a OR b", true),

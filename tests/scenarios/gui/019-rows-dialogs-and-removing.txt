@@ -2,8 +2,8 @@
 # then remove columns, down to the last one. people.parquet, 12 rows.
 $ open people.parquet
 
-# Insert 2 empty rows before row 3.
-$ select 3 name
+# Insert 2 empty rows before row 2.
+$ select 2 name
 $ click InsertRowsAt
 $ status
 title: people.parquet — Veta
@@ -13,31 +13,31 @@ $ fill count 2
 $ fill place At
 $ fill at 3
 $ ok
-$ show 1-6
+$ show 0-5
 row │ id    │ name   │ city   │ age   │ score   │ joined     │ active
     │ int64 │ string │ string │ int32 │ float64 │ date       │ bool
-1   │ 1     │ Ana    │ Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
-2   │ 2     │ Ben    │ Paris  │ 28    │ 6.0     │ 2022-07-01 │ false
+0   │ 1     │ Ana    │ Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
+1   │ 2     │ Ben    │ Paris  │ 28    │ 6.0     │ 2022-07-01 │ false
+2   │ 3     │ Carla  │ Madrid │ 45    │ 9.25    │ 2020-01-31 │ true
 3   │ null  │ ▸null  │ null   │ null  │ null    │ null       │ null
 4   │ null  │ null   │ null   │ null  │ null    │ null       │ null
-5   │ 3     │ Carla  │ Madrid │ 45    │ 9.25    │ 2020-01-31 │ true
-6   │ 4     │ Dan    │ null   │ 19    │ null    │ 2025-11-02 │ true
+5   │ 4     │ Dan    │ null   │ 19    │ null    │ 2025-11-02 │ true
 (14 rows)
 $ steps
-1. Inserted 2 rows
+0. Inserted 2 rows
 
 # Insert 1 row at the bottom.
 $ click InsertRowsAt
 $ fill count 1
 $ fill place Bottom
 $ ok
-$ show 12-15
+$ show 11-14
 row │ id    │ name   │ city   │ age   │ score   │ joined     │ active
     │ int64 │ string │ string │ int32 │ float64 │ date       │ bool
-12  │ 10    │ Jon    │ null   │ 30    │ 6.25    │ 2022-12-31 │ true
-13  │ 11    │ Karen  │ Berlin │ 41    │ null    │ 2021-10-05 │ true
-14  │ 12    │ Luis   │ Madrid │ 36    │ 8.5     │ 2020-04-01 │ false
-15  │ null  │ ▸null  │ null   │ null  │ null    │ null       │ null
+11  │ 10    │ Jon    │ null   │ 30    │ 6.25    │ 2022-12-31 │ true
+12  │ 11    │ Karen  │ Berlin │ 41    │ null    │ 2021-10-05 │ true
+13  │ 12    │ Luis   │ Madrid │ 36    │ 8.5     │ 2020-04-01 │ false
+14  │ null  │ ▸null  │ null   │ null  │ null    │ null       │ null
 (15 rows)
 
 # Keep Rows with no filter: the first 5 rows.
@@ -52,16 +52,16 @@ $ ok
 $ show
 row │ id    │ name   │ city   │ age   │ score   │ joined     │ active
     │ int64 │ string │ string │ int32 │ float64 │ date       │ bool
-1   │ 1     │ Ana    │ Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
-2   │ 2     │ Ben    │ Paris  │ 28    │ 6.0     │ 2022-07-01 │ false
+0   │ 1     │ Ana    │ Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
+1   │ 2     │ Ben    │ Paris  │ 28    │ 6.0     │ 2022-07-01 │ false
+2   │ 3     │ Carla  │ Madrid │ 45    │ 9.25    │ 2020-01-31 │ true
 3   │ null  │ null   │ null   │ null  │ null    │ null       │ null
-4   │ null  │ null   │ null   │ null  │ null    │ null       │ null
-5   │ 3     │ ▸Carla │ Madrid │ 45    │ 9.25    │ 2020-01-31 │ true
+4   │ null  │ ▸null  │ null   │ null  │ null    │ null       │ null
 (5 rows)
 $ steps
-1. Inserted 2 rows
-2. Inserted 1 row
-3. Kept 5 rows
+0. Inserted 2 rows
+1. Inserted 1 row
+2. Kept 5 rows
 
 # Remove Rows: the last 2 of those 5.
 $ click RemoveRows
@@ -71,9 +71,9 @@ $ ok
 $ show
 row │ id    │ name   │ city   │ age   │ score   │ joined     │ active
     │ int64 │ string │ string │ int32 │ float64 │ date       │ bool
-1   │ 1     │ Ana    │ Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
-2   │ 2     │ Ben    │ Paris  │ 28    │ 6.0     │ 2022-07-01 │ false
-3   │ null  │ ▸null  │ null   │ null  │ null    │ null       │ null
+0   │ 1     │ Ana    │ Madrid │ 34    │ 7.5     │ 2021-03-14 │ true
+1   │ 2     │ Ben    │ Paris  │ 28    │ 6.0     │ 2022-07-01 │ false
+2   │ 3     │ ▸Carla │ Madrid │ 45    │ 9.25    │ 2020-01-31 │ true
 (3 rows)
 
 # Bad counts: 0, more rows than there are, not a number. The dialog stays
@@ -112,20 +112,20 @@ $ click RemoveColumns
 $ show
 row │ id    │ name   │ score   │ joined     │ active
     │ int64 │ string │ float64 │ date       │ bool
-1   │ 1     │ Ana    │ 7.5     │ 2021-03-14 │ true
-2   │ 2     │ Ben    │ 6.0     │ 2022-07-01 │ false
-3   │ null  │ null   │ ▸null   │ null       │ null
+0   │ 1     │ Ana    │ 7.5     │ 2021-03-14 │ true
+1   │ 2     │ Ben    │ 6.0     │ 2022-07-01 │ false
+2   │ 3     │ Carla  │ ▸9.25   │ 2020-01-31 │ true
 (3 rows)
 $ columns name-active
 $ click RemoveColumns
 $ show
 row │ id
     │ int64
-1   │ 1
-2   │ 2
-3   │ ▸null
+0   │ 1
+1   │ 2
+2   │ ▸3
 (3 rows)
-$ select 1 id
+$ select 0 id
 $ click RemoveColumns
 $ status
 title: ● people.parquet — Veta
@@ -135,15 +135,15 @@ $ key Escape
 $ show
 row │ id
     │ int64
-1   │ ▸1
-2   │ 2
-3   │ null
+0   │ ▸1
+1   │ 2
+2   │ 3
 (3 rows)
 $ steps
-1. Inserted 2 rows
-2. Inserted 1 row
-3. Kept 5 rows
-4. Deleted 2 rows
-5. Removed 2 columns
-6. Removed 4 columns
+0. Inserted 2 rows
+1. Inserted 1 row
+2. Kept 5 rows
+3. Deleted 2 rows
+4. Removed 2 columns
+5. Removed 4 columns
 

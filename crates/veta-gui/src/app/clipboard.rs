@@ -70,7 +70,7 @@ impl App {
             Selection::Rows(rows) => rows.len() * doc.num_columns(),
             Selection::Columns(cols) => doc.num_rows() * cols.len(),
         };
-        if self.too_many_to_copy(cells) {
+        if self.too_many_cells("ST_MSG_COPY_TOO_MANY", cells) {
             return Task::none();
         }
         let doc = self.workbook.get(id).expect("checked above");
@@ -96,7 +96,7 @@ impl App {
             Ok(text) => text,
             Err(e) => {
                 self.errors
-                    .push(tr_with("ST_MSG_COPY_FAILED", &[("error", &error_text(&e))]));
+                    .push(Banner::failed("ST_MSG_COPY_FAILED", &[], &e));
                 return Task::none();
             }
         };
@@ -138,7 +138,7 @@ impl App {
             Ok(text) => text,
             Err(e) => {
                 self.errors
-                    .push(tr_with("ST_MSG_COPY_FAILED", &[("error", &error_text(&e))]));
+                    .push(Banner::failed("ST_MSG_COPY_FAILED", &[], &e));
                 return Task::none();
             }
         };
@@ -151,13 +151,14 @@ impl App {
         iced::clipboard::write(text)
     }
 
-    /// Refuses (with a message) to copy more than [`MAX_COPY_CELLS`] cells.
-    fn too_many_to_copy(&mut self, cells: usize) -> bool {
+    /// Refuses, with message `tag`, to copy or clear more than
+    /// [`MAX_COPY_CELLS`] cells at once.
+    pub(crate) fn too_many_cells(&mut self, tag: &str, cells: usize) -> bool {
         if cells <= MAX_COPY_CELLS {
             return false;
         }
-        self.errors.push(tr_with(
-            "ST_MSG_COPY_TOO_MANY",
+        self.errors.push(Banner::with(
+            tag,
             &[("n", &cells), ("max", &MAX_COPY_CELLS)],
         ));
         true
@@ -179,7 +180,7 @@ impl App {
             Selection::Cell(r, _) => (*r..r + 1, false),
             _ => (0..doc.num_rows(), true),
         };
-        if self.too_many_to_copy(rows.len() * targets.len()) {
+        if self.too_many_cells("ST_MSG_COPY_TOO_MANY", rows.len() * targets.len()) {
             return Task::none();
         }
         let doc = self.workbook.get(id).expect("checked above");
@@ -187,7 +188,7 @@ impl App {
             Ok(text) => text,
             Err(e) => {
                 self.errors
-                    .push(tr_with("ST_MSG_COPY_FAILED", &[("error", &error_text(&e))]));
+                    .push(Banner::failed("ST_MSG_COPY_FAILED", &[], &e));
                 return Task::none();
             }
         };
@@ -224,7 +225,7 @@ impl App {
                         })
                         .collect();
                     if commands.len() < targets.len() {
-                        self.errors.push(tr("ST_MSG_CUT_FIELDS"));
+                        self.errors.push(Banner::new("ST_MSG_CUT_FIELDS"));
                     } else {
                         for command in commands {
                             if !self.execute(id, command) {
@@ -273,7 +274,7 @@ impl App {
         }
         let (row, column) = match selection {
             Selection::None => {
-                self.errors.push(tr("ST_MSG_PASTE_WHERE"));
+                self.errors.push(Banner::new("ST_MSG_PASTE_WHERE"));
                 return;
             }
             Selection::Cell(r, c) => (r, c),

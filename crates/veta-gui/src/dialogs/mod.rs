@@ -1,30 +1,32 @@
 //! Dialogs, one per file: column commands (add or rename a column, choose
-//! columns, change type, replace values, format text, split, merge, custom
+//! columns, change types, replace values, format text, split, merge, custom
 //! columns), nested values (collect into lists, combine into a struct),
 //! rows (insert, remove, keep), filters, sorts, writer settings, metadata,
 //! CSV import / export and confirmations. This file holds the widgets they
 //! share and the StepDialog trait.
 
-use crate::document::{Command, Condition, Filter, FilterOp};
+use crate::app::Banner;
+use crate::document::{Command, Condition, Filter, FilterOp, ImportSource};
 use crate::fonts::{checkbox, pick_list, text, text_input};
 use crate::i18n::errors::error_text;
 use crate::i18n::model::Labeled;
-use crate::i18n::{tr, tr_with};
+use crate::i18n::{tr, tr_count, tr_with};
 use iced::widget::{Space, button, container, row, scrollable};
-use iced::{Alignment, Border, Element, Length, Theme};
-use veta_core::arrow::array::ArrayRef;
+use iced::{Alignment, Border, Element, Length, Size, Theme};
+use veta_core::arrow::array::{ArrayRef, RecordBatch};
 use veta_core::arrow::datatypes::SchemaRef;
 use veta_core::arrow::datatypes::{DataType, TimeUnit};
 use veta_core::convert::{
-    CsvExportOptions, CsvOptions, CsvPreview, ExportFormat, TextEncoding, preview_csv,
+    CsvExportOptions, CsvOptions, ExportFormat, ImportFormat, TextEncoding, guess_csv_types,
+    guess_json_types, preview_csv, preview_json,
 };
 use veta_core::display::type_name;
 use veta_core::io::ARROW_SCHEMA_KEY;
 use veta_core::model::KeyValue;
 use veta_core::recipe::Op;
-use veta_core::transforms::cast::{Cast, CastOptions, CastPreview, OnError};
-use veta_core::transforms::split::{Merge, Split, count_parts};
-use veta_core::transforms::text::Replace;
+use veta_core::transforms::cast::{Cast, CastOptions, CastPreview, OnError, preview_casts};
+use veta_core::transforms::split::{Merge, Split, count_parts, guess_delimiter};
+use veta_core::transforms::text::{Replace, ReplacePreview};
 use veta_core::values::is_text;
 use veta_core::{
     ColumnSettings, Compression, Encoding, FormatVersion, Invalid, Order, SplitBy, StatisticsLevel,
@@ -48,10 +50,12 @@ mod merge;
 mod metadata;
 mod replace;
 mod rows;
+mod sample;
 mod shortcuts;
 mod sort;
 mod split;
 mod summary;
+mod types;
 mod writer;
 
 pub use cast::*;
@@ -69,10 +73,12 @@ pub use merge::*;
 pub use metadata::*;
 pub use replace::*;
 pub use rows::*;
+use sample::SamplePreview;
 pub use shortcuts::*;
 pub use sort::*;
 pub use split::*;
 pub use summary::*;
+pub use types::*;
 pub use writer::*;
 
 /// A dialog that adds a step, or edits an existing one. The app keeps it as
@@ -87,7 +93,7 @@ pub trait StepDialog: std::fmt::Debug {
     fn view(&self, tokens: Tokens) -> Element<'_, StepMessage>;
     /// Shows an error from adding the step; the dialog stays open. Dialogs
     /// without an error line hand it back, for the error bar.
-    fn set_error(&mut self, error: String) -> Option<String> {
+    fn set_error(&mut self, error: Banner) -> Option<Banner> {
         Some(error)
     }
     /// A formula preview to compute, once asked for (#236).
@@ -108,6 +114,7 @@ pub enum StepMessage {
     Filter(FilterMessage),
     Sort(SortMessage),
     Cast(CastMessage),
+    Types(TypesMessage),
     Replace(ReplaceMessage),
     Format(FormatMessage),
     Split(SplitMessage),
@@ -120,7 +127,7 @@ pub enum StepMessage {
 pub(crate) fn card<'a, Message: 'a>(
     content: Element<'a, Message>,
     tokens: Tokens,
-    width: f32,
+    width: impl Into<Length>,
 ) -> Element<'a, Message> {
     let card = container(content)
         .padding(24)

@@ -143,7 +143,7 @@ impl SortDialog {
             );
         }
         let body = column![
-            text(tr("ST_DLG_SORT_TITLE")).size(20),
+            text(tr("ST_DLG_SORT_TITLE")).size(crate::fonts::scaled(20.0)),
             list,
             button(text(tr("ST_DLG_SORT_ADD")))
                 .style(button::text)

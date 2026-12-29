@@ -5,7 +5,7 @@ use std::path::Path;
 
 use super::DataFrame;
 use crate::error::{Result, invalid};
-use crate::files::convert::{CsvExportOptions, ExportFormat, ImportReport, write_export};
+use crate::files::convert::{CsvExportOptions, ExportFormat, write_export};
 use crate::files::parquet::write_batches;
 use crate::files::replace::Replacement;
 use crate::model::{FileInfo, FileMetadata, KeyValue, WriterSettings};
@@ -28,12 +28,6 @@ impl DataFrame {
     /// The layout of the Parquet file read last (sizes, row groups).
     pub fn file_info(&self) -> Option<FileInfo> {
         self.node.file.info.clone()
-    }
-
-    /// What reading the CSV file read last found: values that didn't fit
-    /// their column's type, and what became of them.
-    pub fn import_report(&self) -> Option<ImportReport> {
-        self.node.file.report.clone()
     }
 
     /// With this metadata, for the Parquet files it writes (a step). Keys
@@ -62,7 +56,7 @@ impl DataFrame {
     /// `df.write_parquet("out.parquet", &df.writer_settings())`.
     pub fn write_parquet(&self, path: impl AsRef<Path>, settings: &WriterSettings) -> Result<()> {
         let start = std::time::Instant::now();
-        log::info!("writing {}", path.as_ref().display());
+        log::info!("writing {}", crate::logging::file_kind(path.as_ref()));
         let (replacement, file) = Replacement::create(path.as_ref())?;
         let batches = self
             .node
@@ -83,7 +77,7 @@ impl DataFrame {
         replacement.commit()?;
         log::info!(
             "wrote {} in {:.2} s",
-            path.as_ref().display(),
+            crate::logging::file_kind(path.as_ref()),
             start.elapsed().as_secs_f64()
         );
         Ok(())
@@ -107,7 +101,7 @@ impl DataFrame {
 
     fn export(&self, path: &Path, format: ExportFormat) -> Result<()> {
         let start = std::time::Instant::now();
-        log::info!("exporting {}", path.display());
+        log::info!("exporting {}", crate::logging::file_kind(path));
         let (replacement, file) = Replacement::create(path)?;
         if let Some(progress) = &self.progress {
             progress.start(Task::Writing, 0);
@@ -120,7 +114,7 @@ impl DataFrame {
         replacement.commit()?;
         log::info!(
             "exported {} in {:.2} s",
-            path.display(),
+            crate::logging::file_kind(path),
             start.elapsed().as_secs_f64()
         );
         Ok(())

@@ -10,10 +10,11 @@ use crate::display::PathPart;
 use crate::error::{Result, invalid};
 use crate::expr::{Expr, Invalid};
 use crate::ops::{
-    ChangeField, Columns, Combine, Explode, FillNearest, FillValue, FormatText, Formula,
-    InsertColumn, Rename, Reorder, Shift, Unnest,
+    CastColumns, ChangeField, Columns, Combine, Explode, FillNearest, FillValue, FormatText,
+    Formula, InsertColumn, Rename, Reorder, Shift, Unnest,
 };
-use crate::transforms::cast::{Cast, CastOptions};
+use crate::plan::Task;
+use crate::transforms::cast::{Cast, CastOptions, as_null, cast_fields};
 use crate::transforms::split::{Merge, Split, SplitBy};
 use crate::transforms::text::{Replace, TextOp};
 
@@ -125,7 +126,27 @@ impl DataFrame {
         expr: impl Into<Expr>,
         invalid: Invalid,
     ) -> Result<Self> {
-        self.then(Formula::new(name.to_owned(), expr.into(), invalid))
+        self.then(Formula::new(name.to_owned(), expr.into(), invalid, None))
+    }
+
+    /// [`Self::apply_formula`], a new column going at position `at` rather
+    /// than at the end.
+    pub fn insert_formula(
+        &self,
+        name: &str,
+        expr: impl Into<Expr>,
+        at: usize,
+        invalid: Invalid,
+    ) -> Result<Self> {
+        if at > self.num_columns() {
+            return Err(invalid!(ColumnPosition, position = at));
+        }
+        self.then(Formula::new(
+            name.to_owned(),
+            expr.into(),
+            invalid,
+            Some(at),
+        ))
     }
 
     /// Converts `column` to `to`, reading text as `options` say
@@ -137,6 +158,47 @@ impl DataFrame {
             to,
             options,
         })
+    }
+
+    /// Converts several columns in one step, each as its [`Cast`] says:
+    /// what gives the text of a CSV file its types.
+    pub fn cast_columns(&self, casts: Vec<Cast>) -> Result<Self> {
+        if casts.is_empty() {
+            return Err(invalid!(CastNoColumns));
+        }
+        self.then(CastColumns(casts))
+    }
+
+    /// How many values each of `casts` wouldn't convert, whatever it does
+    /// with them. Every row is read; no step is added.
+    pub fn cast_failures(&self, casts: &[Cast]) -> Result<Vec<u64>> {
+        let casts = as_null(casts);
+        cast_fields(&casts, self.schema_ref())?;
+        let positions = casts
+            .iter()
+            .map(|c| Ok(self.schema_ref().index_of(&c.column)?))
+            .collect::<Result<Vec<_>>>()?;
+        let mut totals = vec![0; casts.len()];
+        let progress = self.progress.as_ref().map(|p| (p, Task::Computing));
+        let pieces = self
+            .node
+            .read_parallel(Some(positions), progress, move |batches, _| {
+                let mut counts = vec![0; casts.len()];
+                for batch in &batches {
+                    for ((count, cast), column) in
+                        counts.iter_mut().zip(&casts).zip(batch.columns())
+                    {
+                        *count += cast.failed(column)? as u64;
+                    }
+                }
+                Ok(counts)
+            });
+        for counts in pieces {
+            for (total, count) in totals.iter_mut().zip(counts?) {
+                *total += count;
+            }
+        }
+        Ok(totals)
     }
 
     /// Fills the nulls of `column`: `df.fill_null("a", Fill::Down)`.
@@ -209,7 +271,7 @@ impl DataFrame {
     }
 
     /// Splits the text of `column` as [`split`](Self::split) does but keeps
-    /// only part `part` (from 1), named `<column>.<part>`, in its place.
+    /// only part `part` (from 0), named `<column>.<part>`, in its place.
     pub fn split_part(&self, column: &str, by: SplitBy, part: usize) -> Result<Self> {
         self.then(Split {
             column: column.to_owned(),

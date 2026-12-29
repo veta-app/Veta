@@ -9,10 +9,11 @@ use std::sync::mpsc::{Receiver, SyncSender, channel, sync_channel};
 use std::sync::{Arc, Mutex};
 
 use arrow::csv::reader::Format;
-use arrow::datatypes::SchemaRef;
+use arrow::datatypes::{Schema, SchemaRef};
 use arrow::record_batch::RecordBatch;
 
 use crate::error::Result;
+use crate::transforms::cast::{Cast, cast_batch, cast_fields};
 
 /// Bytes of text per chunk.
 const CHUNK_BYTES: usize = 16 * 1024 * 1024;
@@ -24,7 +25,8 @@ const MAX_RECORD_BYTES: usize = 256 * 1024 * 1024;
 type Parsed = Result<Vec<RecordBatch>>;
 
 /// The rows of CSV text read from `input`, parsed as `schema` (all text)
-/// on several threads, in batches of at most `batch_rows`, in order.
+/// and converted as `casts` say on several threads, in batches of at most
+/// `batch_rows`, in order.
 pub(super) struct ParallelCsv<'a, R: Read> {
     input: &'a mut R,
     quote: Option<u8>,
@@ -50,6 +52,7 @@ impl<'a, R: Read> ParallelCsv<'a, R> {
     pub(super) fn new(
         input: &'a mut R,
         schema: SchemaRef,
+        casts: &[Cast],
         format: Format,
         header: bool,
         quote: Option<u8>,
@@ -63,6 +66,7 @@ impl<'a, R: Read> ParallelCsv<'a, R> {
             let queue = queue.clone();
             let done = done.clone();
             let schema = schema.clone();
+            let casts = casts.to_vec();
             let format = format.clone();
             std::thread::spawn(move || {
                 loop {
@@ -73,10 +77,9 @@ impl<'a, R: Read> ParallelCsv<'a, R> {
                     let Ok((index, text)) = job else {
                         break;
                     };
-                    if done
-                        .send((index, parse(&text, &schema, &format, batch_rows)))
-                        .is_err()
-                    {
+                    let parsed = parse(&text, &schema, &format, batch_rows)
+                        .and_then(|batches| typed(batches, &schema, &casts));
+                    if done.send((index, parsed)).is_err() {
                         break;
                     }
                 }
@@ -225,6 +228,18 @@ fn parse(text: &[u8], schema: &SchemaRef, format: &Format, batch_rows: usize) ->
     Ok(reader.collect::<std::result::Result<Vec<_>, _>>()?)
 }
 
+/// `batches` of text columns, those of `schema`, converted as `casts` say.
+fn typed(batches: Vec<RecordBatch>, schema: &SchemaRef, casts: &[Cast]) -> Parsed {
+    if casts.is_empty() {
+        return Ok(batches);
+    }
+    let schema = Arc::new(Schema::new(cast_fields(casts, schema)?));
+    batches
+        .iter()
+        .map(|batch| cast_batch(casts, batch, &schema))
+        .collect()
+}
+
 /// Position of the line feed ending the first record of `text`, which
 /// starts at a record boundary: one outside quotes.
 fn first_boundary(text: &[u8], quote: Option<u8>) -> Option<usize> {
@@ -287,7 +302,7 @@ mod tests {
         }
         let format = Format::default().with_header(true);
         let mut input = text.as_bytes();
-        let csv = ParallelCsv::new(&mut input, schema, format, true, Some(b'"'), 1000)
+        let csv = ParallelCsv::new(&mut input, schema, &[], format, true, Some(b'"'), 1000)
             .with_chunk_bytes(10_000);
         let batches: Vec<RecordBatch> = csv.map(Result::unwrap).collect();
         let mut row = 0;
@@ -326,6 +341,7 @@ mod tests {
         let csv = ParallelCsv::new(
             &mut input,
             schema,
+            &[],
             Format::default(),
             true,
             Some(b'"'),

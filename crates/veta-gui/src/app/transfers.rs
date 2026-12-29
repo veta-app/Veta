@@ -3,6 +3,7 @@
 use super::documents::file_label;
 use super::*;
 use veta_core::convert::ExportFormat;
+use veta_core::logging::file_kind;
 
 /// The file kind an export format writes.
 pub(crate) fn export_kind(choice: dialogs::ExportChoice) -> FileKind {
@@ -20,18 +21,17 @@ impl App {
             Message::Imported(path, result) => {
                 self.opening.retain(|p| p != &path);
                 match result.map(|slot| slot.take()) {
-                    Ok(Some((document, report))) => {
-                        log::info!("imported {}", path.display());
-                        if let Some(summary) = crate::i18n::model::import_report(&report) {
-                            self.errors.push(summary);
-                        }
+                    Ok(Some((document, unconverted))) => {
+                        log::info!("imported {}", file_kind(&path));
+                        self.report_unconverted(&unconverted);
                         return self.add_document(&path, document);
                     }
                     Ok(None) => {}
                     Err(veta_core::Error::Cancelled) => {}
-                    Err(e) => self.errors.push(tr_with(
+                    Err(e) => self.errors.push(Banner::failed(
                         "ST_MSG_IMPORT_FAILED",
-                        &[("path", &path.display()), ("error", &error_text(&e))],
+                        &[("path", &path.display())],
+                        &e,
                     )),
                 }
             }
@@ -40,22 +40,15 @@ impl App {
             Message::Import(message) => {
                 if let Some(Dialog::Import(dialog)) = &mut self.dialog {
                     let cancel = matches!(message, ImportMessage::Cancel);
-                    if let Some(options) = dialog.update(message) {
+                    if let Some(source) = dialog.update(message) {
                         let path = dialog.path.clone();
                         self.dialog = None;
                         self.opening.push(path.clone());
-                        let worker_path = path.clone();
+                        let job = self.import_job(path.clone(), source);
                         return self.start_transfer(
                             Some(path.clone()),
                             tr_with("ST_MSG_IMPORTING", &[("name", &file_label(&path))]),
-                            move |report| {
-                                super::documents::import(&worker_path, report, |p| {
-                                    veta_core::DataFrame::new()
-                                        .with_progress(p)
-                                        .read_csv(&worker_path, options)
-                                })
-                                .map(Slot::new)
-                            },
+                            move |report| job.run(report).map(Slot::new),
                             move |result| Message::Imported(path.clone(), result),
                         );
                     } else if cancel {
@@ -95,10 +88,8 @@ impl App {
                 let output = match self.workbook.get(id).map(Document::output) {
                     Some(Ok(output)) => output,
                     Some(Err(e)) => {
-                        self.errors.push(tr_with(
-                            "ST_MSG_EXPORT_FAILED",
-                            &[("error", &error_text(&e))],
-                        ));
+                        self.errors
+                            .push(Banner::failed("ST_MSG_EXPORT_FAILED", &[], &e));
                         return Task::none();
                     }
                     None => return Task::none(),
@@ -126,16 +117,15 @@ impl App {
             Message::ExportTo(_, None) => {}
             Message::Exported(result) => match result {
                 Ok(path) => {
-                    log::info!("exported {}", path.display());
+                    log::info!("exported {}", file_kind(&path));
                     self.notice = Some(tr_with("ST_MSG_EXPORTED", &[("path", &path.display())]));
                 }
                 Err(veta_core::Error::Cancelled) => {
                     self.notice = Some(tr("ST_MSG_EXPORT_CANCELLED"))
                 }
-                Err(e) => self.errors.push(tr_with(
-                    "ST_MSG_EXPORT_FAILED",
-                    &[("error", &error_text(&e))],
-                )),
+                Err(e) => self
+                    .errors
+                    .push(Banner::failed("ST_MSG_EXPORT_FAILED", &[], &e)),
             },
             Message::TransferProgress(id, progress) => {
                 if let Some(t) = self.transfers.iter_mut().find(|t| t.id == id) {
@@ -168,16 +158,26 @@ impl App {
                     match self.workbook.get(id).map(Document::output) {
                         Some(Ok(_)) => {
                             self.edit = None;
+                            let nested = self
+                                .workbook
+                                .get(id)
+                                .map(|doc| {
+                                    doc.schema()
+                                        .fields()
+                                        .iter()
+                                        .filter(|f| f.data_type().is_nested())
+                                        .map(|f| f.name().clone())
+                                        .collect()
+                                })
+                                .unwrap_or_default();
                             self.dialog = Some(Dialog::Export {
                                 document: id,
-                                dialog: ExportDialog::default(),
+                                dialog: ExportDialog::new(nested),
                             });
                         }
                         Some(Err(e)) => {
-                            self.errors.push(tr_with(
-                                "ST_MSG_EXPORT_FAILED",
-                                &[("error", &error_text(&e))],
-                            ));
+                            self.errors
+                                .push(Banner::failed("ST_MSG_EXPORT_FAILED", &[], &e));
                         }
                         None => {}
                     }

@@ -1,20 +1,21 @@
 # The reading commands on files that aren't Parquet, and on a Parquet file
 # with no rows. What works, and what each says when it doesn't.
-# Only Parquet is read, and the message doesn't say so (#320).
+# Only Parquet is read; for CSV and JSON the message says to convert
+# first (#320).
 $! head products.csv -n 2
-veta-cli: Parquet error: Parquet error: Invalid Parquet file. Corrupt footer
+veta-cli: products.csv is a CSV file and this command works on Parquet files; convert it first: veta-cli convert-file products.csv products.parquet
 
 $! schema events.ndjson
-veta-cli: Parquet error: Parquet error: Invalid Parquet file. Corrupt footer
+veta-cli: events.ndjson is a JSON file and this command works on Parquet files; convert it first: veta-cli convert-file events.ndjson events.parquet
 
 $! stats products.csv -c price
-veta-cli: Parquet error: Parquet error: Invalid Parquet file. Corrupt footer
+veta-cli: products.csv is a CSV file and this command works on Parquet files; convert it first: veta-cli convert-file products.csv products.parquet
 
 $! info products.csv
-veta-cli: Parquet error: Parquet error: Invalid Parquet file. Corrupt footer
+veta-cli: products.csv is a CSV file and this command works on Parquet files; convert it first: veta-cli convert-file products.csv products.parquet
 
-# A file with no rows. The set-cell message names row 0, and a CSV with
-# only a header comes back with null columns (#330).
+# A file with no rows: row commands say so, and a CSV with only a header
+# comes back with text columns (#330).
 $ schema empty.parquet
 id: int64
 name: string
@@ -58,8 +59,8 @@ id     │ int64  │     0 │     0 │        0 │ null │ null │ null �
 name   │ string │     0 │     0 │        0 │ null │ null │ null │    null │ null │   null │ null │ null   │ null
 when   │ date   │     0 │     0 │        0 │ null │ null │ null │    null │ null │   null │ null │ null   │ null
 
-$! set-cell empty.parquet --row 1 --column name --value x
-veta-cli: Row 0 is past the last row (0)
+$! set-cell empty.parquet --row 0 --column name --value x
+veta-cli: row 0 is past the end (0 rows)
 
 $ insert-rows empty.parquet --top --count 2 -o two.parquet
 Saved two.parquet
@@ -72,37 +73,38 @@ int64 │ string │ date
  null │ null   │ null
 
 $! keep-rows empty.parquet --top 1
-veta-cli: there are only 0 rows
+veta-cli: the file has no rows
 
-$ convert empty.parquet empty.csv
+$ convert-file empty.parquet empty.csv
 Wrote 0 rows to empty.csv
 
 $ cat empty.csv
 id,name,when
 
-$ convert empty.csv empty-back.parquet
+$ convert-file empty.csv empty-back.parquet
 Saved empty-back.parquet
 
 $ schema empty-back.parquet
-id: null
-name: null
-when: null
+id: string
+name: string
+when: string
 
-$ convert empty.parquet empty.json
+$ convert-file empty.parquet empty.json
 Wrote 0 rows to empty.json
 
 $ cat empty.json
 []
 
-# A folder, a missing file and a CSV file named .parquet (#296, #305).
+# A folder, a missing file and a CSV file named .parquet: each named, the
+# last as not a Parquet file (#296, #305).
 $! head .
 veta-cli: .: a folder, not a file
 
 $! head missing.parquet
 veta-cli: missing.parquet: no such file or folder
 
-$ convert products.csv fake.parquet --format csv
+$ convert-file products.csv fake.parquet --format csv
 Wrote 5 rows to fake.parquet
 
 $! head fake.parquet
-veta-cli: Parquet error: Parquet error: Invalid Parquet file. Corrupt footer
+veta-cli: fake.parquet: not a Parquet file

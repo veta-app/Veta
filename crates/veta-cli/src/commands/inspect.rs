@@ -7,7 +7,7 @@ use veta_core::DataFrame;
 use veta_core::arrow::datatypes::{DataType, Field};
 
 use veta_core::arrow::array::{Array, AsArray};
-use veta_core::display::{format_batch, type_name};
+use veta_core::display::{field_type_name, format_batch, values_json};
 use veta_core::{Stat, StatValue};
 use veta_fmt::{abbreviate, format_float, format_stat_value, human_bytes};
 
@@ -60,7 +60,7 @@ pub(crate) fn print_writer_settings(doc: &DataFrame, out: &mut impl Write) -> Re
         "Writer: format {}, {} rows per row group",
         writer.format_version, writer.max_row_group_rows
     )?;
-    let schema = doc.schema();
+    let leaves = veta_core::io::leaf_columns(&doc.schema())?;
     let header = [
         "column",
         "compression",
@@ -69,18 +69,13 @@ pub(crate) fn print_writer_settings(doc: &DataFrame, out: &mut impl Write) -> Re
         "statistics",
         "bloom",
     ];
-    let mut paths: Vec<String> = writer.columns.iter().map(|(p, _)| p.clone()).collect();
-    for f in schema.fields() {
-        if !paths.contains(f.name()) {
-            paths.push(f.name().clone());
-        }
-    }
-    let rows = paths
+    // One row per leaf column, as Parquet keeps the settings (#347).
+    let rows = leaves
         .iter()
-        .map(|path| {
-            let c = writer.column(path);
+        .map(|leaf| {
+            let c = writer.column(&leaf.path);
             vec![
-                Some(path.clone()),
+                Some(leaf.name.clone()),
                 Some(c.compression.to_string()),
                 Some(c.encoding.to_string()),
                 Some(yes_no(c.dictionary).to_owned()),
@@ -103,7 +98,7 @@ pub(crate) fn schema(doc: &DataFrame, out: &mut impl Write) -> Result<(), Error>
         let required = if f.is_nullable() { "" } else { " (required)" };
         let ty = match f.data_type() {
             DataType::Struct(_) => "struct".to_owned(),
-            other => type_name(other),
+            _ => field_type_name(f),
         };
         writeln!(out, "{indent}{}: {ty}{required}", f.name())?;
         if let DataType::Struct(children) = f.data_type() {
@@ -122,13 +117,18 @@ pub(crate) fn schema(doc: &DataFrame, out: &mut impl Write) -> Result<(), Error>
 pub(crate) fn head(doc: &DataFrame, rows: usize, out: &mut impl Write) -> Result<(), Error> {
     let schema = doc.schema();
     let batch = doc.head(rows)?;
-    let cells = format_batch(&batch)?;
+    let mut cells = format_batch(&batch)?;
+    // Nested values as JSON, as set-cell takes them and copies give them
+    // (#336): `{"city":"Oslo"}`, with text quoted and nulls plain.
+    for (c, column) in batch.columns().iter().enumerate() {
+        if column.data_type().is_nested() {
+            for (row, json) in values_json(column.as_ref())?.into_iter().enumerate() {
+                cells[row][c] = json;
+            }
+        }
+    }
     let names: Vec<String> = schema.fields().iter().map(|f| f.name().clone()).collect();
-    let types: Vec<String> = schema
-        .fields()
-        .iter()
-        .map(|f| type_name(f.data_type()))
-        .collect();
+    let types: Vec<String> = schema.fields().iter().map(|f| field_type_name(f)).collect();
     let right: Vec<bool> = schema
         .fields()
         .iter()
@@ -146,9 +146,9 @@ pub(crate) fn head(doc: &DataFrame, rows: usize, out: &mut impl Write) -> Result
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct StatsOptions {
     pub json: bool,
-    /// The most frequent value.
+    /// The most frequent value, if any is there twice.
     pub top: bool,
-    /// Text lengths.
+    /// Lengths of text, lists and maps.
     pub lengths: bool,
 }
 
@@ -194,15 +194,28 @@ pub(crate) fn stats(
     let mut headers: Vec<(String, bool)> = vec![("column".into(), false), ("type".into(), false)];
     let mut values: Vec<Vec<Option<String>>> = vec![
         names.iter().cloned().map(Some).collect(),
-        doc.column_types()
+        doc.schema()
+            .fields()
             .iter()
-            .map(|(_, t)| Some(type_name(t)))
+            .map(|f| Some(field_type_name(f)))
             .collect(),
     ];
+    let types = doc.column_types();
     for (key, header) in SUMMARY {
         let right = !matches!(key, "min" | "max");
         headers.push((header.into(), right));
-        values.push(statistic(key)?);
+        let mut row = statistic(key)?;
+        if key == "std" {
+            // Of dates and times, a duration (#298).
+            for (value, (_, data_type)) in row.iter_mut().zip(&types) {
+                if let (Some(text), Some(per)) = (value.as_ref(), seconds_per_unit(data_type))
+                    && let Ok(x) = text.parse::<f64>()
+                {
+                    *value = Some(veta_fmt::format_duration(x * per));
+                }
+            }
+        }
+        values.push(row);
     }
     if options.lengths {
         headers.push(("length".into(), false));
@@ -210,12 +223,16 @@ pub(crate) fn stats(
     }
     if options.top {
         headers.push(("most frequent".into(), false));
+        // Not where every value is different: none is more frequent (#346).
+        let (counts, distinct) = (statistic("count")?, statistic("n_unique")?);
+        let repeated: Vec<bool> = counts.iter().zip(&distinct).map(|(c, d)| c != d).collect();
         let modes = doc.stats(.., &[Stat::Mode])?;
         values.push(
             modes
                 .iter()
-                .map(|m| match &m[0] {
-                    StatValue::Value(v) if v.is_valid(0) => {
+                .zip(&repeated)
+                .map(|(m, repeated)| match &m[0] {
+                    StatValue::Value(v) if *repeated && v.is_valid(0) => {
                         Some(abbreviate(&format_stat_value(v), 30))
                     }
                     _ => None,
@@ -256,18 +273,46 @@ pub(crate) fn stats(
     Ok(())
 }
 
-/// The lengths of each text column's values: lowest, highest and mean.
+/// Seconds in one underlying unit of a date, time or duration type (a day for
+/// dates); `None` for other types.
+fn seconds_per_unit(data_type: &DataType) -> Option<f64> {
+    use veta_core::arrow::datatypes::TimeUnit;
+    let unit = |unit: &TimeUnit| match unit {
+        TimeUnit::Second => 1.0,
+        TimeUnit::Millisecond => 1e-3,
+        TimeUnit::Microsecond => 1e-6,
+        TimeUnit::Nanosecond => 1e-9,
+    };
+    match data_type {
+        DataType::Date32 => Some(86_400.0),
+        DataType::Date64 => Some(1e-3),
+        DataType::Timestamp(u, _)
+        | DataType::Time32(u)
+        | DataType::Time64(u)
+        | DataType::Duration(u) => Some(unit(u)),
+        _ => None,
+    }
+}
+
+/// The lengths of each column's values (characters of text, items of lists,
+/// entries of maps): lowest, highest and mean.
 fn lengths(doc: &DataFrame) -> Result<Vec<Option<String>>, Error> {
-    use veta_core::expr::{col, text};
+    use veta_core::expr::{col, list, text};
     doc.column_types()
         .iter()
         .map(|(name, t)| {
-            if !matches!(t, DataType::Utf8 | DataType::LargeUtf8 | DataType::Utf8View) {
-                return Ok(None);
-            }
+            let length = match t {
+                DataType::Utf8 | DataType::LargeUtf8 | DataType::Utf8View => {
+                    text::len(col(name.as_str()))
+                }
+                DataType::List(_) | DataType::LargeList(_) | DataType::Map(..) => {
+                    list::len(col(name.as_str()))
+                }
+                _ => return Ok(None),
+            };
             let lengths = doc.keep_columns([name.as_str()])?.apply_formula(
                 name,
-                text::len(col(name.as_str())),
+                length,
                 veta_core::Invalid::Nan,
             )?;
             let stats = lengths.stats(.., &[Stat::Min, Stat::Max, Stat::Mean])?;

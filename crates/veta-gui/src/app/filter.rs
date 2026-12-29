@@ -71,14 +71,15 @@ impl App {
             None => (None, self.tab(id).and_then(|t| t.grid.filter().cloned())),
         };
         let nested = nested_columns(&schema);
+        let selected = self
+            .selected_columns(id)
+            .and_then(|c| schema.fields().get(c.start).map(|f| f.name().clone()));
         let dialog = match filter {
-            Some(filter) => FilterDialog::edit(schema, &filter),
-            None => {
-                let selected = self
-                    .selected_columns(id)
-                    .and_then(|c| schema.fields().get(c.start).map(|f| f.name().clone()));
-                FilterDialog::new(schema, selected)
-            }
+            // A step is edited as it is; the filter shown gets a condition
+            // for the selected column.
+            Some(filter) if replace.is_some() => FilterDialog::edit(schema, &filter),
+            Some(filter) => FilterDialog::edit(schema, &filter).with_condition_on(selected),
+            None => FilterDialog::new(schema, selected),
         }
         .with_nested(nested);
         self.open_step_dialog(id, dialog, replace);
@@ -123,12 +124,12 @@ impl App {
         &mut self,
         id: DocumentId,
         condition: &str,
-    ) -> Result<(), String> {
+    ) -> Result<(), Banner> {
         let Some(doc) = self.workbook.get(id) else {
             return Ok(());
         };
         if !doc.status().is_ready() {
-            return Err(tr("ST_MSG_WAIT_STEPS"));
+            return Err(Banner::new("ST_MSG_WAIT_STEPS"));
         }
         let Some(filter) = Filter::from_formula(condition, &doc.schema()) else {
             let step = Op::Filter {
@@ -139,7 +140,7 @@ impl App {
                 .get_mut(id)
                 .map(|d| d.execute(Command::AddStep(step)))
             {
-                Some(Err(e)) => Err(error_text(&e)),
+                Some(Err(e)) => Err(Banner::error(&e)),
                 _ => {
                     self.refresh(id);
                     Ok(())
@@ -150,7 +151,7 @@ impl App {
     }
 
     /// Shows the rows `filter` keeps.
-    fn show_filter(&mut self, id: DocumentId, filter: Filter) -> Result<(), String> {
+    fn show_filter(&mut self, id: DocumentId, filter: Filter) -> Result<(), Banner> {
         let Some(doc) = self.workbook.get(id) else {
             return Ok(());
         };
@@ -158,7 +159,7 @@ impl App {
         let frame = doc
             .output()
             .and_then(|output| Op::Filter { condition }.apply(&output))
-            .map_err(|e| error_text(&e))?;
+            .map_err(|e| Banner::error(&e))?;
         self.commit_edit_or_drop();
         self.grid_do(id, |grid, doc| grid.set_filter(Some((filter, frame)), doc));
         Ok(())
@@ -193,7 +194,7 @@ impl App {
             .map(|c| c.start)
             .or_else(|| self.tab(id)?.grid.selected().map(|s| s.1));
         let Some(column) = column.and_then(|c| self.column_names(id, c..c + 1).pop()) else {
-            self.errors.push(tr("ST_MSG_SELECT_COLUMN_SORT"));
+            self.errors.push(Banner::new("ST_MSG_SELECT_COLUMN_SORT"));
             return;
         };
         let order = if descending { Order::Desc } else { Order::Asc };
@@ -210,8 +211,12 @@ impl App {
         let Some((_, column)) = self.selected_cell(id) else {
             return;
         };
-        let Some(value) = self.cell_value(id) else {
-            return;
+        let value = match self.nested_cell_json(id) {
+            Some(json) => json,
+            None => match self.cell_value(id) {
+                Some(value) => value,
+                None => return,
+            },
         };
         let op = match (&value, keep) {
             (Some(_), true) => FilterOp::Equals,
@@ -240,6 +245,21 @@ impl App {
         if let Err(e) = self.show_filter(id, filter) {
             self.errors.push(e);
         }
+    }
+
+    /// The whole selected cell as JSON when its column is a struct, list
+    /// or map (also with a field or item inside it selected): what Keep
+    /// Value compares, rather than the summary shown.
+    fn nested_cell_json(&self, id: DocumentId) -> Option<Option<String>> {
+        use veta_core::arrow::array::Array;
+        let (row, column) = self.tab(id)?.grid.selected()?;
+        let doc = self.workbook.get(id)?;
+        if !doc.schema().field(column).data_type().is_nested() {
+            return None;
+        }
+        let batch = doc.read(row..row + 1).ok()?;
+        let json = veta_core::display::json_column(batch.column(column).as_ref()).ok()?;
+        Some(json.is_valid(0).then(|| json.value(0).to_owned()))
     }
 }
 

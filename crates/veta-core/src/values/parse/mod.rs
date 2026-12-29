@@ -30,6 +30,15 @@ pub fn parse_value(text: Option<&str>, data_type: &DataType) -> Result<ArrayRef>
     if data_type.is_nested() {
         return parse_json(text, data_type);
     }
+    if let Some(binary) = parse_hex(text, data_type) {
+        return binary;
+    }
+    check_decimal_places(text, data_type)?;
+    if let DataType::Duration(unit) = data_type {
+        return crate::display::parse_duration(text, *unit)
+            .map(|v| duration_array(v, *unit))
+            .ok_or_else(|| invalid!(InvalidValue, value = text, data_type = type_name(data_type)));
+    }
     let input: ArrayRef = Arc::new(StringArray::from(vec![text]));
     let options = CastOptions {
         safe: false,
@@ -37,6 +46,97 @@ pub fn parse_value(text: Option<&str>, data_type: &DataType) -> Result<ArrayRef>
     };
     cast_with_options(&input, data_type, &options)
         .map_err(|_| invalid!(InvalidValue, value = text, data_type = type_name(data_type)))
+}
+
+/// One duration `value` in `unit`.
+fn duration_array(value: i64, unit: arrow::datatypes::TimeUnit) -> ArrayRef {
+    use arrow::array::{
+        DurationMicrosecondArray, DurationMillisecondArray, DurationNanosecondArray,
+        DurationSecondArray,
+    };
+    use arrow::datatypes::TimeUnit;
+    match unit {
+        TimeUnit::Second => Arc::new(DurationSecondArray::from(vec![value])),
+        TimeUnit::Millisecond => Arc::new(DurationMillisecondArray::from(vec![value])),
+        TimeUnit::Microsecond => Arc::new(DurationMicrosecondArray::from(vec![value])),
+        TimeUnit::Nanosecond => Arc::new(DurationNanosecondArray::from(vec![value])),
+    }
+}
+
+/// Refuses more decimals than a decimal column keeps (#314): they would be
+/// rounded away without a word. Trailing zeros don't count.
+fn check_decimal_places(text: &str, data_type: &DataType) -> Result<()> {
+    let scale = match data_type {
+        DataType::Decimal32(_, s)
+        | DataType::Decimal64(_, s)
+        | DataType::Decimal128(_, s)
+        | DataType::Decimal256(_, s) => *s,
+        _ => return Ok(()),
+    };
+    if text.contains(['e', 'E']) {
+        return Ok(());
+    }
+    let places = text
+        .split_once('.')
+        .map_or(0, |(_, decimals)| decimals.trim_end_matches('0').len());
+    if places > usize::try_from(scale).unwrap_or(0) {
+        return Err(invalid!(
+            DecimalPlaces,
+            value = text,
+            scale = scale,
+            data_type = type_name(data_type)
+        ));
+    }
+    Ok(())
+}
+
+/// Bytes typed as hex, as binary cells are shown (#313): `0aff` is the
+/// bytes 0x0a 0xff. 16 bytes can have the dashes of a UUID (#363). `None`
+/// for other types.
+fn parse_hex(text: &str, data_type: &DataType) -> Option<Result<ArrayRef>> {
+    let width = match data_type {
+        DataType::Binary | DataType::LargeBinary | DataType::BinaryView => None,
+        DataType::FixedSizeBinary(n) => Some(*n),
+        _ => return None,
+    };
+    let invalid = || invalid!(InvalidValue, value = text, data_type = type_name(data_type));
+    let digits = match width {
+        Some(16) => super::uuid::without_dashes(text),
+        _ => text.to_owned(),
+    };
+    let digits: Vec<u8> = digits
+        .bytes()
+        .filter(|b| !b.is_ascii_whitespace())
+        .collect();
+    let bytes: Option<Vec<u8>> = digits
+        .len()
+        .is_multiple_of(2)
+        .then(|| {
+            digits
+                .chunks(2)
+                .map(|pair| {
+                    let pair = std::str::from_utf8(pair).ok()?;
+                    u8::from_str_radix(pair, 16).ok()
+                })
+                .collect()
+        })
+        .flatten();
+    let Some(bytes) = bytes else {
+        return Some(Err(invalid()));
+    };
+    if width.is_some_and(|n| usize::try_from(n).ok() != Some(bytes.len())) {
+        return Some(Err(invalid()));
+    }
+    let array: ArrayRef = Arc::new(arrow::array::BinaryArray::from(vec![bytes.as_slice()]));
+    Some(
+        arrow::compute::cast(&array, data_type)
+            .or_else(|_| {
+                // Binary → fixed-size binary isn't a cast arrow has.
+                arrow::array::FixedSizeBinaryArray::try_from_iter(std::iter::once(&bytes))
+                    .map(|a| Arc::new(a) as ArrayRef)
+            })
+            .map_err(|_| invalid()),
+    )
 }
 
 /// Parses JSON text (`{"x": 1}`, `[1, 2]`, …) as a one-element array of a
@@ -52,7 +152,22 @@ fn parse_json(text: &str, data_type: &DataType) -> Result<ArrayRef> {
         )
     };
     // Reject trailing text and non-JSON early, with a clear message.
-    serde_json::from_str::<serde_json::Value>(text).map_err(|e| invalid(e.to_string()))?;
+    let json = serde_json::from_str::<serde_json::Value>(text).map_err(|e| {
+        let (name, example) = (type_name(data_type), json_example(data_type));
+        match e.classify() {
+            serde_json::error::Category::Eof => {
+                invalid!(NotValidJsonEnd, data_type = name, example = example)
+            }
+            _ => invalid!(
+                NotValidJsonAt,
+                at = e.column().saturating_sub(1),
+                data_type = name,
+                example = example
+            ),
+        }
+    })?;
+    // Values that don't fit the type, named by where they are (#336).
+    check_json(&json, data_type, &mut String::new())?;
     // Maps with other than text keys are read with text keys, then cast.
     let json_type = crate::display::json_type(data_type);
     let read_type = json_type.as_ref().unwrap_or(data_type);
@@ -84,6 +199,96 @@ fn parse_json(text: &str, data_type: &DataType) -> Result<ArrayRef> {
     };
     cast_with_options(&value, data_type, &options)
         .map_err(|e| invalid!(KeyType, data_type = type_name(data_type), error = e))
+}
+
+/// Checks that `json` fits `data_type`, naming the place of what doesn't:
+/// `at` is the path so far (`[0].qty`; map entries as `{}`, so no values
+/// go into it). Types the JSON reader checks better are left to it.
+fn check_json(json: &serde_json::Value, data_type: &DataType, at: &mut String) -> Result<()> {
+    use serde_json::Value;
+    let place = |error: crate::Error, at: &str| match at.strip_prefix('.').unwrap_or(at) {
+        "" => error,
+        at => invalid!(NestedAt, at = at; cause = error),
+    };
+    let wrong = |at: &str| {
+        place(
+            invalid!(
+                NestedValueType,
+                value = json,
+                data_type = type_name(data_type)
+            ),
+            at,
+        )
+    };
+    let inside = |at: &mut String, part: &str, json: &Value, data_type: &DataType| {
+        let len = at.len();
+        at.push_str(part);
+        let result = check_json(json, data_type, at);
+        at.truncate(len);
+        result
+    };
+    match (data_type, json) {
+        (_, Value::Null) => Ok(()),
+        (DataType::Struct(fields), Value::Object(object)) => {
+            for (name, value) in object {
+                let Some(field) = fields.iter().find(|f| f.name() == name) else {
+                    let names: Vec<&str> = fields.iter().map(|f| f.name().as_str()).collect();
+                    return Err(place(
+                        invalid!(NestedUnknownField, field = name, fields = names.join(", ")),
+                        at,
+                    ));
+                };
+                inside(at, &format!(".{name}"), value, field.data_type())?;
+            }
+            Ok(())
+        }
+        (DataType::FixedSizeList(_, n), Value::Array(items)) if items.len() != *n as usize => {
+            Err(place(
+                invalid!(
+                    NestedListLength,
+                    data_type = type_name(data_type),
+                    n = n,
+                    got = items.len()
+                ),
+                at,
+            ))
+        }
+        (
+            DataType::List(item) | DataType::LargeList(item) | DataType::FixedSizeList(item, _),
+            Value::Array(items),
+        ) => {
+            for (i, value) in items.iter().enumerate() {
+                inside(at, &format!("[{i}]"), value, item.data_type())?;
+            }
+            Ok(())
+        }
+        (DataType::Map(entries, _), Value::Object(object)) => match entries.data_type() {
+            DataType::Struct(kv) if kv.len() == 2 => {
+                for value in object.values() {
+                    inside(at, "{}", value, kv[1].data_type())?;
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        },
+        (DataType::Struct(_) | DataType::List(_) | DataType::LargeList(_), _)
+        | (DataType::FixedSizeList(..) | DataType::Map(..), _) => Err(wrong(at)),
+        (t, Value::String(_)) if is_text(t) => Ok(()),
+        (t, _) if is_text(t) => Err(wrong(at)),
+        (DataType::Boolean, Value::Bool(_)) => Ok(()),
+        (DataType::Boolean, _) => Err(wrong(at)),
+        (t, Value::Number(n)) if t.is_integer() => {
+            // Whole and in range, as the column's type says.
+            match parse_value(Some(&n.to_string()), t) {
+                Ok(_) => Ok(()),
+                Err(_) => Err(wrong(at)),
+            }
+        }
+        (t, _) if t.is_integer() => Err(wrong(at)),
+        (t, Value::Number(_)) if t.is_floating() => Ok(()),
+        (t, _) if t.is_floating() => Err(wrong(at)),
+        _ => Ok(()),
+    }
 }
 
 /// The JSON of a nested cell with the leaf at `pointer` replaced by
@@ -356,8 +561,16 @@ pub fn json_example(data_type: &DataType) -> String {
                 .collect();
             format!("{{{}}}", parts.join(", "))
         }
-        DataType::List(item) | DataType::LargeList(item) | DataType::FixedSizeList(item, _) => {
+        DataType::List(item) | DataType::LargeList(item) => {
             format!("[{}]", json_example(item.data_type()))
+        }
+        // As many items as the type takes (#336).
+        DataType::FixedSizeList(item, n) => {
+            let items = vec![json_example(item.data_type()); (*n).clamp(1, 4) as usize];
+            match *n > 4 {
+                true => format!("[{}, …]", items.join(", ")),
+                false => format!("[{}]", items.join(", ")),
+            }
         }
         DataType::Map(entries, _) => match entries.data_type() {
             DataType::Struct(kv) if kv.len() == 2 => {

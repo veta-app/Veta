@@ -4,6 +4,80 @@ Versions follow [Semantic Versioning](https://semver.org): `MAJOR.MINOR.PATCH`.
 Each build also carries a build number (shown in About and `--version`).
 Pre-releases (`-beta.N`) may still change behaviour before the release.
 
+## 1.0.0-beta.2
+
+Corrections from trying the first beta, the ribbon from the keyboard, and
+a new look.
+
+**Works differently from beta 1**
+- Everything counts from 0: rows, column positions, steps and the parts of
+  a split, in the app, the command line, recipes and `row()` in formulas.
+  Check recipes from beta 1 that use `row()` or keep one part of a split:
+  they still load, but count one off.
+- `veta-cli convert` is now `convert-file`, and `apply` is `apply-recipe`.
+- `veta-cli` never guesses types: CSV columns, and dates in JSON, are read
+  as text unless their types are given (`--type price=float64`,
+  `--types types.json`, or a recipe). `--on-error` is gone from the command:
+  a value that doesn't fit stops it, unless the types file says otherwise.
+- The standard deviation in statistics is the sample's (n - 1), and text
+  has no min and max.
+- Durations show as `1 day 02:03:04`, and UUIDs with their dashes.
+
+**Desktop app (`veta`)**
+- New app icon, themes in wood colours (walnut and maple) and the
+  [Phosphor](https://phosphoricons.com) icons, by Helena Zhang and Tobias
+  Fried.
+- Import: the types found in a CSV are the first step, which can be
+  changed or removed. Dates in JSON are converted only after asking.
+- Ribbon commands from the keyboard: Shift+F10 or the Menu key opens the
+  right-click menu for what is selected, Ctrl+Space and Shift+Space select
+  the column and the row, Ctrl+Shift+L filters. After a menu or a dialog
+  the keyboard goes back to the table.
+- Writer Settings: change all columns at once; pointing at a term explains
+  it.
+- Previews in Split, Merge and Replace Values. Split finds the delimiter,
+  and Data Type the type, separators and date format.
+- Filters: a condition can be added on another column, true/false columns
+  pick the value, and a value that can't be read is refused with an example
+  instead of leaving no rows.
+- Changing a step that a later one needs says which would break, and asks
+  first.
+- Formulas: `+ - *` on decimals are exact, and an unknown function's error
+  suggests the right one.
+- CSV export has a date format, and can write nested columns as JSON text.
+- Delete clears every selected cell.
+- Clearer messages, empty tables that say why they are empty, and a ribbon
+  and dialogs that fit large interface fonts. Spanish uses the words of
+  Spain.
+- The log no longer holds file paths.
+
+**macOS**
+- `.parquet` files open in Veta from Finder.
+- Quitting asks about unsaved changes; they were lost before.
+
+**Command line (`veta-cli`)**
+- Nested values show as JSON and can be written back;
+  `set-cell --column address.city` sets one field.
+- Writer settings take a column or a value inside it (`orders[].qty`).
+- Values can start with a minus, and binary values are typed in hex.
+- `stats` uses much less memory on large files.
+- Errors name the file, or the recipe's step, and say what was expected.
+
+**Corrections**
+- Table cells could show old values after an undo, a sort or a filter.
+- Saving kept neither the UUID and JSON types of columns nor the writer
+  settings of renamed ones.
+- Old Spark timestamps (INT96) are saved in a form Spark can read.
+- Values that didn't fit became null, or lost digits, without a word:
+  inside lists, structs and maps; decimals with too many digits; whole
+  numbers past 64 bits; and fractions of a second in CSV times.
+- Decimals stay exact in rounding, statistics and comparisons.
+
+**Known limits**
+- The packages are unsigned: Windows and macOS warn the first time (the
+  README says how to open them). The package for Intel Macs is built but
+  hasn't been tried.
+
 ## 1.0.0-beta.1 — first release
 
 A beta: complete, with its last corrections to come from use.

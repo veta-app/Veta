@@ -29,11 +29,17 @@ fn edit_commit_and_undo() {
     let _ = app.update(Message::Grid(
         id,
         GridEvent::StartEdit {
-            initial: Some("x".into()),
+            initial: Some("Ana".into()),
         },
     ));
     let _ = app.update(Message::CommitEdit);
-    assert!(app.edit.as_ref().unwrap().error.is_some());
+    let error = app.edit.as_ref().unwrap().error.as_ref().unwrap();
+    assert!(error.text.contains("Ana"), "{}", error.text);
+    assert!(
+        !error.log.contains("Ana"),
+        "the log has no data: {}",
+        error.log
+    );
     assert!(
         app.errors.is_empty(),
         "shown next to the editor, not as a banner"

@@ -262,10 +262,18 @@ fn entry_button<'a>(
 ) -> Element<'a, FunctionsMessage> {
     let mut texts = column![].spacing(2);
     if let Some(description) = description {
-        texts = texts.push(text(description.clone()).size(12).color(tokens.muted_text));
+        texts = texts.push(
+            text(description.clone())
+                .size(crate::fonts::scaled(12.0))
+                .color(tokens.muted_text),
+        );
     }
     if let Some(example) = example {
-        texts = texts.push(text(example.clone()).size(12).color(tokens.primary));
+        texts = texts.push(
+            text(example.clone())
+                .size(crate::fonts::scaled(12.0))
+                .color(tokens.primary),
+        );
     }
     let back = match entry.takes_arguments() {
         true => 1,

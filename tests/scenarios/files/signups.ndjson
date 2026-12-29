@@ -1,0 +1,4 @@
+{"id": 1, "name": "Ana", "joined": "2026-01-05", "seen": "2026-03-01T09:30:00Z", "born": "14/03/1990", "plan": {"name": "pro", "until": "2027-01-05"}}
+{"id": 2, "name": "Ben", "joined": "2026-01-07", "seen": "2026-03-02T18:05:10.5+01:00", "born": "01/07/1985", "plan": {"name": "free", "until": null}}
+{"id": 3, "name": "Carla", "joined": null, "seen": null, "born": "31/12/2001", "plan": null}
+{"id": 4, "name": "Dan", "joined": "2026-02-11", "seen": "2026-02-28T00:00:00Z", "born": "09/09/1979", "plan": {"name": "pro", "until": "2026-08-11"}}

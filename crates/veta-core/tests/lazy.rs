@@ -98,7 +98,7 @@ fn formula_of_no_columns_after_a_sort() {
     let numbered = sorted
         .apply_formula("n", veta_core::expr::math::row(), Invalid::Nan)
         .unwrap();
-    assert_eq!(ids(&numbered, "n"), [1, 2, 3, 4, 5]);
+    assert_eq!(ids(&numbered, "n"), [0, 1, 2, 3, 4]);
     assert_eq!(ids(&numbered, "id"), [4, 3, 2, 1, 0]);
 }
 

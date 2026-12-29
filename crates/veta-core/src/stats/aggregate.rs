@@ -11,7 +11,7 @@ use arrow::row::{RowConverter, SortField};
 
 use super::accumulator::{as_numbers, extremes};
 use super::distinct::{Identity, for_each_hash};
-use super::full::{PARTS, count_parts, into_parts};
+use super::hashes::HashParts;
 use super::numbers::Numbers;
 use crate::error::{Result, invalid};
 use crate::plan::Progress;
@@ -174,7 +174,7 @@ impl StatValue {
 #[derive(Debug)]
 enum Distinct {
     Set(HashSet<u64, BuildHasherDefault<Identity>>),
-    Parts(Vec<Vec<u64>>),
+    Parts(HashParts),
     Counted(u64),
 }
 
@@ -349,18 +349,14 @@ impl Aggregate {
         self.values.append(other.values)?;
         self.combine(other.n, other.mean, other.m2, other.m3, other.m4);
         if let Some(Distinct::Set(mine)) = &mut self.distinct {
-            let mut parts = vec![Vec::new(); PARTS];
-            into_parts(&mut parts, std::mem::take(mine));
+            let mut parts = HashParts::default();
+            parts.extend(std::mem::take(mine))?;
             self.distinct = Some(Distinct::Parts(parts));
         }
         match (&mut self.distinct, other.distinct) {
-            (Some(Distinct::Parts(parts)), Some(Distinct::Set(theirs))) => {
-                into_parts(parts, theirs)
-            }
+            (Some(Distinct::Parts(parts)), Some(Distinct::Set(theirs))) => parts.extend(theirs)?,
             (Some(Distinct::Parts(parts)), Some(Distinct::Parts(theirs))) => {
-                for (mine, theirs) in parts.iter_mut().zip(theirs) {
-                    mine.extend(theirs);
-                }
+                parts.append(theirs)?
             }
             _ => {}
         }
@@ -426,7 +422,7 @@ impl Aggregate {
             Stat::NUnique => {
                 let count = match self.distinct.take() {
                     Some(Distinct::Set(set)) => set.len() as u64,
-                    Some(Distinct::Parts(parts)) => count_parts(parts),
+                    Some(Distinct::Parts(parts)) => parts.count()?,
                     Some(Distinct::Counted(count)) => count,
                     None => 0,
                 };

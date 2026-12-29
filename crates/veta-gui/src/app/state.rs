@@ -48,7 +48,20 @@ pub(crate) struct App {
     pub(crate) side_tab: SideTab,
     /// Files currently being opened in the background.
     pub(crate) opening: Vec<PathBuf>,
-    pub(crate) errors: Vec<String>,
+    /// Files to ask about when the open dialog closes.
+    pub(crate) to_import: Vec<PathBuf>,
+    /// The place in the tab order of each file being opened: files given
+    /// together get their tabs in the order given, whichever is read first
+    /// (#329).
+    pub(crate) open_order: std::collections::HashMap<PathBuf, u64>,
+    /// The next place in the tab order.
+    pub(crate) next_order: u64,
+    /// Banners shown, oldest first.
+    pub(crate) errors: Vec<Banner>,
+    /// The banners that say why a document couldn't be changed, with it.
+    pub(crate) not_editable: Vec<(DocumentId, Banner)>,
+    /// The banners that say which step a document stopped at, with it.
+    pub(crate) stopped: Vec<(DocumentId, Banner)>,
     pub(crate) ribbon: Ribbon,
     pub(crate) dialog: Option<Dialog>,
     pub(crate) config: Config,
@@ -146,7 +159,7 @@ pub(crate) struct Edit {
     pub(crate) target: EditTarget,
     pub(crate) text: String,
     /// Why the last attempt to apply it failed.
-    pub(crate) error: Option<String>,
+    pub(crate) error: Option<Banner>,
 }
 
 impl Edit {
@@ -246,6 +259,8 @@ pub(crate) enum SideTab {
 #[derive(Debug)]
 pub(crate) struct Tab {
     pub(crate) id: DocumentId,
+    /// Its place in the tab order (see [`App::open_order`]).
+    pub(crate) order: u64,
     pub(crate) grid: GridView,
     /// Edit-cells steps whose edits are listed in the steps pane, by index.
     pub(crate) expanded_steps: std::collections::BTreeSet<usize>,
@@ -276,10 +291,12 @@ pub(crate) enum Dialog {
         document: DocumentId,
         dialog: ExportDialog,
     },
-    /// "Later steps refer to rows by position" before changing a step.
+    /// Before changing a step: a later one would stop working (`breaks`:
+    /// its number, itself and its error), or refers to rows by position.
     ConfirmStep {
         document: DocumentId,
         command: Command,
+        breaks: Option<Box<(usize, Op, veta_core::Error)>>,
     },
     /// Replace the document's steps with a recipe's, or add them after.
     ConfirmRecipe {

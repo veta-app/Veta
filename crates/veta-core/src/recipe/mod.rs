@@ -25,6 +25,7 @@
 
 mod op;
 mod text;
+mod types;
 
 use std::path::Path;
 
@@ -32,6 +33,8 @@ use serde::{Deserialize, Serialize};
 
 pub(crate) use op::value_text;
 pub use op::{Cell, FillWith, Op};
+pub(crate) use text::type_text;
+pub use types::types_from_json;
 
 use crate::error::{Result, invalid};
 use crate::frame::DataFrame;
@@ -59,13 +62,13 @@ pub struct Recipe {
 }
 
 /// `df` with `steps` added in order; the first that fails stops it, naming
-/// the step (from 1).
+/// the step (from 0).
 pub fn apply_steps(df: &DataFrame, steps: &[Op]) -> Result<DataFrame> {
     let mut df = df.clone();
     for (i, op) in steps.iter().enumerate() {
         df = op
             .apply(&df)
-            .map_err(|e| invalid!(RecipeStep, step = i + 1; cause = e))?;
+            .map_err(|e| invalid!(RecipeStep, step = i; cause = e))?;
     }
     Ok(df)
 }
@@ -102,7 +105,7 @@ impl Recipe {
     }
 
     /// `df` with the steps added in order; the first that fails stops it,
-    /// naming the step (from 1).
+    /// naming the step (from 0).
     pub fn apply(&self, df: &DataFrame) -> Result<DataFrame> {
         apply_steps(df, &self.steps)
     }
@@ -119,6 +122,10 @@ impl Recipe {
             #[serde(default)]
             version: u32,
         }
+        // Not JSON from the start (a CSV, say): not a recipe at all (#305).
+        if !text.trim_start().starts_with('{') {
+            return Err(invalid!(NotARecipe));
+        }
         let header: Header = serde_json::from_str(text).map_err(|e| invalid!(Recipe, error = e))?;
         if header.format != FORMAT {
             return Err(invalid!(NotARecipe));
@@ -126,7 +133,33 @@ impl Recipe {
         if header.version != VERSION {
             return Err(invalid!(RecipeVersion, version = header.version));
         }
-        serde_json::from_str(text).map_err(|e| invalid!(Recipe, error = e))
+        // Steps one by one, so a mistake names its step (#321).
+        let mut value: serde_json::Value =
+            serde_json::from_str(text).map_err(|e| invalid!(Recipe, error = e))?;
+        let steps = match value.get_mut("steps").map(serde_json::Value::take) {
+            Some(serde_json::Value::Array(steps)) => steps,
+            Some(serde_json::Value::Null) | None => Vec::new(),
+            Some(_) => return Err(invalid!(Recipe, error = "\"steps\" must be a list")),
+        };
+        value["steps"] = serde_json::Value::Array(Vec::new());
+        let mut recipe: Recipe =
+            serde_json::from_value(value).map_err(|e| invalid!(Recipe, error = e))?;
+        recipe.steps = steps
+            .into_iter()
+            .enumerate()
+            .map(|(i, step)| {
+                let op = match &step {
+                    serde_json::Value::Object(o) if o.len() == 1 => o.keys().next().cloned(),
+                    serde_json::Value::String(s) => Some(s.clone()),
+                    _ => None,
+                };
+                serde_json::from_value(step).map_err(|e| match op {
+                    Some(op) => invalid!(RecipeStepText, step = i, op = op, error = e),
+                    None => invalid!(RecipeStepShape, step = i),
+                })
+            })
+            .collect::<Result<_>>()?;
+        Ok(recipe)
     }
 
     pub fn save(&self, path: impl AsRef<Path>) -> Result<()> {

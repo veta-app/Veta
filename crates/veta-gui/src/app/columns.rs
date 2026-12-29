@@ -7,6 +7,10 @@ use veta_core::transforms::cast::Cast;
 use veta_core::transforms::split::{Merge, Split};
 use veta_core::transforms::text::Replace;
 
+/// A formula step's settings: name, formula, what invalid values become,
+/// and a new column's place.
+type FormulaStep = (String, String, veta_core::Invalid, Option<usize>);
+
 impl App {
     /// Messages of the choose-columns dialog.
     pub(crate) fn columns_message(&mut self, message: Message) -> Task<Message> {
@@ -87,6 +91,7 @@ impl App {
                             name,
                             formula: "row()".into(),
                             invalid: veta_core::Invalid::default(),
+                            at: None,
                         }),
                     );
                 }
@@ -169,13 +174,13 @@ impl App {
             .collect()
     }
 
-    /// Opens the custom column dialog (with `expression`), or the formula
-    /// step at `index` (given its name, formula and what invalid values
-    /// become).
+    /// Opens the custom column dialog for a new column at `at` (by default
+    /// after the selection), or the formula step at an index (given its
+    /// name, formula, what invalid values become and place).
     pub(crate) fn open_custom_dialog(
         &mut self,
         id: DocumentId,
-        step: Option<(usize, (String, String, veta_core::Invalid))>,
+        step: Option<(usize, FormulaStep)>,
         at: Option<usize>,
     ) -> Task<Message> {
         let Some(doc) = self.workbook.get(id) else {
@@ -186,8 +191,9 @@ impl App {
             return Task::none();
         };
         let (replace, dialog) = match step {
-            Some((i, (name, formula, invalid))) => {
-                (Some(i), CustomDialog::new(schema, name, formula, invalid))
+            Some((i, (name, formula, invalid, at))) => {
+                let dialog = CustomDialog::new(schema, name, formula, invalid);
+                (Some(i), dialog.with_at(at))
             }
             None => {
                 let name = self.unique_name(id, &tr("ST_COLUMN_NAME_CUSTOM"));
@@ -196,7 +202,7 @@ impl App {
                         .map_or(schema.fields().len(), |c| c.end)
                 });
                 let dialog = CustomDialog::new(schema, name, String::new(), Default::default());
-                (None, dialog.with_at(at))
+                (None, dialog.with_at(Some(at)))
             }
         };
         let dialog = self.with_preview(id, dialog, level);
@@ -210,7 +216,8 @@ impl App {
             let (_, c) = self.tab(id)?.grid.selected()?;
             Some(c..c + 1)
         }) else {
-            self.errors.push(tr("ST_MSG_SELECT_COLUMN_DUPLICATE"));
+            self.errors
+                .push(Banner::new("ST_MSG_SELECT_COLUMN_DUPLICATE"));
             return;
         };
         let Some(column) = self.column_names(id, range.start..range.start + 1).pop() else {
@@ -218,18 +225,13 @@ impl App {
         };
         let name = self.unique_name(id, &tr_with("ST_COLUMN_NAME_COPY", &[("column", &column)]));
         let at = range.start + 1;
-        let steps = vec![
-            Op::ApplyFormula {
-                name: name.clone(),
-                formula: veta_core::expr::column_ref(&column),
-                invalid: veta_core::Invalid::default(),
-            },
-            Op::MoveColumns {
-                columns: veta_core::Columns::Names(vec![name]),
-                at,
-            },
-        ];
-        self.execute(id, Command::AppendSteps(steps));
+        let copy = Op::ApplyFormula {
+            name,
+            formula: veta_core::expr::column_ref(&column),
+            invalid: veta_core::Invalid::default(),
+            at: Some(at),
+        };
+        self.execute(id, Command::AddStep(copy));
     }
 
     /// `base`, or `base 2`, `base 3`… if a column already has that name.
@@ -260,15 +262,16 @@ impl App {
             None => self.selected_column_names(id).into_iter().next(),
         };
         let Some(column) = column else {
-            self.errors.push(tr("ST_MSG_SELECT_COLUMN_SPLIT"));
+            self.errors.push(Banner::new("ST_MSG_SELECT_COLUMN_SPLIT"));
             return Task::none();
         };
-        let Some(sample) = self.sample(id, step.as_ref().map(|(i, _)| *i), &column) else {
+        let level = step.as_ref().map(|(i, _)| *i);
+        let Some(sample) = self.sample_of(id, level, std::slice::from_ref(&column)) else {
             return Task::none();
         };
         self.open_step_dialog(
             id,
-            SplitDialog::new(column, sample, step.as_ref().map(|(_, s)| s)),
+            SplitDialog::new(column, &sample, step.as_ref().map(|(_, s)| s)),
             step.map(|(i, _)| i),
         );
         iced::widget::operation::focus(dialogs::NAME_ID)
@@ -286,12 +289,13 @@ impl App {
             None => self.selected_column_names(id),
         };
         if columns.len() < 2 {
-            self.errors.push(tr("ST_MSG_SELECT_COLUMNS_MERGE"));
+            self.errors.push(Banner::new("ST_MSG_SELECT_COLUMNS_MERGE"));
             return Task::none();
         }
+        let sample = self.sample_of(id, step.as_ref().map(|(i, _)| *i), &columns);
         self.open_step_dialog(
             id,
-            MergeDialog::new(columns, step.as_ref().map(|(_, m)| m)),
+            MergeDialog::new(columns, sample.as_ref(), step.as_ref().map(|(_, m)| m)),
             step.map(|(i, _)| i),
         );
         select_name()
@@ -315,7 +319,8 @@ impl App {
             }
         };
         if columns.is_empty() {
-            self.errors.push(tr("ST_MSG_SELECT_COLUMNS_COLLECT"));
+            self.errors
+                .push(Banner::new("ST_MSG_SELECT_COLUMNS_COLLECT"));
             return Task::none();
         }
         let others = schema
@@ -361,7 +366,8 @@ impl App {
             });
         let name = prefix.unwrap_or_else(|| self.unique_name(id, &tr("ST_COLUMN_NAME_STRUCT")));
         if columns.is_empty() {
-            self.errors.push(tr("ST_MSG_SELECT_COLUMNS_COMBINE"));
+            self.errors
+                .push(Banner::new("ST_MSG_SELECT_COLUMNS_COMBINE"));
             return Task::none();
         }
         let dialog = CombineDialog::new(columns, name);
@@ -372,10 +378,24 @@ impl App {
     /// The first rows of `column` after `level` steps (all evaluated steps
     /// when `None`).
     fn sample(&self, id: DocumentId, level: Option<usize>, column: &str) -> Option<ArrayRef> {
+        let batch = self.sample_of(id, level, &[column.to_owned()])?;
+        Some(batch.column(0).clone())
+    }
+
+    /// The first rows of `columns`, as [`Self::sample`].
+    fn sample_of(
+        &self,
+        id: DocumentId,
+        level: Option<usize>,
+        columns: &[String],
+    ) -> Option<veta_core::arrow::array::RecordBatch> {
         let doc = self.workbook.get(id)?;
         let level = level.unwrap_or(doc.evaluated_steps());
         let batch = doc.read_at(level, 0..SAMPLE_ROWS).ok()?;
-        batch.column_by_name(column).cloned()
+        let schema = batch.schema();
+        let positions: Option<Vec<usize>> =
+            columns.iter().map(|c| schema.index_of(c).ok()).collect();
+        batch.project(&positions?).ok()
     }
 
     /// Names of the selected columns, or of the selected cell's column.
@@ -399,25 +419,17 @@ impl App {
             None => self.selected_column_names(id).into_iter().next(),
         };
         let Some(column) = column else {
-            self.errors.push(tr("ST_MSG_SELECT_COLUMN_REPLACE"));
+            self.errors
+                .push(Banner::new("ST_MSG_SELECT_COLUMN_REPLACE"));
             return Task::none();
         };
         let level = step.as_ref().map(|(i, _)| *i);
-        let text_column = self
-            .workbook
-            .get(id)
-            .and_then(|d| match level {
-                Some(i) => d.schema_at(i),
-                None => Some(d.schema()),
-            })
-            .and_then(|s| {
-                let field = s.field_with_name(&column).ok()?;
-                Some(veta_core::values::is_text(field.data_type()))
-            })
-            .unwrap_or(true);
+        let Some(sample) = self.sample(id, level, &column) else {
+            return Task::none();
+        };
         self.open_step_dialog(
             id,
-            ReplaceDialog::new(column, text_column, step.as_ref().map(|(_, r)| r)),
+            ReplaceDialog::new(column, sample, step.as_ref().map(|(_, r)| r)),
             level,
         );
         iced::widget::operation::focus(dialogs::NAME_ID)
@@ -435,7 +447,8 @@ impl App {
             None => (None, self.selected_column_names(id), TextOp::Trim),
         };
         if columns.is_empty() {
-            self.errors.push(tr("ST_MSG_SELECT_COLUMNS_FORMAT"));
+            self.errors
+                .push(Banner::new("ST_MSG_SELECT_COLUMNS_FORMAT"));
             return Task::none();
         }
         self.open_step_dialog(id, FormatDialog::new(columns, op), replace);
@@ -446,7 +459,7 @@ impl App {
     pub(crate) fn fill_selected(&mut self, id: DocumentId, up: bool) {
         let columns = self.selected_column_names(id);
         if columns.is_empty() {
-            self.errors.push(tr("ST_MSG_SELECT_COLUMNS_FILL"));
+            self.errors.push(Banner::new("ST_MSG_SELECT_COLUMNS_FILL"));
             return;
         }
         let with = if up { FillWith::Up } else { FillWith::Down };
@@ -482,7 +495,7 @@ impl App {
             }
         };
         let Some(column) = column else {
-            self.errors.push(tr("ST_MSG_SELECT_COLUMN_CAST"));
+            self.errors.push(Banner::new("ST_MSG_SELECT_COLUMN_CAST"));
             return Task::none();
         };
         let Some(sample) = self.sample(id, Some(level), &column) else {
@@ -493,6 +506,25 @@ impl App {
             CastDialog::new(column, sample, step.as_ref().map(|(_, c)| c)),
             step.map(|(i, _)| i),
         );
+        Task::none()
+    }
+
+    /// Opens the dialog of the step at `index`, that gives several columns
+    /// their types.
+    pub(crate) fn open_types_dialog(
+        &mut self,
+        id: DocumentId,
+        index: usize,
+        casts: Vec<Cast>,
+    ) -> Task<Message> {
+        let Some(doc) = self.workbook.get(id) else {
+            return Task::none();
+        };
+        let stopped = matches!(doc.status(), Status::Broken { step, .. } if step == index);
+        if let Ok(sample) = doc.read_at(index, 0..SAMPLE_ROWS) {
+            let dialog = TypesDialog::new(sample, casts, stopped);
+            self.open_step_dialog(id, dialog, Some(index));
+        }
         Task::none()
     }
 
@@ -563,10 +595,10 @@ impl App {
         if let Some(name) = self.column_names(id, from..from + 1).pop()
             && self.execute(
                 id,
-                Command::AddStep(Op::MoveColumns {
-                    columns: veta_core::Columns::Names(vec![name]),
+                Command::MoveColumn {
+                    column: name,
                     at: to,
-                }),
+                },
             )
         {
             self.select_columns(id, to..to + 1);

@@ -45,10 +45,18 @@ impl<Message> Grid<'_, Message> {
         state.texts.start_frame();
         let frame = self.frame(layout.bounds(), &state.texts);
         let regions = &frame.regions;
-        fill(renderer, regions.bounds, self.tokens.background);
+        let background = repaint_tint(
+            self.tokens.background,
+            self.view.text_changes,
+            self.view.first_row,
+        );
+        fill(renderer, regions.bounds, background);
         self.draw_body(renderer, &frame);
         self.draw_column_lines(renderer, &frame);
-        self.draw_selection(renderer, &frame, state.focused);
+        // The editor has an outline of its own.
+        if self.editor.is_none() {
+            self.draw_selection(renderer, &frame, state.focused);
+        }
         self.draw_header(renderer, &frame);
         self.draw_row_numbers(renderer, &frame);
         self.draw_scrollbars(renderer, regions);
@@ -85,10 +93,10 @@ impl<Message> Grid<'_, Message> {
             });
         }
 
-        if self.view.columns.is_empty() {
+        if let Some(empty) = self.view.empty_text() {
             frame.texts.draw(
                 renderer,
-                &tr("ST_GRID_NO_COLUMNS"),
+                &tr(empty),
                 regions.body,
                 false,
                 frame.m.text_size,
@@ -321,6 +329,11 @@ impl<Message> Grid<'_, Message> {
     /// Vertical grid lines in the body and header.
     fn draw_column_lines(&self, renderer: &mut Renderer, frame: &Frame) {
         let (regions, m) = (&frame.regions, frame.m);
+        // Not through the text of an empty body.
+        let body = match self.view.empty_text() {
+            Some(_) => 0.0,
+            None => regions.body.height,
+        };
         for &(_, x, width) in &frame.columns {
             let line_x = x + width - 1.0;
             if line_x >= regions.body.x && line_x < regions.body.x + regions.body.width {
@@ -330,7 +343,7 @@ impl<Message> Grid<'_, Message> {
                         x: line_x,
                         y: regions.bounds.y,
                         width: 1.0,
-                        height: m.header_height + regions.body.height,
+                        height: m.header_height + body,
                     },
                     self.tokens.border,
                 );
@@ -516,7 +529,7 @@ impl<Message> Grid<'_, Message> {
             };
             frame.texts.draw(
                 renderer,
-                &(row + 1).to_string(),
+                &row.to_string(),
                 cell,
                 true,
                 m.text_size,
@@ -565,6 +578,27 @@ impl<Message> Grid<'_, Message> {
             );
         }
     }
+}
+
+/// WORKAROUND for iced 0.14 (#340), until iced fixes it: in the software
+/// renderer (tiny-skia, used on machines without a GPU) a text whose
+/// content changes but keeps its size counts as unchanged, so it is never
+/// repainted (`Paragraph` equality ignores the text, and damage tracking
+/// only repaints what isn't equal). Cells changing in place (undo, sort,
+/// filter, scrolling by rows) then show stale values. Tinting the table's
+/// background by an invisible amount whenever the cells' text changes makes
+/// its quad differ, so the whole table is repainted. Remove it once iced
+/// compares the text (#365).
+fn repaint_tint(color: Color, text_changes: u64, first_row: usize) -> Color {
+    let key = text_changes.wrapping_mul(31).wrapping_add(first_row as u64);
+    // At most 0.001: well under one step of an 8-bit color (1/255).
+    let tint = (key % 1000) as f32 * 1e-6;
+    let r = if color.r > 0.5 {
+        color.r - tint
+    } else {
+        color.r + tint
+    };
+    Color { r, ..color }
 }
 
 fn fill(renderer: &mut Renderer, bounds: Rectangle, color: Color) {

@@ -1,0 +1,6 @@
+{
+  "id": "int64",
+  "price": "float64",
+  "in_stock": "bool",
+  "added": "date"
+}

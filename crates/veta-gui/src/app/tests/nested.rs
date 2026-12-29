@@ -107,6 +107,7 @@ fn struct_fields_edit_in_place() {
             document: id,
             target,
             position: iced::Point::ORIGIN,
+            chosen: None,
         });
         let _ = app.update(Message::Menu(item));
     };
@@ -272,6 +273,7 @@ fn list_items_edit_in_place() {
         document: id,
         target: MenuTarget::Item,
         position: iced::Point::ORIGIN,
+        chosen: None,
     });
     let _ = app.update(Message::Menu(MenuItem::InsertItemBelow));
     assert_eq!(tags(&app, 0).as_deref(), Some("[a, null, null, B]"));
@@ -334,6 +336,7 @@ fn map_entries_edit_in_place() {
             document: id,
             target: MenuTarget::Entry,
             position: iced::Point::ORIGIN,
+            chosen: None,
         });
         let _ = app.update(Message::Menu(item));
     };
@@ -453,6 +456,7 @@ fn edit_nested_values_and_expand_explode() {
         GridEvent::ContextMenu {
             target: MenuTarget::Column(1),
             position: iced::Point::ORIGIN,
+            by_key: false,
         },
     ));
     let _ = app.update(Message::Grid(
@@ -551,6 +555,7 @@ fn values_nested_to_any_depth_open_and_edit() {
         document: id,
         target: MenuTarget::Entry,
         position: iced::Point::ORIGIN,
+        chosen: None,
     });
     let _ = app.update(Message::Menu(MenuItem::EditKey));
     enter(&mut app, "colour");
@@ -653,6 +658,7 @@ fn add_and_remove_at_any_level() {
             document: id,
             target,
             position: iced::Point::ORIGIN,
+            chosen: None,
         });
         let _ = app.update(Message::Menu(item));
     };

@@ -9,8 +9,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
+use iced::widget::text::LineHeight;
 use iced::widget::{column, container, row};
-use iced::{Element, Length};
+use iced::{Color, Element, Length};
 use veta_core::arrow::array::RecordBatch;
 use veta_core::{DataFrame, Invalid};
 
@@ -23,6 +24,8 @@ use crate::settings::theme::Tokens;
 pub const PREVIEW_ROWS: usize = 8;
 /// How long typing must pause before the preview is computed.
 const PAUSE: Duration = Duration::from_millis(150);
+/// Between the preview's lines.
+const SPACING: f32 = 2.0;
 /// Grid text of a null.
 const NULL_TEXT: &str = "null";
 
@@ -63,6 +66,9 @@ pub struct Preview {
     shown: Option<Outcome>,
     /// The formula changed since `shown` (and isn't valid yet).
     stale: bool,
+    /// The formula as it stands has an error: what is shown is the last
+    /// valid one's (#319).
+    invalid: bool,
     /// The result is a filter's condition.
     filter: bool,
 }
@@ -103,6 +109,7 @@ impl Preview {
             return;
         }
         self.stale = true;
+        self.invalid = !valid;
         self.generation += 1;
         self.latest.store(self.generation, Ordering::Relaxed);
         self.pending = valid.then(|| formula.to_owned());
@@ -134,11 +141,26 @@ impl Preview {
         self.shown.as_ref()
     }
 
+    /// The preview, always as tall as its rows make it, so the buttons
+    /// below stay where they are (#351).
     pub fn view<'a, M: 'a>(&'a self, tokens: Tokens) -> Element<'a, M> {
-        let (Some(source), Some(shown)) = (&self.source, &self.shown) else {
+        let Some(source) = &self.source else {
             return column![].into();
         };
-        let muted = |s: String| text(s).size(12).color(tokens.muted_text);
+        container(self.content(source, tokens))
+            .height(preview_height(PREVIEW_ROWS))
+            .into()
+    }
+
+    fn content<'a, M: 'a>(&'a self, source: &Source, tokens: Tokens) -> Element<'a, M> {
+        let muted = |s: String| {
+            text(s)
+                .size(crate::fonts::scaled(12.0))
+                .color(tokens.muted_text)
+        };
+        let Some(shown) = &self.shown else {
+            return muted(tr("ST_DLG_PREVIEW_EMPTY")).into();
+        };
         let (columns, rows, first) = match shown {
             Outcome::EveryRow => return muted(tr("ST_DLG_PREVIEW_EVERY_ROW")).into(),
             Outcome::Failed(e) => return muted(e.clone()).into(),
@@ -151,24 +173,15 @@ impl Preview {
                 rows,
             } => (columns, rows, *first),
         };
-        let range = format!("{}–{}", first + 1, first + rows.len());
-        let title = match source.in_sight {
-            true => tr_with("ST_DLG_PREVIEW_IN_SIGHT", &[("rows", &range)]),
-            false => tr_with("ST_DLG_PREVIEW_BEFORE_STEP", &[("rows", &range)]),
+        let range = format!("{}–{}", first, first + rows.len() - 1);
+        let title = match (self.invalid, source.in_sight) {
+            (true, _) => tr("ST_DLG_PREVIEW_LAST_VALID"),
+            (false, true) => tr_with("ST_DLG_PREVIEW_IN_SIGHT", &[("rows", &range)]),
+            (false, false) => tr_with("ST_DLG_PREVIEW_BEFORE_STEP", &[("rows", &range)]),
         };
         let color = match self.stale {
             true => tokens.muted_text,
             false => tokens.text,
-        };
-        let cell = |s: String, header: bool| {
-            let t = text(s)
-                .size(12)
-                .wrapping(iced::widget::text::Wrapping::None);
-            let t = match header {
-                true => t.font(bold()).color(tokens.muted_text),
-                false => t.color(color),
-            };
-            container(t).width(Length::Fill).clip(true)
         };
         let result = match self.filter {
             true => tr("ST_DLG_PREVIEW_KEPT"),
@@ -178,31 +191,56 @@ impl Preview {
             .chain(columns.iter().map(|c| veta_core::expr::column_ref(c)))
             .chain([result]);
         // The row number, the columns read, the result (twice as wide).
-        let last = columns.len() + 1;
-        let line = |cells: Vec<String>, header: bool| {
-            row(cells.into_iter().enumerate().map(|(i, s)| {
-                let c = cell(s, header);
-                match i {
-                    0 => c.width(48).into(),
-                    i if i == last => c.width(Length::FillPortion(2)).into(),
-                    _ => c.into(),
-                }
-            }))
-            .spacing(8)
-        };
-        let mut table = column![line(header.collect(), true)].spacing(2);
-        for (i, values) in rows.iter().enumerate() {
-            let cells = std::iter::once((first + i + 1).to_string())
-                .chain(
-                    values
-                        .iter()
-                        .map(|v| v.clone().unwrap_or_else(|| NULL_TEXT.into())),
-                )
-                .collect();
-            table = table.push(line(cells, false));
-        }
-        column![muted(title), table].spacing(4).into()
+        let looks: Vec<(Length, Color)> = std::iter::once(Length::Fixed(48.0))
+            .chain(columns.iter().map(|_| Length::Fill))
+            .chain([Length::FillPortion(2)])
+            .map(|width| (width, color))
+            .collect();
+        let rows = rows.iter().enumerate().map(|(i, values)| {
+            let values = values.iter().map(|v| v.as_deref().unwrap_or(NULL_TEXT));
+            std::iter::once((first + i).to_string())
+                .chain(values.map(str::to_owned))
+                .collect()
+        });
+        let table = preview_table(header.collect(), rows.collect(), &looks, tokens);
+        column![muted(title), table].spacing(2.0 * SPACING).into()
     }
+}
+
+/// The height of a preview of `rows` rows: a title, the header and the
+/// rows, as spaced here.
+pub fn preview_height(rows: usize) -> f32 {
+    let size = crate::fonts::scaled(12.0).into();
+    let line = LineHeight::default().to_absolute(size).0;
+    (rows + 2) as f32 * (line + SPACING) + SPACING
+}
+
+/// A small table of `rows` under `header`; `looks` has each column's width
+/// and text color.
+pub fn preview_table<'a, M: 'a>(
+    header: Vec<String>,
+    rows: Vec<Vec<String>>,
+    looks: &[(Length, Color)],
+    tokens: Tokens,
+) -> Element<'a, M> {
+    let line = |cells: Vec<String>, header: bool| {
+        row(cells.into_iter().zip(looks).map(|(s, &(width, color))| {
+            let t = text(s)
+                .size(crate::fonts::scaled(12.0))
+                .wrapping(iced::widget::text::Wrapping::None);
+            let t = match header {
+                true => t.font(bold()).color(tokens.muted_text),
+                false => t.color(color),
+            };
+            container(t).width(width).clip(true).into()
+        }))
+        .spacing(8)
+    };
+    let mut table = column![line(header, true)].spacing(SPACING);
+    for cells in rows {
+        table = table.push(line(cells, false));
+    }
+    table.into()
 }
 
 impl PreviewJob {

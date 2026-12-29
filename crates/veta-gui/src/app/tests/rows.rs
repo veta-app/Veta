@@ -32,6 +32,7 @@ fn insert_and_delete_rows() {
         GridEvent::ContextMenu {
             target: MenuTarget::Rows,
             position: iced::Point::ORIGIN,
+            by_key: false,
         },
     ));
     assert!(app.menu.is_some());
@@ -84,6 +85,7 @@ fn keep_selected_rows_from_the_menu() {
         GridEvent::ContextMenu {
             target: MenuTarget::Rows,
             position: iced::Point::ORIGIN,
+            by_key: false,
         },
     ));
     let _ = app.update(Message::Menu(MenuItem::KeepRows));
@@ -117,10 +119,10 @@ fn rows_dialog_inserts_and_deletes_many() {
     assert_eq!(first_id(&app), None, "new rows are empty");
     assert_eq!(app.selected_rows(id), Some(0..3));
 
-    // Delete them again: 3 rows from row 1.
+    // Delete them again: 3 rows from row 0.
     let _ = app.update(Message::Action(Action::RemoveRows));
     rows_msg(&mut app, RowsMessage::Place(RowPlace::At));
-    rows_msg(&mut app, RowsMessage::At("1".into()));
+    rows_msg(&mut app, RowsMessage::At("0".into()));
     rows_msg(&mut app, RowsMessage::Apply);
     assert_eq!(rows(&app), total);
     assert_eq!(first_id(&app).as_deref(), Some("0"));
@@ -140,10 +142,10 @@ fn rows_dialog_inserts_and_deletes_many() {
     // Bad input keeps the dialog open.
     let _ = app.update(Message::Action(Action::RemoveRows));
     for (count, at) in [
-        ("0", "1"),
-        ("x", "1"),
-        ("2", "0"),
-        ("2", &(total - 3).to_string()),
+        ("0", "0"),
+        ("x", "0"),
+        ("2", "-1"),
+        ("2", &(total - 4).to_string()),
     ] {
         rows_msg(&mut app, RowsMessage::Count(count.into()));
         rows_msg(&mut app, RowsMessage::Place(RowPlace::At));
@@ -161,7 +163,7 @@ fn rows_dialog_inserts_and_deletes_many() {
     // Insert at a row number: before that row.
     let _ = app.update(Message::Action(Action::InsertRowsAt));
     rows_msg(&mut app, RowsMessage::Place(RowPlace::At));
-    rows_msg(&mut app, RowsMessage::At("2".into()));
+    rows_msg(&mut app, RowsMessage::At("1".into()));
     rows_msg(&mut app, RowsMessage::Apply);
     assert_eq!(app.tabs[0].grid.value(1, 0), Some(None));
     assert_eq!(app.tabs[0].grid.value(2, 0), Some(Some("1")));
@@ -170,14 +172,14 @@ fn rows_dialog_inserts_and_deletes_many() {
     let _ = app.update(Message::Action(Action::RemoveRows));
     rows_msg(&mut app, RowsMessage::Count("1".into()));
     rows_msg(&mut app, RowsMessage::Place(RowPlace::At));
-    rows_msg(&mut app, RowsMessage::At("2".into()));
+    rows_msg(&mut app, RowsMessage::At("1".into()));
     rows_msg(&mut app, RowsMessage::Apply);
     assert_eq!(rows(&app), total - 3);
     assert_eq!(app.tabs[0].grid.value(1, 0), Some(Some("1")));
     let _ = app.update(Message::Action(Action::KeepRows));
     rows_msg(&mut app, RowsMessage::Count("10".into()));
     rows_msg(&mut app, RowsMessage::Place(RowPlace::At));
-    rows_msg(&mut app, RowsMessage::At("6".into()));
+    rows_msg(&mut app, RowsMessage::At("5".into()));
     rows_msg(&mut app, RowsMessage::Apply);
     assert_eq!(rows(&app), 10);
     assert_eq!(first_id(&app).as_deref(), Some("5"));
@@ -205,6 +207,7 @@ fn rows_before_columns_in_a_new_file() {
         document: id,
         target: MenuTarget::Blank,
         position: iced::Point::ORIGIN,
+        chosen: None,
     });
     let _ = app.update(Message::Menu(MenuItem::AddRow));
     let _ = app.update(Message::Grid(id, GridEvent::InsertRows));

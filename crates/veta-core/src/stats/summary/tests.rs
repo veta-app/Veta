@@ -65,7 +65,7 @@ fn column_stats() {
         "text has no range"
     );
     assert!(name.mean.is_none() && name.std_dev.is_none() && name.quartiles.is_none());
-    let lengths = name.text_lengths.as_ref().unwrap();
+    let lengths = name.lengths.as_ref().unwrap();
     assert_eq!((lengths.min, lengths.max, lengths.mean), (1, 1, 1.0));
     assert!(id.top_values.is_empty(), "every id is there once");
     let counts: Vec<u64> = name.top_values.iter().map(|t| t.count).collect();
@@ -95,12 +95,33 @@ fn column_stats() {
         (49_999.75, 99_999.5, 149_999.25)
     );
     assert_eq!(name.distinct, Some(3));
-    assert!(name.text_lengths.is_none() && name.top_values.is_empty());
+    assert!(name.lengths.is_none() && name.top_values.is_empty());
     assert!(id.distribution.is_none());
     assert_eq!(
         (id.mean.clone(), id.min.clone()),
         (stats[0].mean.clone(), stats[0].min.clone())
     );
+}
+
+/// The deviation is of a sample, or of the whole population when asked
+/// (#299).
+#[test]
+fn deviation_of_a_sample_or_the_population() {
+    let std_dev = |population| {
+        let options = StatsOptions {
+            population,
+            ..StatsOptions::default()
+        };
+        let stats = StatsJob::new(pipeline(4), vec!["id".into()])
+            .unwrap()
+            .with_options(options)
+            .run(&mut |_| true)
+            .unwrap();
+        float(&stats[0].std_dev)
+    };
+    // 0, 1, 2, 3: squared deviations add up to 5.
+    assert!((std_dev(false) - (5.0_f64 / 3.0).sqrt()).abs() < 1e-12);
+    assert!((std_dev(true) - (5.0_f64 / 4.0).sqrt()).abs() < 1e-12);
 }
 
 fn float(value: &Option<ArrayRef>) -> f64 {
@@ -159,7 +180,7 @@ fn dates_times_and_text() {
         (one(&q.low), one(&q.median), q.estimated),
         ("1970-01-02".into(), "1970-01-03".into(), false)
     );
-    let lengths = stats[2].text_lengths.as_ref().unwrap();
+    let lengths = stats[2].lengths.as_ref().unwrap();
     assert_eq!(
         (lengths.min, lengths.max, lengths.mean),
         (0, 6, 3.0),
@@ -260,4 +281,40 @@ fn exact_statistics_on_disk() {
     );
     assert_eq!(a.distribution, b.distribution);
     assert!(b.distribution.is_some());
+}
+
+#[test]
+fn lengths_of_lists_and_maps() {
+    use arrow::array::{ListBuilder, MapBuilder, StringBuilder};
+    let mut tags = ListBuilder::new(StringBuilder::new());
+    tags.append_value([Some("a"), None, Some("c")]);
+    tags.append_value([Some(""); 0]);
+    tags.append_null();
+    let mut counts = MapBuilder::new(None, StringBuilder::new(), StringBuilder::new());
+    counts.keys().append_value("k");
+    counts.values().append_value("v");
+    counts.append(true).unwrap();
+    counts.append(true).unwrap();
+    counts.append(false).unwrap();
+    let (tags, counts) = (tags.finish(), counts.finish());
+    let schema = Arc::new(Schema::new(vec![
+        Field::new("tags", tags.data_type().clone(), true),
+        Field::new("counts", counts.data_type().clone(), true),
+    ]));
+    let batch =
+        RecordBatch::try_new(schema.clone(), vec![Arc::new(tags), Arc::new(counts)]).unwrap();
+    // In two batches, so pieces merge.
+    let batches = vec![batch.slice(0, 1), batch.slice(1, 2)];
+    let frame = DataFrame::from_batches(schema, batches).unwrap();
+    let stats = StatsJob::new(frame, vec![])
+        .unwrap()
+        .with_options(StatsOptions::ALL)
+        .run(&mut |_| true)
+        .unwrap();
+    let lengths = |i: usize| {
+        let l = stats[i].lengths.as_ref().unwrap();
+        (l.min, l.max, l.mean)
+    };
+    assert_eq!(lengths(0), (0, 3, 1.5), "nulls have none");
+    assert_eq!(lengths(1), (0, 1, 0.5));
 }

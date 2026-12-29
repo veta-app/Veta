@@ -1,6 +1,7 @@
 //! Columns → Struct: combine columns into a struct column.
 
 use super::*;
+use crate::app::Banner;
 use iced::widget::column;
 
 /// Combine columns into a struct column, placed where the first was.
@@ -48,7 +49,7 @@ impl CombineDialog {
     }
     pub fn view(&self, tokens: Tokens) -> Element<'_, CombineMessage> {
         let mut body = column![
-            text(tr("ST_DLG_COMBINE_TITLE")).size(20),
+            text(tr("ST_DLG_COMBINE_TITLE")).size(crate::fonts::scaled(20.0)),
             text(tr_with(
                 "ST_DLG_COMBINE_COLUMNS",
                 &[("columns", &self.columns.join(", "))]
@@ -94,8 +95,8 @@ impl StepDialog for CombineDialog {
         CombineDialog::view(self, tokens).map(StepMessage::Combine)
     }
 
-    fn set_error(&mut self, error: String) -> Option<String> {
-        CombineDialog::set_error(self, error);
+    fn set_error(&mut self, error: Banner) -> Option<Banner> {
+        CombineDialog::set_error(self, error.text);
         None
     }
 

@@ -16,6 +16,7 @@ use crate::settings::theme::Tokens;
 mod layout;
 mod view;
 
+pub(crate) use view::tooltip_style;
 pub use view::view;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -92,6 +93,7 @@ pub const SHORTCUTS: &[(Action, &str, bool, &str)] = &[
     (Action::Copy, "c", false, "Ctrl+C"),
     (Action::Cut, "x", false, "Ctrl+X"),
     (Action::Paste, "v", false, "Ctrl+V"),
+    (Action::FilterRows, "l", true, "Ctrl+Shift+L"),
     (Action::ZoomReset, "0", false, "Ctrl+0"),
 ];
 
@@ -346,7 +348,7 @@ impl Context {
         use Action as A;
         let column = self.column != ColumnKind::None;
         match action {
-            A::New | A::Open | A::Import | A::LoadRecipe => true,
+            A::New | A::Open | A::Import => true,
             A::Undo => self.can_undo,
             A::Redo => self.can_redo,
             A::Copy => self.has_selection || column,
@@ -389,6 +391,7 @@ impl Context {
             | A::Save
             | A::SaveAs
             | A::Export
+            | A::LoadRecipe
             | A::SaveRecipe
             | A::FilterRows
             | A::WriterSettings

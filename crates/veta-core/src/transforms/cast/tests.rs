@@ -105,8 +105,9 @@ fn error_modes() {
                 ..CastOptions::default()
             },
         );
-        let out = Arc::new(Schema::new(c.output_fields(&schema).unwrap()));
-        c.apply(&batch, &out)
+        let casts = [c];
+        let out = Arc::new(Schema::new(cast_fields(&casts, &schema).unwrap()));
+        cast_batch(&casts, &batch, &out)
     };
     let nulls = run(OnError::Null).unwrap();
     assert_eq!(nulls.column(0).null_count(), 2);
@@ -127,8 +128,8 @@ fn error_modes() {
 
     // Non-text columns use arrow's conversions.
     let to_text = cast(DataType::Utf8, CastOptions::default());
-    let fields = to_text.output_fields(&schema);
-    assert!(fields.is_ok());
+    let fits = |cast: &Cast| cast_fields(std::slice::from_ref(cast), &schema).is_ok();
+    assert!(fits(&to_text));
     let bad = Cast {
         column: "d".into(),
         to: DataType::Date32,
@@ -137,7 +138,7 @@ fn error_modes() {
             ..CastOptions::default()
         },
     };
-    assert!(bad.output_fields(&schema).is_err());
+    assert!(!fits(&bad));
     let wrong_target = cast(
         DataType::Int64,
         CastOptions {
@@ -145,7 +146,7 @@ fn error_modes() {
             ..CastOptions::default()
         },
     );
-    assert!(wrong_target.output_fields(&schema).is_err());
+    assert!(!fits(&wrong_target));
 }
 
 #[test]
@@ -211,7 +212,7 @@ fn text_to_nested_and_more_type_names() {
     let c = cast(to.clone(), CastOptions::default());
     let input = text(&[Some("[1, 2]"), Some("nope"), None]);
     let schema = Schema::new(vec![Field::new("c", DataType::Utf8, true)]);
-    assert!(c.output_fields(&schema).is_ok());
+    assert!(cast_fields(std::slice::from_ref(&c), &schema).is_ok());
     let out = c.convert(&input).unwrap();
     assert_eq!(out.data_type(), &to);
     assert_eq!(out.null_count(), 2);
@@ -230,4 +231,129 @@ fn text_to_nested_and_more_type_names() {
             Some("Europe/Madrid".into())
         ))
     );
+}
+
+#[test]
+fn guesses_what_text_holds() {
+    let guess = |values: &[&str]| {
+        let sample: ArrayRef = Arc::new(StringArray::from(values.to_vec()));
+        Cast::guess("c", &sample).map(|c| {
+            let o = c.options;
+            (type_name(&c.to), o.decimal, o.thousands, o.format)
+        })
+    };
+    let number = |to: &str, decimal, thousands| Some((to.to_owned(), decimal, thousands, None));
+    let date = |to: &str, format: &str| {
+        let format = (!format.is_empty()).then(|| format.to_owned());
+        Some((to.to_owned(), '.', None, format))
+    };
+    assert_eq!(guess(&["1", " 2 ", ""]), number("int64", '.', None));
+    assert_eq!(guess(&["1", "2.5"]), number("float64", '.', None));
+    assert_eq!(guess(&["1,234", "56"]), number("int64", '.', Some(',')));
+    assert_eq!(guess(&["1,234.5", "6"]), number("float64", '.', Some(',')));
+    assert_eq!(guess(&["1.234,5", "6"]), number("float64", ',', Some('.')));
+    // "3,5" isn't 35.
+    assert_eq!(guess(&["3,5", "1,234"]), number("float64", ',', None));
+    let large = ["18446744073709551615", "1"];
+    assert_eq!(guess(&large), number("uint64", '.', None));
+    assert_eq!(guess(&["true", "false"]), number("bool", '.', None));
+    assert_eq!(guess(&["2026-01-03"]), date("date", ""));
+    assert_eq!(
+        guess(&["31/12/2025", "03/01/2026"]),
+        date("date", "%d/%m/%Y")
+    );
+    assert_eq!(
+        guess(&["12/31/2025", "03/01/2026"]),
+        date("date", "%m/%d/%Y")
+    );
+    assert_eq!(guess(&["31/12/25"]), date("date", "%d/%m/%y"));
+    let us = "timestamp[us]";
+    assert_eq!(guess(&["2026-01-03 10:20:30"]), date(us, ""));
+    let offsets = ["2026-01-03 10:20:30+01:00"];
+    assert_eq!(guess(&offsets), date("timestamp[us, UTC]", ""));
+    let mixed = ["2026-01-03 10:20:30Z", "2026-01-03 10:20:30"];
+    assert_eq!(guess(&mixed), date("string", ""));
+    assert_eq!(guess(&["31/12/2025 10:20"]), date(us, "%d/%m/%Y %H:%M"));
+    assert_eq!(guess(&["10:20:30"]), date("time[us]", ""));
+    // Most of them, not all; and nothing clear.
+    assert_eq!(
+        guess(&["31/12/2025", "03/01/2026", "?"]),
+        date("date", "%d/%m/%Y")
+    );
+    assert_eq!(guess(&["Ana", "Ben", "3"]), None);
+    assert_eq!(guess(&["", " "]), None);
+}
+
+#[test]
+fn values_inside_nested_ones_that_dont_fit_are_failures() {
+    // Rows, as JSON text, of the type `from`, converted to `to`.
+    let failed = |rows: &[&str], from: &str, to: &str| {
+        let named = |name: &str| crate::display::parse_type_name(name).unwrap();
+        let rows: Vec<Option<&str>> = rows.iter().map(|r| Some(*r)).collect();
+        let input = cast(named(from), CastOptions::default())
+            .convert(&text(&rows))
+            .unwrap();
+        // Sliced: rows don't start where the items do.
+        let input = input.slice(1, input.len() - 1);
+        let c = cast(named(to), CastOptions::default());
+        c.preview(&input).examples
+    };
+    let lists = [
+        r#"["x"]"#,
+        r#"["1", "2"]"#,
+        r#"["3", "x"]"#,
+        "[]",
+        r#"[null]"#,
+        "null",
+    ];
+    let wrong = [r#"["3","x"]"#];
+    assert_eq!(failed(&lists, "list<string>", "list<int64>"), wrong);
+    assert_eq!(failed(&lists, "list<string>", "list<string>"), [""; 0]);
+    let structs = [
+        r#"{"a": "x", "b": ["1"]}"#,
+        r#"{"a": "2026-01-05", "b": ["1"]}"#,
+        r#"{"a": "soon", "b": []}"#,
+        r#"{"a": null, "b": ["1", "y"]}"#,
+    ];
+    assert_eq!(
+        failed(
+            &structs,
+            "struct<a: string, b: list<string>>",
+            "struct<a: date, b: list<int64>>"
+        ),
+        [r#"{"a":"soon","b":[]}"#, r#"{"a":null,"b":["1","y"]}"#]
+    );
+    let maps = [r#"{"k": "x"}"#, r#"{"k": "1"}"#, r#"{"k": "1", "l": "z"}"#];
+    assert_eq!(
+        failed(&maps, "map<string, string>", "map<string, int64>"),
+        [r#"{"k":"1","l":"z"}"#]
+    );
+}
+
+#[test]
+fn nested_failures_stop_or_are_kept_as_json() {
+    let input = cast(
+        crate::display::parse_type_name("list<string>").unwrap(),
+        CastOptions::default(),
+    )
+    .convert(&text(&[Some(r#"["1"]"#), Some(r#"["2", "x"]"#)]))
+    .unwrap();
+    let to = crate::display::parse_type_name("list<int64>").unwrap();
+    let run = |on_error| {
+        let options = CastOptions {
+            on_error,
+            ..CastOptions::default()
+        };
+        cast(to.clone(), options).run(&input)
+    };
+    assert_eq!(
+        run(OnError::Fail).unwrap_err().to_string(),
+        "\"[\"2\",\"x\"]\" in column c is not a valid list<int64>"
+    );
+    let (output, errors) = run(OnError::ErrorColumn).unwrap();
+    let shown = values_json(&output).unwrap();
+    assert_eq!(shown[1].as_deref(), Some("[2,null]"));
+    let errors = errors.unwrap();
+    let errors: Vec<_> = errors.as_string::<i32>().iter().collect();
+    assert_eq!(errors, [None, Some(r#"["2","x"]"#)]);
 }

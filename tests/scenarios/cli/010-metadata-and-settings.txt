@@ -1,6 +1,5 @@
 # File and column metadata, and writer settings: read, change, and check
-# that the data stays the same. (`meta list` is left out: it prints the
-# writer's ARROW:schema, which changes with the library version; #309.)
+# that the data stays the same.
 $ meta get people.parquet team
 qa
 
@@ -19,11 +18,25 @@ Data team
 $ meta get people.parquet team
 analytics
 
+# A value can start with a minus (#312).
+$ meta set people.parquet offset -2
+Saved people.parquet
+
+$ meta get people.parquet offset
+-2
+
 $ meta remove people.parquet source
 Saved people.parquet
 
 $! meta get people.parquet source
 veta-cli: no metadata key "source"
+
+# The writer's ARROW:schema is shortened; it carries the same keys (#309).
+$ meta list people.parquet
+team = analytics
+owner = Data team
+offset = -2
+ARROW:schema = /////zgCAAAQAAAAAAAKAA4ADAALAAQACgAAABQAAAAAAAABBAAKAAwAAAAIAAQACgAAAAgAAACMAAAA… (768 B)
 
 # Column metadata lives in the schema.
 $ meta set people.parquet -c score unit points
@@ -65,6 +78,20 @@ Saved packed.parquet
 $ writer-settings people.parquet --column score --encoding byte-stream-split -o packed2.parquet
 Saved packed2.parquet
 
+# The encoding turns the column's dictionary off: it is used only without
+# one (#310).
+$ writer-settings packed2.parquet --column score
+Writer: format 2.x, 5 rows per row group
+column │ compression │ encoding          │ dictionary │ statistics │ bloom
+───────┼─────────────┼───────────────────┼────────────┼────────────┼──────
+id     │ snappy      │ plain             │ yes        │ chunk      │ no
+name   │ snappy      │ plain             │ yes        │ chunk      │ no
+city   │ snappy      │ plain             │ yes        │ chunk      │ no
+age    │ snappy      │ plain             │ yes        │ chunk      │ no
+score  │ snappy      │ byte_stream_split │ no         │ chunk      │ no
+joined │ snappy      │ plain             │ yes        │ chunk      │ no
+active │ snappy      │ plain             │ no         │ chunk      │ no
+
 $ writer-settings packed.parquet
 Writer: format 2.x, 4 rows per row group
 column │ compression │ encoding │ dictionary │ statistics │ bloom
@@ -84,12 +111,13 @@ Rows:        12
 Columns:     7
 Row groups:  3 (max 4 rows)
 Format:      2.x
-Created by:  parquet-rs version […]
+Created by:  parquet-rs version 60.0.0
 
 Metadata:
   team = analytics
   owner = Data team
-  ARROW:schema = […]
+  offset = -2
+  ARROW:schema = /////2wCAAAQAAAAAAAKAA4ADAALAAQACgAAABQAAAAAAAABBAAKAAwAAAAIAAQACgAAAAgAAACEAAAA… (840 B)
 
 Writer: format 2.x, 4 rows per row group
 column │ compression │ encoding │ dictionary │ statistics │ bloom
@@ -114,3 +142,11 @@ int64 │ string │ string │ int32 │ float64 │ date       │ bool
 # An encoding a column type can't use.
 $! writer-settings people.parquet --column name --encoding byte-stream-split
 veta-cli: byte_stream_split encoding does not apply to column name
+
+# An encoding with the dictionary on, and levels a codec doesn't have (#310).
+$! writer-settings people.parquet --column score --encoding byte-stream-split --dictionary on
+veta-cli: an encoding other than plain needs the dictionary off
+
+$! writer-settings people.parquet --compression gzip --level 10
+veta-cli: gzip compression level must be 0-9
+

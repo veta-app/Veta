@@ -179,6 +179,7 @@ fn filter_view_then_keep_or_remove() {
         GridEvent::ContextMenu {
             target: MenuTarget::Cell,
             position: iced::Point::ORIGIN,
+            by_key: false,
         },
     ));
     let _ = app.update(Message::Menu(MenuItem::ExcludeValue));
@@ -203,6 +204,7 @@ fn filter_view_then_keep_or_remove() {
         GridEvent::ContextMenu {
             target: MenuTarget::Cell,
             position: iced::Point::ORIGIN,
+            by_key: false,
         },
     ));
     let _ = app.update(Message::Menu(MenuItem::KeepValue));
@@ -215,6 +217,7 @@ fn filter_view_then_keep_or_remove() {
         GridEvent::ContextMenu {
             target: MenuTarget::Cell,
             position: iced::Point::ORIGIN,
+            by_key: false,
         },
     ));
     let _ = app.update(Message::Menu(MenuItem::KeepValue));
@@ -295,6 +298,7 @@ fn no_edits_while_computing_but_other_files_work() {
         GridEvent::ContextMenu {
             target: MenuTarget::Column(0),
             position: iced::Point::ORIGIN,
+            by_key: false,
         },
     ));
     let _ = app.update(Message::Menu(MenuItem::RemoveColumns));
@@ -496,4 +500,49 @@ fn cell_edit_steps_expand_to_list_their_edits() {
     let _ = app.view();
     let _ = app.update(Message::ToggleStep(id, 0));
     assert!(app.tabs[0].expanded_steps.is_empty());
+}
+
+#[test]
+fn a_stopped_step_is_reported_until_it_is_fixed() {
+    let dir = TempDir::new();
+    let path = dir.join("m.parquet");
+    fixtures::mixed_settings(&path);
+    let mut app = app_with(&[&path]);
+    let id = app.tabs[0].id;
+    // Names aren't numbers: a cast that stops on them fails when it runs.
+    let options = veta_core::CastOptions {
+        on_error: veta_core::OnError::Fail,
+        ..Default::default()
+    };
+    let cast = Op::Cast {
+        column: "name".into(),
+        to: DataType::Int64,
+        options,
+    };
+    let fail = |app: &mut App| {
+        app.execute(id, Command::AddStep(cast.clone()));
+        let _ = app.update(Message::Action(Action::ZoomIn));
+        finish_compute(app, id);
+    };
+    let texts = |app: &App| -> Vec<String> { app.errors.iter().map(|e| e.text.clone()).collect() };
+    fail(&mut app);
+    assert_eq!(app.errors.len(), 1, "{:?}", app.errors);
+    assert!(texts(&app)[0].contains("step 0"), "{:?}", app.errors);
+    // Undone: nothing is stopped.
+    let _ = app.update(Message::Action(Action::Undo));
+    assert!(app.errors.is_empty(), "{:?}", app.errors);
+
+    // Closed by the user, it doesn't come back while the step stays broken.
+    fail(&mut app);
+    let _ = app.update(Message::DismissError(0));
+    let _ = app.update(Message::Action(Action::ZoomIn));
+    assert!(app.errors.is_empty(), "{:?}", app.errors);
+    let _ = app.update(Message::Action(Action::Undo));
+
+    // With its tab, the message goes too.
+    fail(&mut app);
+    assert_eq!(app.errors.len(), 1);
+    let _ = app.update(Message::CloseTab(id));
+    let _ = app.update(Message::CloseAnswer(CloseAnswer::Discard));
+    assert!(app.tabs.is_empty() && app.errors.is_empty());
 }

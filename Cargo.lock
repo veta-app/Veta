@@ -367,6 +367,10 @@ name = "arrow-schema"
 version = "60.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f85a9a58cd03560526b0066487574aacb9008e413504fa0ee23d61141e96c338"
+dependencies = [
+ "serde_core",
+ "serde_json",
+]
 
 [[package]]
 name = "arrow-select"
@@ -4102,7 +4106,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "veta"
-version = "1.0.0-beta.1"
+version = "1.0.0-beta.2"
 dependencies = [
  "clap",
  "embed-resource",
@@ -4114,7 +4118,7 @@ dependencies = [
 
 [[package]]
 name = "veta-cli"
-version = "1.0.0-beta.1"
+version = "1.0.0-beta.2"
 dependencies = [
  "clap",
  "log",
@@ -4126,7 +4130,7 @@ dependencies = [
 
 [[package]]
 name = "veta-core"
-version = "1.0.0-beta.1"
+version = "1.0.0-beta.2"
 dependencies = [
  "arrow",
  "log",
@@ -4141,17 +4145,19 @@ dependencies = [
 
 [[package]]
 name = "veta-fmt"
-version = "1.0.0-beta.1"
+version = "1.0.0-beta.2"
 dependencies = [
  "veta-core",
 ]
 
 [[package]]
 name = "veta-gui"
-version = "1.0.0-beta.1"
+version = "1.0.0-beta.2"
 dependencies = [
  "iced",
  "log",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
  "rfd",
  "rustls",
  "serde",
@@ -4166,7 +4172,7 @@ dependencies = [
 
 [[package]]
 name = "veta-testkit"
-version = "1.0.0-beta.1"
+version = "1.0.0-beta.2"
 dependencies = [
  "arrow",
  "parquet",

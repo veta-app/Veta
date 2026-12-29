@@ -1,9 +1,11 @@
 //! Keep rows that match conditions.
 
 use super::*;
+use crate::app::Banner;
 use iced::widget::column;
 
-/// Id of the first condition's value field, focused when the dialog opens.
+/// Id of the value field focused when the dialog opens (the first
+/// condition's, or the one added for the selected column).
 pub const FILTER_VALUE_ID: iced::widget::Id = iced::widget::Id::new("filter-value");
 
 /// Operators that apply to nested (struct, list, map) columns: equality
@@ -19,6 +21,17 @@ const NESTED_OPS: [FilterOp; 8] = [
     FilterOp::IsNotNull,
 ];
 
+/// Operators that apply to true/false columns.
+const BOOL_OPS: [FilterOp; 4] = [
+    FilterOp::Equals,
+    FilterOp::NotEquals,
+    FilterOp::IsNull,
+    FilterOp::IsNotNull,
+];
+
+/// The values of a true/false column, as the table shows them.
+const BOOLS: [&str; 2] = ["true", "false"];
+
 /// Keep rows that match conditions (Power Query's "Filter Rows").
 #[derive(Debug, Clone, PartialEq)]
 pub struct FilterDialog {
@@ -32,6 +45,8 @@ pub struct FilterDialog {
     /// Kept from an edited step: remove the matching rows.
     exclude: bool,
     error: Option<String>,
+    /// The condition whose value is focused when the dialog opens.
+    focused: usize,
 }
 
 /// Whether every condition or any of them must hold.
@@ -71,18 +86,14 @@ impl FilterDialog {
             .or_else(|| columns.first().cloned())
             .unwrap_or_default();
         Self {
+            conditions: vec![new_condition(&schema, column)],
             schema,
             columns,
             nested: Vec::new(),
-            conditions: vec![Condition {
-                column,
-                op: FilterOp::Equals,
-                value: String::new(),
-                case_sensitive: false,
-            }],
             matching: Matching::All,
             exclude: false,
             error: None,
+            focused: 0,
         }
     }
 
@@ -101,7 +112,24 @@ impl FilterDialog {
             },
             exclude: filter.exclude,
             error: None,
+            focused: 0,
         }
+    }
+
+    /// Adds a condition on `column` if none is on it, focused, as
+    /// spreadsheets add a filter per column (#304). A filter of one
+    /// condition then matches both.
+    pub fn with_condition_on(mut self, column: Option<String>) -> Self {
+        let Some(column) = column else { return self };
+        if self.conditions.iter().any(|c| c.column == column) {
+            return self;
+        }
+        if self.conditions.len() == 1 {
+            self.matching = Matching::All;
+        }
+        self.conditions.push(new_condition(&self.schema, column));
+        self.focused = self.conditions.len() - 1;
+        self
     }
 
     /// Marks the columns with nested types (they offer fewer operators).
@@ -112,6 +140,11 @@ impl FilterDialog {
 
     fn is_nested(&self, column: &str) -> bool {
         self.nested.iter().any(|n| n == column)
+    }
+
+    /// Whether `column` holds true/false: its value is picked.
+    fn is_bool(&self, column: &str) -> bool {
+        column_is(&self.schema, column, |t| *t == DataType::Boolean)
     }
 
     pub fn set_error(&mut self, error: String) {
@@ -130,11 +163,19 @@ impl FilterDialog {
         self.error = None;
         match message {
             FilterMessage::Column(i, column) => {
-                let nested = self.is_nested(&column);
+                let (nested, bool) = (self.is_nested(&column), self.is_bool(&column));
+                let was_bool = self
+                    .conditions
+                    .get(i)
+                    .is_some_and(|c| self.is_bool(&c.column));
+                let new = new_condition(&self.schema, column);
                 self.edit_condition(i, |c| {
-                    c.column = column;
-                    if nested && !NESTED_OPS.contains(&c.op) {
-                        c.op = FilterOp::Equals;
+                    c.column = new.column;
+                    if nested && !NESTED_OPS.contains(&c.op) || bool && !BOOL_OPS.contains(&c.op) {
+                        c.op = new.op;
+                    }
+                    if bool != was_bool {
+                        c.value = new.value;
                     }
                 });
             }
@@ -156,7 +197,7 @@ impl FilterDialog {
             FilterMessage::Matching(matching) => self.matching = matching,
             FilterMessage::Cancel => {}
             FilterMessage::Apply => {
-                if let Err(error) = self.check_json() {
+                if let Err(error) = self.check_values() {
                     self.error = Some(error);
                     return None;
                 }
@@ -170,17 +211,39 @@ impl FilterDialog {
         None
     }
 
-    /// Values compared with nested columns must be JSON of their type
-    /// (other text would match no row).
-    fn check_json(&self) -> Result<(), String> {
+    /// Values compared with columns that aren't text must be values of
+    /// their type: JSON for nested columns, a date as dates are written,
+    /// and so on (other text would match no row, #334).
+    fn check_values(&self) -> Result<(), String> {
         for c in &self.conditions {
-            if !self.is_nested(&c.column) || !matches!(c.op, FilterOp::Equals | FilterOp::NotEquals)
-            {
+            let compared = c.op.needs_value()
+                && !matches!(
+                    c.op,
+                    FilterOp::Contains
+                        | FilterOp::NotContains
+                        | FilterOp::StartsWith
+                        | FilterOp::EndsWith
+                );
+            let Ok(field) = self.schema.field_with_name(&c.column) else {
                 continue;
-            }
-            if let Ok(field) = self.schema.field_with_name(&c.column) {
-                veta_core::values::parse_value(Some(&c.value), field.data_type())
-                    .map_err(|e| error_text(&e))?;
+            };
+            if compared && !is_text(field.data_type()) {
+                veta_core::values::parse_field_value(Some(c.value.trim()), field).map_err(|e| {
+                    match self.is_nested(&c.column) {
+                        // The error shows a JSON example already.
+                        true => error_text(&e),
+                        false => {
+                            let example = veta_core::values::json_example(field.data_type());
+                            tr_with(
+                                "ST_DLG_FILTER_VALUE_EXAMPLE",
+                                &[
+                                    ("error", &error_text(&e)),
+                                    ("example", &example.trim_matches('"')),
+                                ],
+                            )
+                        }
+                    }
+                })?;
             }
         }
         Ok(())
@@ -194,26 +257,50 @@ impl FilterDialog {
 
     pub fn view(&self, tokens: Tokens) -> Element<'_, FilterMessage> {
         let mut list = column![].spacing(8);
+        let is_text = |c: &Condition| column_is(&self.schema, &c.column, is_text);
+        let any_text = self.conditions.iter().any(is_text);
         for (i, c) in self.conditions.iter().enumerate() {
             let nested = self.is_nested(&c.column);
+            let bool = self.is_bool(&c.column);
             let placeholder = tr(match nested {
                 true => "ST_DLG_FILTER_JSON_VALUE",
                 false => "ST_DLG_FILTER_VALUE",
             });
             let mut value = text_input(&placeholder, &c.value).width(Length::Fill);
-            if i == 0 {
+            if i == self.focused {
                 value = value.id(FILTER_VALUE_ID);
             }
-            let ops: Vec<Labeled<FilterOp>> = if nested {
-                NESTED_OPS.map(Labeled).to_vec()
-            } else {
-                FilterOp::ALL.map(Labeled).to_vec()
+            let ops: Vec<Labeled<FilterOp>> = match (nested, bool) {
+                (true, _) => NESTED_OPS.map(Labeled).to_vec(),
+                (_, true) => BOOL_OPS.map(Labeled).to_vec(),
+                _ => FilterOp::ALL.map(Labeled).to_vec(),
             };
             if c.op.needs_value() {
                 value = value
                     .on_input(move |v| FilterMessage::Value(i, v))
                     .on_submit(FilterMessage::Apply);
             }
+            let picked = BOOLS.into_iter().find(|b| *b == c.value);
+            let value: Element<'_, FilterMessage> = match bool && c.op.needs_value() {
+                true => pick_list(BOOLS, picked, move |v| {
+                    FilterMessage::Value(i, v.to_owned())
+                })
+                .width(Length::Fill)
+                .into(),
+                false => value.into(),
+            };
+            // Only text has a case; the other lines keep its room.
+            let case: Element<'_, FilterMessage> = match is_text(c) {
+                true => checkbox(c.case_sensitive)
+                    .label("Aa")
+                    .on_toggle(move |on| FilterMessage::CaseSensitive(i, on))
+                    .into(),
+                false => Space::new().into(),
+            };
+            let case = container(case).width(match any_text {
+                true => crate::fonts::scaled(44.0),
+                false => 0.0,
+            });
             let mut remove = button(text("✕")).style(button::text);
             if self.conditions.len() > 1 {
                 remove = remove.on_press(FilterMessage::Remove(i));
@@ -229,9 +316,7 @@ impl FilterDialog {
                     })
                     .width(190),
                     value,
-                    checkbox(c.case_sensitive)
-                        .label("Aa")
-                        .on_toggle(move |on| FilterMessage::CaseSensitive(i, on)),
+                    case,
                     remove,
                 ]
                 .spacing(8)
@@ -239,7 +324,7 @@ impl FilterDialog {
             );
         }
         let mut body = column![
-            text(tr("ST_DLG_FILTER_TITLE")).size(20),
+            text(tr("ST_DLG_FILTER_TITLE")).size(crate::fonts::scaled(20.0)),
             row![
                 text(tr("ST_DLG_FILTER_KEEP_MATCHING")),
                 pick_list(
@@ -269,6 +354,27 @@ impl FilterDialog {
     }
 }
 
+/// Whether `column` of `schema` has a type `test` holds for.
+fn column_is(schema: &SchemaRef, column: &str, test: impl Fn(&DataType) -> bool) -> bool {
+    schema
+        .field_with_name(column)
+        .is_ok_and(|f| test(f.data_type()))
+}
+
+/// A new condition on `column`: equal to a value to type, or to true.
+fn new_condition(schema: &SchemaRef, column: String) -> Condition {
+    let value = match column_is(schema, &column, |t| *t == DataType::Boolean) {
+        true => BOOLS[0],
+        false => "",
+    };
+    Condition {
+        column,
+        op: FilterOp::Equals,
+        value: value.to_owned(),
+        case_sensitive: false,
+    }
+}
+
 impl StepDialog for FilterDialog {
     fn update(&mut self, message: StepMessage) -> Option<Vec<Op>> {
         let StepMessage::Filter(message) = message else {
@@ -285,13 +391,54 @@ impl StepDialog for FilterDialog {
         FilterDialog::view(self, tokens).map(StepMessage::Filter)
     }
 
-    fn set_error(&mut self, error: String) -> Option<String> {
-        FilterDialog::set_error(self, error);
+    fn set_error(&mut self, error: Banner) -> Option<Banner> {
+        FilterDialog::set_error(self, error.text);
         None
     }
 
     #[cfg(test)]
     fn as_any(&self) -> &dyn std::any::Any {
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use veta_core::arrow::datatypes::{Field, Schema};
+
+    use super::*;
+
+    #[test]
+    fn true_false_columns_start_with_true() {
+        let schema = Arc::new(Schema::new(vec![
+            Field::new("name", DataType::Utf8, true),
+            Field::new("flag", DataType::Boolean, true),
+        ]));
+        let mut dialog = FilterDialog::new(schema, Some("flag".into()));
+        let formula = |dialog: &mut FilterDialog| match StepDialog::update(
+            dialog,
+            StepMessage::Filter(FilterMessage::Apply),
+        )
+        .as_deref()
+        {
+            Some([Op::Filter { condition }]) => condition.clone(),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(formula(&mut dialog), "[flag] = \"true\"");
+        // To a text column and back: each starts with its own value, and
+        // an operator that fits.
+        dialog.update(FilterMessage::Column(0, "name".into()));
+        assert_eq!(dialog.conditions[0].value, "");
+        dialog.update(FilterMessage::Op(0, FilterOp::Contains));
+        dialog.update(FilterMessage::Value(0, "tr".into()));
+        dialog.update(FilterMessage::Column(0, "flag".into()));
+        assert_eq!(dialog.conditions[0].op, FilterOp::Equals);
+        assert_eq!(formula(&mut dialog), "[flag] = \"true\"");
+        dialog.update(FilterMessage::Value(0, "false".into()));
+        dialog.update(FilterMessage::Add);
+        assert_eq!(dialog.conditions[1].value, "true");
+        assert_eq!(dialog.conditions[0].value, "false");
     }
 }

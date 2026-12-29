@@ -2,22 +2,22 @@
 # (lists, structs, maps, lists of structs, fixed-size lists), nulls inside
 # them, a new nested column; and what happens with the shown form.
 # (In these files a value in "…" is one argument; "" inside is a quote.)
-$ set-cell nested.parquet --row 2 --column tags --value "[""a"", ""b"", null]"
+$ set-cell nested.parquet --row 1 --column tags --value "[""a"", ""b"", null]"
 Saved nested.parquet
 
-$ set-cell nested.parquet --row 2 --column address --value "{""street"": ""Main St 2"", ""city"": ""Oslo"", ""zip"": null}"
+$ set-cell nested.parquet --row 1 --column address --value "{""street"": ""Main St 2"", ""city"": ""Oslo"", ""zip"": null}"
 Saved nested.parquet
 
-$ set-cell nested.parquet --row 2 --column counts --value "{""x"": 10, ""y"": null}"
+$ set-cell nested.parquet --row 1 --column counts --value "{""x"": 10, ""y"": null}"
 Saved nested.parquet
 
-$ set-cell nested.parquet --row 2 --column orders --value "[{""item"": ""Ink"", ""qty"": 1, ""price"": 18.5}]"
+$ set-cell nested.parquet --row 1 --column orders --value "[{""item"": ""Ink"", ""qty"": 1, ""price"": 18.5}]"
 Saved nested.parquet
 
-$ set-cell nested.parquet --row 2 --column point --value "[59.9, 10.75]"
+$ set-cell nested.parquet --row 1 --column point --value "[59.9, 10.75]"
 Saved nested.parquet
 
-$ convert nested.parquet nested.ndjson
+$ convert-file nested.parquet nested.ndjson
 Wrote 6 rows to nested.ndjson
 
 $ cat nested.ndjson
@@ -28,37 +28,48 @@ $ cat nested.ndjson
 {"id":5,"address":{"street":"Unter den Linden 7","city":"Berlin","zip":10117},"tags":["old","new","sale"],"counts":{"c":3,"a":0},"orders":[{"item":"Folder","qty":3,"price":0.85},{"item":"Pens","qty":null,"price":1.2},{"item":"Stapler","qty":1,"price":7.25}],"point":[52.5,13.4]}
 {"id":6,"address":{"street":"Gran Vía 30","city":"Madrid","zip":null},"tags":["sale",null],"counts":{"b":7},"orders":[{"item":null,"qty":1,"price":null}],"point":[40.4,-3.7]}
 
-# The form the table shows, {street: …}, can't be written back (#336).
-$! set-cell nested.parquet --row 1 --column address --value "{street: Main, city: Oslo, zip: 1}"
-veta-cli: Not a valid struct<street: string, city: string, zip: int32> (write it as JSON, e.g. {"street": "text", "city": "text", "zip": 1}): key must be a string at line 1 column 2
+# The table shows nested values as JSON, so they can be written back; the
+# form without quotes is refused, pointing at where it goes wrong (#336).
+$! set-cell nested.parquet --row 0 --column address --value "{street: Main, city: Oslo, zip: 1}"
+veta-cli: not valid JSON at character 1; write a struct<street: string, city: string, zip: int32> as JSON, e.g. {"street": "text", "city": "text", "zip": 1}
 
-# A struct field alone can't be set.
-$! set-cell nested.parquet --row 1 --column address.city --value Oslo
-veta-cli: no column named "address.city"
+# A struct field alone, by its path; a field that doesn't exist.
+$ set-cell nested.parquet --row 0 --column address.city --value Oslo
+Saved nested.parquet
 
-# Wrong shapes: messages in the JSON decoder's words (#336).
-$! set-cell nested.parquet --row 1 --column point --value "[1.0]"
-veta-cli: Not a valid fixed_size_list<float64, 2> (write it as JSON, e.g. [1.5]): Json error: whilst decoding field 'v': Incorrect number of elements for FixedSizeList, expected 2 but got 1
+$ head nested.parquet -n 1
+   id │ address                                  │ tags          │ counts             │ orders                                   │ point
+int64 │ struct<street: string, city: string, zi… │ list<string>  │ map<string, int64> │ list<struct<item: string, qty: int32, p… │ fixed_size_list<float64, 2>
+──────┼──────────────────────────────────────────┼───────────────┼────────────────────┼──────────────────────────────────────────┼────────────────────────────
+    1 │ {"street":"Calle Mayor 1","city":"Oslo"… │ ["new","vip"] │ {"a":1,"b":2}      │ [{"item":"Pens","qty":2,"price":1.2},{"… │ [40.4,-3.7]
+(1 of 6 rows)
 
-$! set-cell nested.parquet --row 1 --column tags --value "a, b"
-veta-cli: Not a valid list<string> (write it as JSON, e.g. ["text"]): expected value at line 1 column 1
+$! set-cell nested.parquet --row 0 --column address.town --value Oslo
+veta-cli: no column named "address.town"
 
-$! set-cell nested.parquet --row 1 --column orders --value "[{""item"": ""Ink"", ""qty"": ""one""}]"
-veta-cli: Not a valid list<struct<item: string, qty: int32, price: float64>> (write it as JSON, e.g. [{"item": "text", "qty": 1, "price": 1.5}]): Json error: whilst decoding field 'v': whilst decoding field 'qty': failed to parse "one" as Int32
+# Wrong shapes, named by where they are (#336).
+$! set-cell nested.parquet --row 0 --column point --value "[1.0]"
+veta-cli: fixed_size_list<float64, 2> needs 2 items, got 1
+
+$! set-cell nested.parquet --row 0 --column tags --value "a, b"
+veta-cli: not valid JSON at character 0; write a list<string> as JSON, e.g. ["text"]
+
+$! set-cell nested.parquet --row 0 --column orders --value "[{""item"": ""Ink"", ""qty"": ""one""}]"
+veta-cli: orders[0].qty: "one" is not a valid int32
 
 # A new nested column.
 $ add-column nested.parquet scores --type list<int64> -o more.parquet
 Saved more.parquet
 
-$ set-cell more.parquet --row 1 --column scores --value "[1, 2, 3]"
+$ set-cell more.parquet --row 0 --column scores --value "[1, 2, 3]"
 Saved more.parquet
 
 $ head more.parquet -n 2
-   id │ address                                  │ tags         │ counts             │ orders                                   │ point                       │ scores
-int64 │ struct<street: string, city: string, zi… │ list<string> │ map<string, int64> │ list<struct<item: string, qty: int32, p… │ fixed_size_list<float64, 2> │ list<int64>
-──────┼──────────────────────────────────────────┼──────────────┼────────────────────┼──────────────────────────────────────────┼─────────────────────────────┼────────────
-    1 │ {street: Calle Mayor 1, city: Madrid, z… │ [new, vip]   │ {a: 1, b: 2}       │ [{item: Pens, qty: 2, price: 1.2}, {ite… │ [40.4, -3.7]                │ [1, 2, 3]
-    2 │ {street: Main St 2, city: Oslo, zip: nu… │ [a, b, null] │ {x: 10, y: null}   │ [{item: Ink, qty: 1, price: 18.5}]       │ [59.9, 10.75]               │ null
+   id │ address                                  │ tags           │ counts             │ orders                                   │ point                       │ scores
+int64 │ struct<street: string, city: string, zi… │ list<string>   │ map<string, int64> │ list<struct<item: string, qty: int32, p… │ fixed_size_list<float64, 2> │ list<int64>
+──────┼──────────────────────────────────────────┼────────────────┼────────────────────┼──────────────────────────────────────────┼─────────────────────────────┼────────────
+    1 │ {"street":"Calle Mayor 1","city":"Oslo"… │ ["new","vip"]  │ {"a":1,"b":2}      │ [{"item":"Pens","qty":2,"price":1.2},{"… │ [40.4,-3.7]                 │ [1,2,3]
+    2 │ {"street":"Main St 2","city":"Oslo","zi… │ ["a","b",null] │ {"x":10,"y":null}  │ [{"item":"Ink","qty":1,"price":18.5}]    │ [59.9,10.75]                │ null
 (2 of 6 rows)
 
 $ schema more.parquet
@@ -72,3 +83,55 @@ counts: map<string, int64>
 orders: list<struct<item: string, qty: int32, price: float64>>
 point: fixed_size_list<float64, 2>
 scores: list<int64>
+
+# Writer settings list one row per leaf, named as recipes write paths; a
+# nested column's name sets all its leaves, a leaf's name just that one,
+# and the saved file keeps them (#347).
+$ writer-settings nested.parquet --column orders --compression zstd -o packed.parquet
+Saved packed.parquet
+
+$ writer-settings packed.parquet --column "orders[].qty" --compression gzip
+Saved packed.parquet
+
+$ writer-settings packed.parquet
+Writer: format 2.x, 6 rows per row group
+column         │ compression │ encoding │ dictionary │ statistics │ bloom
+───────────────┼─────────────┼──────────┼────────────┼────────────┼──────
+id             │ snappy      │ plain    │ yes        │ chunk      │ no
+address.street │ snappy      │ plain    │ yes        │ chunk      │ no
+address.city   │ snappy      │ plain    │ yes        │ chunk      │ no
+address.zip    │ snappy      │ plain    │ yes        │ chunk      │ no
+tags[]         │ snappy      │ plain    │ yes        │ chunk      │ no
+counts{}.key   │ snappy      │ plain    │ yes        │ chunk      │ no
+counts{}.value │ snappy      │ plain    │ yes        │ chunk      │ no
+orders[].item  │ zstd        │ plain    │ yes        │ chunk      │ no
+orders[].qty   │ gzip        │ plain    │ yes        │ chunk      │ no
+orders[].price │ zstd        │ plain    │ yes        │ chunk      │ no
+point[]        │ snappy      │ plain    │ yes        │ chunk      │ no
+
+# An encoding goes to the leaves it fits (text here); none fitting is an
+# error.
+$ writer-settings packed.parquet --column orders --encoding delta-byte-array --dictionary off -o encoded.parquet
+Saved encoded.parquet
+
+$ writer-settings encoded.parquet --column "orders[].item"
+Writer: format 2.x, 6 rows per row group
+column         │ compression │ encoding            │ dictionary │ statistics │ bloom
+───────────────┼─────────────┼─────────────────────┼────────────┼────────────┼──────
+id             │ snappy      │ plain               │ yes        │ chunk      │ no
+address.street │ snappy      │ plain               │ yes        │ chunk      │ no
+address.city   │ snappy      │ plain               │ yes        │ chunk      │ no
+address.zip    │ snappy      │ plain               │ yes        │ chunk      │ no
+tags[]         │ snappy      │ plain               │ yes        │ chunk      │ no
+counts{}.key   │ snappy      │ plain               │ yes        │ chunk      │ no
+counts{}.value │ snappy      │ plain               │ yes        │ chunk      │ no
+orders[].item  │ zstd        │ delta_byte_array    │ no         │ chunk      │ no
+orders[].qty   │ gzip        │ delta_binary_packed │ no         │ chunk      │ no
+orders[].price │ zstd        │ plain               │ no         │ chunk      │ no
+point[]        │ snappy      │ plain               │ yes        │ chunk      │ no
+
+$! writer-settings packed.parquet --column point --encoding delta-byte-array --dictionary off
+veta-cli: delta_byte_array encoding does not apply to column point
+
+$! writer-settings packed.parquet --column "orders[].nope" --compression zstd
+veta-cli: no column named "orders[].nope"

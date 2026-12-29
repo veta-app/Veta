@@ -6,7 +6,7 @@ use crate::fonts::{text, text_input};
 use std::path::PathBuf;
 
 use crate::document::{Document, DocumentId, Status};
-use crate::i18n::{tr, tr_with};
+use crate::i18n::{tr, tr_count, tr_with};
 use iced::widget::{button, center, column, container, progress_bar, row, rule, scrollable};
 use iced::{Alignment, Background, Border, Color, Element, Length, Theme};
 use veta_core::source::SourceMode;
@@ -32,15 +32,15 @@ mod status_bar;
 pub use formula_bar::*;
 pub use functions::{Functions, FunctionsMessage};
 pub use menus::*;
-pub use preview::{Outcome, Preview, PreviewJob};
+pub use preview::{Outcome, Preview, PreviewJob, preview_height, preview_table};
 pub use side_pane::*;
 pub use status_bar::*;
 
-pub fn errors(errors: &[String], ui: Ui) -> Element<'_, Message> {
+pub fn errors(errors: &[crate::app::Banner], ui: Ui) -> Element<'_, Message> {
     column(errors.iter().enumerate().map(|(i, e)| {
         container(
             row![
-                text(e).size(ui.small()).width(Length::Fill),
+                text(&e.text).size(ui.small()).width(Length::Fill),
                 button(text(tr("ST_PANE_DISMISS")).size(ui.small()))
                     .style(button::text)
                     .on_press(Message::DismissError(i)),
@@ -49,7 +49,11 @@ pub fn errors(errors: &[String], ui: Ui) -> Element<'_, Message> {
         )
         .padding([6, 12])
         .width(Length::Fill)
-        .style(container::danger)
+        .style(if e.warning {
+            container::warning
+        } else {
+            container::danger
+        })
         .into()
     }))
     .into()

@@ -35,10 +35,10 @@ pub(crate) enum Message {
     Opened(PathBuf, Result<Loaded, veta_core::Error>),
     /// A document's file was read into memory (`true`), or didn't fit.
     InMemory(DocumentId, Result<bool, veta_core::Error>),
-    /// A CSV import finished, with what it found.
+    /// A CSV import finished, with the values that didn't fit.
     Imported(
         PathBuf,
-        Result<Slot<(Document, ImportReport)>, veta_core::Error>,
+        Result<Slot<(Document, Unconverted)>, veta_core::Error>,
     ),
     /// Save As dialog closed (with the chosen path, if any).
     SaveTo(DocumentId, Option<PathBuf>),
@@ -54,7 +54,12 @@ pub(crate) enum Message {
     /// The language changed in Settings: read its texts and redraw.
     LanguageChanged(&'static str),
     CloseDialog,
+    /// A web page linked in a dialog.
+    OpenLink(&'static str),
     CloseRequested,
+    /// macOS asked to quit the app (⌘Q, the menu, the Dock, logging out) with
+    /// unsaved changes.
+    Quit,
     CloseAnswer(CloseAnswer),
     /// Esc: closes a dialog or cancels an edit.
     Escape,
@@ -77,7 +82,7 @@ pub(crate) enum Message {
     ComputeProgress(DocumentId, u64, f32),
     /// Background job `u64` finished (what it computed is kept by the
     /// frame).
-    ComputeDone(DocumentId, u64, Result<Option<u64>, veta_core::Error>),
+    ComputeDone(DocumentId, u64, Result<Vec<u64>, veta_core::Error>),
     /// Stop the background pass and undo the change that started it.
     CancelCompute,
     SideTab(SideTab),
@@ -178,7 +183,10 @@ impl Message {
             M::Menu(item) => (Info, format!("menu {item:?}")),
             M::CloseMenu => (Debug, "menu closed".into()),
             M::FilesPicked(files) => (Info, format!("{} files chosen to open", files.len())),
-            M::Remote(files) => (Info, format!("{} files from another launch", files.len())),
+            M::Remote(files) => (
+                Info,
+                format!("{} files from another launch or Finder", files.len()),
+            ),
             M::SaveTo(_, path) => (Info, format!("save as: {}", chosen(path))),
             M::ExportTo(_, path) => (Info, format!("export to: {}", chosen(path))),
             M::ImportPicked(path) => (Info, format!("import file: {}", chosen(path))),
@@ -187,9 +195,11 @@ impl Message {
             M::SelectTab(_) => (Info, "file tab selected".into()),
             M::CloseTab(_) => (Info, "file tab closed".into()),
             M::CloseRequested => (Info, "window close".into()),
+            M::Quit => (Info, "quit with unsaved changes".into()),
             M::CloseAnswer(answer) => (Info, format!("close answer {answer:?}")),
             M::DismissError(n) => (Info, format!("banner {n} dismissed")),
             M::CloseDialog => (Info, "dialog cancelled".into()),
+            M::OpenLink(url) => (Info, format!("open {url}")),
             M::Escape => (Info, "Escape".into()),
             M::CommitEdit => (Info, "cell edit entered".into()),
             M::SideTab(tab) => (Info, format!("side tab {tab:?}")),
@@ -225,6 +235,7 @@ impl Message {
                 | GridEvent::MoveColumn { .. }
                 | GridEvent::ColumnResized { .. }
                 | GridEvent::ContextMenu { .. }
+                | GridEvent::Menu(_)
                 | GridEvent::Zoom(_) => (Debug, format!("table {event:?}")),
                 // The name only: starting an edit carries the typed text.
                 other => {
@@ -254,6 +265,7 @@ impl Message {
             | M::SelectTab(..)
             | M::CloseTab(..)
             | M::CloseRequested
+            | M::Quit
             | M::CloseAnswer(..) => Area::Documents,
             M::Imported(..)
             | M::ImportPicked(..)
@@ -294,6 +306,7 @@ impl Message {
             | M::Settings(_)
             | M::LanguageChanged(_)
             | M::CloseDialog
+            | M::OpenLink(_)
             | M::Escape
             | M::Tab(_)
             | M::Key(_)

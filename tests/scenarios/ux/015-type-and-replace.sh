@@ -1,28 +1,23 @@
 # Data Type on text dates and amounts, and Replace Values (as GUI scenario
-# 012). Look for: does the preview show what fails before OK; is the date
-# format explained; what Replace offers for case and whole cells.
+# 012). Look for: does the dialog open on dates with their format (#338);
+# does the preview show what fails before OK; is the date format explained;
+# what Replace offers for case and whole cells, and what it shows of spaces.
 start messy.parquet
 click 330 178
 click 182 17
 click 743 65
 shot 1-type-dialog
-click 710 310
-shot 2-type-list
-click 576 507
-shot 3-dates
-click 710 343
-type '%d/%m/%Y'
-wait_s 1
-shot 4-date-format
 click 855 538
-shot 5-after-ok
+wait_s 1
+shot 2-after-ok
+click 1238 151
 click 90 178
 click 847 44
-shot 6-replace-dialog
+shot 3-replace-dialog
 type '  '
-click 655 403
+click 655 363
 type ' '
-shot 7-replace-filled
-click 835 482
-shot 8-after-replace
+shot 4-replace-filled
+click 840 523
+shot 5-after-replace
 stop

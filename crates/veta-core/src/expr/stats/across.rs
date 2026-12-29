@@ -3,9 +3,13 @@
 
 use std::sync::Arc;
 
-use arrow::array::{Array, ArrayRef, AsArray, Float64Array, Int64Array, PrimitiveArray};
-use arrow::datatypes::{ArrowPrimitiveType, DataType};
+use arrow::array::{
+    Array, ArrayRef, ArrowNativeTypeOp, AsArray, Decimal256Array, Float64Array, Int64Array,
+    PrimitiveArray,
+};
+use arrow::datatypes::{ArrowPrimitiveType, DataType, i256};
 
+use super::super::exact::{self, Digits};
 use super::super::types::{decimals, is_number, is_whole, needs_number, whole};
 use super::super::{Eval, Function};
 use crate::error::Result;
@@ -53,6 +57,31 @@ impl Of {
         }
     }
 
+    /// Its type when it is exact on fixed decimals: `args` are the types
+    /// of the values, with the digits of those that are constants.
+    pub(super) fn exact_type<'a>(
+        self,
+        args: impl Iterator<Item = (&'a DataType, Option<Digits>)> + Clone,
+    ) -> Option<DataType> {
+        match self {
+            Of::Min | Of::Max => exact::lossless_type(args),
+            Of::Sum => exact::sum_type(args),
+            _ => None,
+        }
+    }
+
+    /// Of fixed decimals of one scale (min, max, sum): null with none, or
+    /// on overflow.
+    pub(super) fn of_exact(self, values: &[i256]) -> Option<i256> {
+        let (&first, rest) = values.split_first()?;
+        match self {
+            Of::Min => values.iter().copied().min(),
+            Of::Max => values.iter().copied().max(),
+            Of::Sum => rest.iter().try_fold(first, |a, &v| a.add_checked(v).ok()),
+            _ => None,
+        }
+    }
+
     /// Of whole numbers (min, max, sum, product): null with none, or on
     /// overflow.
     pub(super) fn of_whole(self, values: &[i64]) -> Option<i64> {
@@ -94,6 +123,8 @@ impl Of {
 #[derive(Debug)]
 pub(super) struct Across {
     pub(super) of: Of,
+    /// The digits of each argument that is a constant number.
+    pub(super) constants: Vec<Option<Digits>>,
 }
 
 /// The type of the values `args` give: a list column's items, or the
@@ -138,7 +169,11 @@ impl Function for Across {
 
     fn data_type(&self, args: &[DataType]) -> Result<DataType> {
         let whole = all_whole(self.of.name(), args)?;
-        Ok(self.of.data_type(whole))
+        let items = item_types(args);
+        let exact = self
+            .of
+            .exact_type(items.iter().zip(self.constants.iter().copied()));
+        Ok(exact.unwrap_or_else(|| self.of.data_type(whole)))
     }
 
     fn eval(&self, args: &[ArrayRef], at: &Eval) -> Result<ArrayRef> {
@@ -157,6 +192,16 @@ impl Function for Across {
                     out.push(v.and_then(|v| self.of.of_whole(v)))
                 })?;
                 Arc::new(Int64Array::from(out))
+            }
+            t if exact::is_fixed(&t) => {
+                let mut out = Vec::with_capacity(at.rows);
+                each_row(
+                    args,
+                    at.rows,
+                    |x| exact::wide(x, &t),
+                    |v| out.push(v.and_then(|v| self.of.of_exact(v))),
+                )?;
+                exact::narrow(Decimal256Array::from(out), &t)?
             }
             _ => {
                 let mut out = Vec::with_capacity(at.rows);
@@ -195,7 +240,7 @@ pub(in crate::expr) fn list_parts(array: &ArrayRef) -> Option<(Vec<usize>, Array
 fn each_row<T: ArrowPrimitiveType>(
     args: &[ArrayRef],
     rows: usize,
-    to: fn(&ArrayRef) -> Result<PrimitiveArray<T>>,
+    to: impl Fn(&ArrayRef) -> Result<PrimitiveArray<T>>,
     mut f: impl FnMut(Option<&[T::Native]>),
 ) -> Result<()> {
     let mut values = Vec::new();
@@ -218,7 +263,7 @@ fn each_row<T: ArrowPrimitiveType>(
         }
         return Ok(());
     }
-    let columns = args.iter().map(to).collect::<Result<Vec<_>>>()?;
+    let columns = args.iter().map(&to).collect::<Result<Vec<_>>>()?;
     for i in 0..rows {
         values.clear();
         values.extend(columns.iter().filter(|c| c.is_valid(i)).map(|c| c.value(i)));

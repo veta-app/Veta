@@ -34,7 +34,7 @@ impl FormatDialog {
 
     pub fn view(&self, tokens: Tokens) -> Element<'_, FormatMessage> {
         let body = column![
-            text(tr("ST_DLG_FORMAT_TITLE")).size(20),
+            text(tr("ST_DLG_FORMAT_TITLE")).size(crate::fonts::scaled(20.0)),
             text(self.columns.join(", ")).color(tokens.muted_text),
             pick_list(TextOp::ALL.map(Labeled), Some(Labeled(self.op)), |op| {
                 FormatMessage::Op(op.0)

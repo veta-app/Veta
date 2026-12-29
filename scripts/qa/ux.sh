@@ -37,7 +37,12 @@ shot() { sleep 0.3; import -window root "$UX_OUT/$1.png"; echo "  $1.png"; }
 click() { xdotool mousemove "$1" "$2" click 1; sleep 0.6; }
 double() { xdotool mousemove "$1" "$2" click --repeat 2 --delay 80 1; sleep 0.6; }
 right() { xdotool mousemove "$1" "$2" click 3; sleep 0.6; }
-key() { xdotool key --delay 120 "$@"; sleep 0.6; }
+# F keys go by number (F1 is 67): with the keyboard definitions of newer
+# systems (Ubuntu 26.04) xdotool adds Alt to them by name.
+key() { local k keys=(); for k in "$@"; do
+    [[ "$k" =~ ^(.*\+)?F([1-9]|10)$ ]] && k="${BASH_REMATCH[1]}$((66 + BASH_REMATCH[2]))"
+    keys+=("$k"); done
+  xdotool key --delay 120 "${keys[@]}"; sleep 0.6; }
 type() { xdotool type --delay 60 "$1"; sleep 0.4; }
 wait_s() { sleep "$1"; }
 stop() { [[ -n "$pid" ]] && kill "$pid" 2>/dev/null; wait "$pid" 2>/dev/null || true; pid="";

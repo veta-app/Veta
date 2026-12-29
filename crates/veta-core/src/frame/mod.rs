@@ -67,8 +67,8 @@ pub fn read_parquet(path: impl AsRef<Path>, lazy: bool) -> Result<DataFrame> {
     DataFrame::new().read_parquet(path, lazy)
 }
 
-/// Reads a CSV file into a new frame (`CsvOptions::default()` guesses
-/// column types).
+/// Reads a CSV file into a new frame, every column as text:
+/// [`DataFrame::cast_columns`] gives them types.
 pub fn read_csv(path: impl AsRef<Path>, options: CsvOptions) -> Result<DataFrame> {
     DataFrame::new().read_csv(path, options)
 }
@@ -178,7 +178,7 @@ impl DataFrame {
         })
     }
 
-    /// Replaces the data with a CSV file's.
+    /// Replaces the data with a CSV file's, every column as text.
     pub fn read_csv(&self, path: impl AsRef<Path>, options: CsvOptions) -> Result<Self> {
         self.then(ReadCsv {
             path: path.as_ref().to_owned(),

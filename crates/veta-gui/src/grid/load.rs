@@ -144,10 +144,20 @@ impl GridView {
         }
         self.num_rows = num_rows;
         let before = self.selected;
-        self.selected = self.selected.and_then(|(r, c)| {
-            (self.num_rows > 0 && !self.columns.is_empty())
-                .then(|| (r.min(self.num_rows - 1), c.min(self.columns.len() - 1)))
-        });
+        let has_cells = self.num_rows > 0 && !self.columns.is_empty();
+        let (rows, columns) = (self.num_rows, self.columns.len());
+        self.selected = match (self.selected, has_cells) {
+            (Some((_, c)), false) => {
+                self.lost_column = Some(c);
+                None
+            }
+            (None, false) => None,
+            (Some((r, c)), true) => {
+                self.lost_column = None;
+                Some((r.min(rows - 1), c.min(columns - 1)))
+            }
+            (None, true) => self.lost_column.take().map(|c| (0, c.min(columns - 1))),
+        };
         if self.selected != before {
             self.set_item(None);
         }
@@ -253,6 +263,7 @@ impl GridView {
                 self.formatted = vec![false; batch.num_columns()];
                 self.batch = Some(batch);
                 self.error = None;
+                self.text_changes = self.text_changes.wrapping_add(1);
                 self.format_cells();
             }
             Err(e) => self.failed(e),
@@ -319,6 +330,7 @@ impl GridView {
         }
         match format_columns(batch, &new) {
             Ok(columns) => {
+                self.text_changes = self.text_changes.wrapping_add(1);
                 for (i, values) in new.iter().zip(columns) {
                     for (row, value) in self.cells.iter_mut().zip(values) {
                         row[*i] = value;
@@ -370,7 +382,13 @@ impl GridView {
                 // Out of step with the document; the next refresh fixes it.
                 return Ok(batch);
             };
-            fields.push(Field::new(format!("c{i}"), array.data_type().clone(), true));
+            // With what marks it as a UUID, if it is one.
+            let schema = batch.schema();
+            let marks = veta_core::display::field_at(schema.field(column.source), column.path())
+                .map(|f| f.metadata().clone())
+                .unwrap_or_default();
+            let field = Field::new(format!("c{i}"), array.data_type().clone(), true);
+            fields.push(field.with_metadata(marks));
             arrays.push(array);
         }
         let options = RecordBatchOptions::new().with_row_count(Some(batch.num_rows()));

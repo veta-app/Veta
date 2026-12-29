@@ -62,7 +62,7 @@ pub(super) fn display_columns(schema: &Schema, expanded: &BTreeSet<Vec<String>>)
             expandable: matches!(data_type, DataType::Struct(c) if !c.is_empty()),
             items: veta_core::values::node::NodeKind::of(data_type).is_container(),
             data_type: data_type.clone(),
-            type_name: type_name(data_type),
+            type_name: field_type_name(field),
             numeric: is_numeric(data_type),
             width: MIN_COLUMN_WIDTH,
             collapses,
@@ -391,6 +391,28 @@ impl<Message> Grid<'_, Message> {
             height: regions.m.row_height,
         };
         rect.intersection(&regions.body)
+    }
+
+    /// Where the menu key opens the context menu for `target`: under the
+    /// selected cell or column header, or at the table's corner when that
+    /// is out of sight.
+    pub(super) fn menu_anchor(&self, regions: &Regions, target: MenuTarget) -> Point {
+        let body = regions.body;
+        let column = match target {
+            MenuTarget::Column(_) => self.view.selected_display_columns().map(|c| c.start),
+            _ => None,
+        };
+        let header = self
+            .visible_columns(body)
+            .into_iter()
+            .find(|&(c, ..)| Some(c) == column)
+            .map(|(_, x, _)| Point::new(x.max(body.x), body.y));
+        let cell = || {
+            self.selected_cell_rect(regions)
+                .filter(|_| column.is_none())
+                .map(|r| Point::new(r.x, r.y + r.height))
+        };
+        header.or_else(cell).unwrap_or(body.position())
     }
 
     /// Where the editor goes: the selected cell, or for an item the part

@@ -9,6 +9,10 @@ use arrow::util::display::{ArrayFormatter, FormatOptions};
 
 use crate::error::Result;
 
+mod duration;
+pub use crate::values::uuid::{field_type_name, is_uuid, uuids_as_text};
+pub use duration::{duration_text, durations_as_text, parse_duration};
+
 /// How dates and timestamps are written: chrono `strftime` patterns
 /// (`%d/%m/%Y`); `None` keeps ISO 8601. Check a pattern with
 /// [`DateFormats::sample_date`] or [`DateFormats::sample_timestamp`] first.
@@ -75,16 +79,21 @@ pub fn format_batch_with(
 ) -> Result<Vec<Vec<Option<String>>>> {
     // Nulls inside nested values are written out.
     let options = formats.options();
-    let formatters = batch
+    let schema = batch.schema();
+    let columns = batch
         .columns()
+        .iter()
+        .zip(schema.fields())
+        .map(|(column, field)| durations_as_text(&uuids_as_text(field, column)))
+        .collect::<Vec<_>>();
+    let formatters = columns
         .iter()
         .map(|column| ArrayFormatter::try_new(column.as_ref(), &options))
         .collect::<std::result::Result<Vec<_>, _>>()?;
 
     Ok((0..batch.num_rows())
         .map(|row| {
-            batch
-                .columns()
+            columns
                 .iter()
                 .zip(&formatters)
                 .map(|(column, formatter)| {
@@ -297,6 +306,19 @@ pub fn field_array(
         let nulls = arrow::buffer::NullBuffer::union(parent.nulls(), child.nulls());
         let data = child.to_data().into_builder().nulls(nulls).build().ok()?;
         current = make_array(data);
+    }
+    Some(current)
+}
+
+/// The field at `path` (field names) inside `field`; itself for an empty
+/// path.
+pub fn field_at<'a>(field: &'a Field, path: &[String]) -> Option<&'a Field> {
+    let mut current = field;
+    for name in path {
+        let DataType::Struct(fields) = current.data_type() else {
+            return None;
+        };
+        current = fields.iter().find(|f| f.name() == name)?;
     }
     Some(current)
 }

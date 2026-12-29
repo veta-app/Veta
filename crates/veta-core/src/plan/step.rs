@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use arrow::array::{ArrayRef, UInt32Array};
 
-use arrow::datatypes::SchemaRef;
+use arrow::datatypes::{Schema, SchemaRef};
 use parquet::file::metadata::ParquetMetaData;
 
 use super::cells::CellView;
@@ -16,7 +16,6 @@ use super::progress::Progress;
 use super::rows::Selection;
 use super::store::Table;
 use crate::error::{Error, Result, invalid};
-use crate::files::convert::ImportReport;
 use crate::model::{FileInfo, FileMetadata, WriterSettings};
 use crate::recipe::Op;
 use crate::source::DataSource;
@@ -52,14 +51,32 @@ pub(crate) enum Effect {
     Later,
     /// The input, with these cells changed.
     Cells(CellView),
-    /// The input, with the columns of this table (same rows, same names)
-    /// in place of its own.
-    Patch(Arc<Table>),
+    /// Columns from the input or of this table (same rows): the new ones a
+    /// step computed whole, its `n`-th column being [`Col::New`]`(n)`.
+    Patch(Vec<Col>, Arc<Table>),
     /// The step doesn't fit its input: reading gives this error.
     Broken(Error),
     /// After a broken step: not planned, reading gives the broken step's
     /// error.
     Unplanned,
+}
+
+impl Effect {
+    /// The input, with the columns of `table` (same rows, same names) in
+    /// place of its own.
+    pub(crate) fn patch(input: &Schema, table: Arc<Table>) -> Self {
+        let kept = table.schema();
+        let map = input
+            .fields()
+            .iter()
+            .enumerate()
+            .map(|(i, field)| match kept.index_of(field.name()) {
+                Ok(n) => Col::New(n),
+                Err(_) => Col::Input(i),
+            })
+            .collect();
+        Self::Patch(map, table)
+    }
 }
 
 /// What steps are planned with.
@@ -86,8 +103,6 @@ pub(crate) struct FileSettings {
     pub(crate) writer: WriterSettings,
     /// The layout of the file read, for Parquet files.
     pub(crate) info: Option<FileInfo>,
-    /// What reading a CSV file found (values that didn't fit their type).
-    pub(crate) report: Option<ImportReport>,
     /// The Parquet file's footer, for statistics read without the data.
     pub(crate) footer: Option<Arc<ParquetMetaData>>,
 }
@@ -104,8 +119,14 @@ pub(crate) trait Step: fmt::Debug + Send + Sync {
     /// settings, for step lists and recipes.
     fn op(&self) -> Result<Op>;
 
-    /// For [`Effect::Derived`]: the new columns for input rows `rows`.
-    fn derive(&self, _input: &Arc<Node>, _rows: Range<usize>) -> Result<Vec<ArrayRef>> {
+    /// For [`Effect::Derived`]: the new columns `wanted` (as numbered in
+    /// [`Col::New`]) for input rows `rows`.
+    fn derive(
+        &self,
+        _input: &Arc<Node>,
+        _rows: Range<usize>,
+        _wanted: &[usize],
+    ) -> Result<Vec<ArrayRef>> {
         Err(invalid!(ComputeFirst))
     }
 
@@ -116,7 +137,7 @@ pub(crate) trait Step: fmt::Debug + Send + Sync {
     }
 
     /// For [`Effect::Later`]: how the output is read, once computed.
-    fn compute(&self, _input: &Arc<Node>, _context: &Context) -> Result<Effect> {
+    fn compute(self: Arc<Self>, _input: &Arc<Node>, _context: &Context) -> Result<Effect> {
         Err(invalid!(ComputeFirst))
     }
 }

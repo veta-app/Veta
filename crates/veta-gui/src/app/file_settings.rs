@@ -69,7 +69,18 @@ impl App {
                 if let Some(Dialog::Metadata { document, dialog }) = &mut self.dialog {
                     let id = *document;
                     let cancel = matches!(message, MetadataMessage::Cancel);
-                    if let Some(changes) = dialog.update(message) {
+                    if let Some(mut changes) = dialog.update(message) {
+                        // What is as it was is no change (#331).
+                        if let Some(doc) = self.workbook.get(id) {
+                            let columns = column_metadata(doc);
+                            let file = &doc.metadata().key_value;
+                            changes.retain(|change| match change {
+                                dialogs::MetadataChange::File(entries) => entries != file,
+                                dialogs::MetadataChange::Column { column, entries } => {
+                                    !columns.iter().any(|(c, old)| c == column && old == entries)
+                                }
+                            });
+                        }
                         let result = match self.workbook.get_mut(id) {
                             Some(doc) if !changes.is_empty() => {
                                 let metadata = changed_metadata(doc.metadata(), changes);
@@ -119,7 +130,12 @@ impl App {
                         schema
                             .fields()
                             .iter()
-                            .map(|f| (f.name().clone(), f.data_type().clone()))
+                            .map(|f| veta_core::io::LeafColumn {
+                                path: f.name().clone(),
+                                name: f.name().clone(),
+                                column: f.name().clone(),
+                                data_type: f.data_type().clone(),
+                            })
                             .collect()
                     });
                     self.dialog = Some(Dialog::Writer {

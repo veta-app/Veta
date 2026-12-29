@@ -1,17 +1,15 @@
 //! App tests: opening, saving, closing, import and export.
 
 use super::*;
+use crate::dialogs::TypesMessage;
 
-/// Imports a CSV file as the app's worker does.
-fn import_csv(
-    path: &Path,
-    options: veta_core::CsvOptions,
-) -> veta_core::Result<(Document, ImportReport)> {
-    crate::app::documents::import(path, &mut |_| true, |p| {
-        veta_core::DataFrame::new()
-            .with_progress(p)
-            .read_csv(path, options)
-    })
+/// Imports the CSV file at `path` as the app's worker does.
+fn import_csv(app: &mut App, path: &Path, source: ImportSource) {
+    let result = app
+        .import_job(path.to_owned(), source)
+        .run(&mut |_| true)
+        .map(Slot::new);
+    let _ = app.update(Message::Imported(path.to_owned(), result));
 }
 
 #[test]
@@ -30,6 +28,37 @@ fn opening_adds_and_focuses_tabs() {
 }
 
 #[test]
+fn files_opened_together_keep_their_order() {
+    let dir = TempDir::new();
+    let a = dir.join("a.parquet");
+    let b = dir.join("b.parquet");
+    fixtures::all_types(&a);
+    fixtures::mixed_settings(&b);
+    let mut app = app();
+    let _ = app.update(Message::FilesPicked(vec![a.clone(), b.clone()]));
+    // b is read first, then a: the tabs are still a, b, with b active.
+    for path in [&b, &a] {
+        let doc = Document::open(path).unwrap();
+        let _ = app.update(Message::Opened(path.clone(), Ok(Loaded::new(doc))));
+    }
+    let titles: Vec<_> = app
+        .tabs
+        .iter()
+        .map(|t| {
+            app.workbook
+                .get(t.id)
+                .unwrap()
+                .path()
+                .unwrap()
+                .to_path_buf()
+        })
+        .collect();
+    assert_eq!(titles, [a, b]);
+    assert_eq!(app.active, Some(app.tabs[1].id));
+    assert!(app.open_order.is_empty());
+}
+
+#[test]
 fn a_recent_file_that_is_gone_leaves_the_list() {
     let dir = TempDir::new();
     let a = dir.join("a.parquet");
@@ -43,7 +72,7 @@ fn a_recent_file_that_is_gone_leaves_the_list() {
     assert!(app.opening.is_empty());
     assert!(app.config.recent_files.is_empty());
     assert_eq!(app.errors.len(), 1);
-    assert!(app.errors[0].contains("a.parquet"));
+    assert!(app.errors[0].text.contains("a.parquet"));
 }
 
 #[test]
@@ -196,6 +225,30 @@ fn save_then_close() {
     assert_eq!(Document::open(&a).unwrap().num_rows(), 999);
 }
 
+/// What macOS asks before quitting (#372).
+#[test]
+fn quit_asks_while_something_is_unsaved() {
+    let dir = TempDir::new();
+    let path = dir.join("a.parquet");
+    fixtures::mixed_settings(&path);
+    let mut app = app_with(&[&path]);
+    let id = app.tabs[0].id;
+    assert!(!app.has_unsaved());
+    let first = GridEvent::SelectRows {
+        row: 0,
+        extend: false,
+    };
+    let _ = app.update(Message::Grid(id, first));
+    let _ = app.update(Message::Grid(id, GridEvent::DeleteRows));
+    assert!(app.has_unsaved());
+    let _ = app.update(Message::Quit);
+    assert!(matches!(app.dialog, Some(Dialog::ConfirmClose { document }) if document == id));
+    let _ = app.update(Message::CloseAnswer(CloseAnswer::Cancel));
+    assert!(app.has_unsaved() && app.closing.is_none(), "goes on");
+    let _ = app.update(Message::Action(Action::Undo));
+    assert!(!app.has_unsaved());
+}
+
 #[test]
 fn quitting_goes_through_every_modified_document() {
     let dir = TempDir::new();
@@ -238,20 +291,19 @@ fn import_csv_and_json_then_save_as_parquet() {
         panic!("CSV files ask how to read them");
     };
     // Semicolons were detected, so decimal commas are assumed.
-    let options = dialog.options();
-    assert_eq!((options.delimiter, options.decimal), (b';', ','));
-    let _ = app.update(Message::Import(ImportMessage::Type(
-        0,
-        dialogs::CastTarget::Text,
-    )));
+    assert_eq!(dialog.options().delimiter, b';');
+    assert_eq!(dialog.columns().options().decimal, ',');
+    let text = TypesMessage::Type(0, dialogs::CastTarget::Text);
+    let _ = app.update(Message::Import(ImportMessage::Columns(text)));
+    let Some(Dialog::Import(dialog)) = &app.dialog else {
+        panic!("import dialog");
+    };
+    let source = dialog.source();
     let _ = app.update(Message::Import(ImportMessage::Import));
     assert!(app.dialog.is_none());
     assert_eq!(app.opening, std::slice::from_ref(&csv));
     // The worker's result:
-    let mut options = options;
-    options.types = Some(vec![DataType::Utf8, DataType::Float64]);
-    let doc = import_csv(&csv, options).unwrap();
-    let _ = app.update(Message::Imported(csv.clone(), Ok(Slot::new(doc))));
+    import_csv(&mut app, &csv, source);
     let id = app.tabs[0].id;
     let doc = app.workbook.get(id).unwrap();
     assert_eq!(doc.title_or(""), "eu.csv");
@@ -271,6 +323,56 @@ fn import_csv_and_json_then_save_as_parquet() {
 }
 
 #[test]
+fn json_dates_are_asked_about_one_file_at_a_time() {
+    let dir = TempDir::new();
+    let file = |name: &str, text: &str| {
+        let path = dir.join(name);
+        std::fs::write(&path, text).unwrap();
+        path
+    };
+    let dated = file("dated.json", r#"[{"n": 1, "day": "2026-01-05"}]"#);
+    let csv = file("a.csv", "a\n1\n");
+    let plain = file("plain.json", r#"[{"day": "05/01/2026"}]"#);
+    let mut app = app();
+    let files = vec![dated.clone(), csv.clone(), plain.clone()];
+    let _ = app.update(Message::FilesPicked(files));
+    // A date in another format is text: nothing to ask.
+    assert_eq!(app.opening, [plain]);
+    let asked = |app: &App| match &app.dialog {
+        Some(Dialog::Import(dialog)) => Some((dialog.path.clone(), dialog.source())),
+        _ => None,
+    };
+    let (path, source) = asked(&app).unwrap();
+    let ImportSource::Json { casts } = &source else {
+        panic!("{source:?}")
+    };
+    assert_eq!((&path, casts.len()), (&dated, 1));
+    assert_eq!(casts[0].column, "day");
+    let _ = app.update(Message::Import(ImportMessage::Import));
+    assert!(app.opening.contains(&dated));
+    // Then the next one; cancelled, nothing is left to ask.
+    assert_eq!(asked(&app).unwrap().0, csv);
+    let _ = app.update(Message::Import(ImportMessage::Cancel));
+    assert!(app.dialog.is_none() && app.to_import.is_empty());
+
+    // Accepted, the dates are a step; without it they are the file's text.
+    import_csv(&mut app, &dated, source);
+    let doc = app.workbook.get(app.tabs[0].id).unwrap();
+    let types = |doc: &Document| -> Vec<String> {
+        let schema = doc.schema();
+        let types = schema.fields().iter().map(|f| f.data_type());
+        types.map(veta_core::display::type_name).collect()
+    };
+    assert_eq!(
+        (doc.steps().len(), types(doc)),
+        (1, vec!["int64".into(), "date".into()])
+    );
+    let _ = app.update(Message::Action(Action::Undo));
+    let doc = app.workbook.get(app.tabs[0].id).unwrap();
+    assert_eq!(types(doc), ["int64", "string"]);
+}
+
+#[test]
 fn csv_quote_and_custom_separator() {
     let dir = TempDir::new();
     let csv = dir.join("q.txt");
@@ -284,7 +386,8 @@ fn csv_quote_and_custom_separator() {
     );
     dialog.update(ImportMessage::Other("#".into()));
     dialog.update(ImportMessage::Quote(dialogs::Quote::Single));
-    let options = dialog.update(ImportMessage::Import).unwrap();
+    assert!(dialog.update(ImportMessage::Import).is_some());
+    let options = dialog.options();
     assert_eq!((options.delimiter, options.quote), (b'#', Some(b'\'')));
 }
 
@@ -295,20 +398,18 @@ fn import_reports_values_that_did_not_fit() {
     std::fs::write(&csv, "n\n1\nx\n").unwrap();
     let mut app = app();
     let _ = app.update(Message::ImportPicked(Some(csv.clone())));
-    let _ = app.update(Message::Import(ImportMessage::Type(
-        0,
-        dialogs::CastTarget::Int64,
-    )));
+    let integer = TypesMessage::Type(0, dialogs::CastTarget::Int64);
+    let _ = app.update(Message::Import(ImportMessage::Columns(integer)));
     let Some(Dialog::Import(dialog)) = &app.dialog else {
         panic!("import dialog");
     };
-    let options = dialog.options();
-    assert_eq!(options.on_error, veta_core::OnError::ErrorColumn);
-    let result = import_csv(&csv, options).map(Slot::new);
-    let _ = app.update(Message::Imported(csv, result));
+    let source = dialog.source();
+    import_csv(&mut app, &csv, source);
     assert_eq!(app.tabs.len(), 1);
-    assert!(app.errors[0].contains("n (1)"), "{:?}", app.errors);
+    assert!(app.errors[0].text.contains("n (1)"), "{:?}", app.errors);
     assert_eq!(app.tabs[0].grid.value(1, 1), Some(Some("x")));
+    // Counted already, not again by the app.
+    assert!(app.computing.is_none());
 }
 
 #[test]
@@ -322,6 +423,13 @@ fn export_dialog() {
     let _ = app.update(Message::Export(ExportMessage::Delimiter(
         dialogs::Delimiter::Semicolon,
     )));
+    // A date format that can't be written is refused in the dialog.
+    let _ = app.update(Message::Export(ExportMessage::DateFormat("%Q".into())));
+    let _ = app.update(Message::Export(ExportMessage::Export));
+    assert!(matches!(app.dialog, Some(Dialog::Export { .. })));
+    let _ = app.update(Message::Export(ExportMessage::DateFormat(
+        "%d/%m/%Y".into(),
+    )));
     let Some(Dialog::Export { dialog, .. }) = &app.dialog else {
         panic!("export asks for a format");
     };
@@ -330,6 +438,7 @@ fn export_dialog() {
         veta_core::convert::ExportFormat::Csv(veta_core::convert::CsvExportOptions {
             delimiter: b';',
             decimal: ',',
+            date_format: Some("%d/%m/%Y".into()),
             ..Default::default()
         })
     );
@@ -410,22 +519,37 @@ fn new_file_takes_columns_and_rows() {
             document: id,
             target: MenuTarget::Blank,
             position: iced::Point::ORIGIN,
+            chosen: None,
         });
     };
+    // The table says why it is empty (#350, #367).
+    let empty = |app: &App| app.tab(id).unwrap().grid.empty_text();
+    assert_eq!(empty(&app), Some("ST_GRID_NO_COLUMNS"));
     blank(&mut app);
     let _ = app.update(Message::Menu(MenuItem::AddColumn));
     let _ = app.update(Message::Step(StepMessage::Column(ColumnMessage::Name(
         "a".into(),
     ))));
     let _ = app.update(Message::Step(StepMessage::Column(ColumnMessage::Submit)));
-    blank(&mut app);
-    let _ = app.update(Message::Menu(MenuItem::AddRow));
+    assert_eq!(empty(&app), Some("ST_GRID_NO_ROWS"));
+    // Ctrl++ adds the first row; the menu, the second.
+    let _ = app.update(Message::Grid(id, GridEvent::InsertRows));
+    assert_eq!(empty(&app), None);
     blank(&mut app);
     let _ = app.update(Message::Menu(MenuItem::AddRow));
     let doc = app.workbook.get(id).unwrap();
     assert_eq!((doc.num_rows(), doc.num_columns()), (2, 1));
     assert_eq!(app.selected_rows(id), Some(1..2));
     assert!(doc.path().is_none(), "Save asks for a path");
+
+    let _ = app.update(Message::Action(Action::FilterRows));
+    let _ = app.update(Message::Step(StepMessage::Filter(FilterMessage::Value(
+        0,
+        "z".into(),
+    ))));
+    let _ = app.update(Message::Step(StepMessage::Filter(FilterMessage::Apply)));
+    finish_filter(&mut app, id);
+    assert_eq!(empty(&app), Some("ST_GRID_NO_MATCH"));
 }
 
 #[test]

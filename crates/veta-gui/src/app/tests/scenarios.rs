@@ -4,18 +4,21 @@
 //! app does on other threads (steps, statistics, saving) is run in place
 //! after each command. See `veta_testkit::scenario` for the file format.
 //!
-//! Commands (rows count from 1, as on screen; columns by name):
+//! Commands (rows and steps count from 0, as on screen; columns by name):
 //! - `open FILE…`: open files as tabs, as from the file manager (Parquet,
 //!   or JSON and JSON lines, imported; CSV goes through `import`).
 //! - `show [FIRST-LAST]`: the table of the active tab (rows in sight, at
 //!   most 15, or the rows given).
 //! - `status`: title, row count, banners, the cell editor's error.
-//! - `steps`: the applied steps as the Steps pane names them.
+//! - `steps`: the applied steps as the Steps pane names them, with what
+//!   those open there list.
 //! - `select ROW COLUMN`, `rows FIRST[-LAST]`, `columns FIRST[-LAST]`:
 //!   click a cell, row numbers or column headers.
 //! - `type TEXT`: start typing in the selected cell; `key NAME`: Enter,
 //!   Escape, Delete, Backspace, F2, Up, Down, Left, Right, Home,
-//!   End, Ctrl+Z, Ctrl+Y, Ctrl+- (delete rows), Ctrl++ (insert rows), …
+//!   End, Ctrl+Z, Ctrl+Y, Ctrl+- (delete rows), Ctrl++ (insert rows),
+//!   Ctrl+Space and Shift+Space (select the column or row), Shift+F10
+//!   (the menu, which Up, Down, Home, End and Enter then work), …
 //! - `click ACTION`: a ribbon button (`SortAscending`, `Undo`, …); fails
 //!   if the button is greyed out.
 //! - `fill [N] FIELD [VALUE…]`: set a field of the open dialog (of its
@@ -29,8 +32,8 @@
 //!   which also runs the import (values that didn't fit are its output).
 //! - `clear-filter`: the filter bar's Clear.
 //! - `remove-step N`, `move-step N M`, `edit-step N`: the Steps pane's
-//!   buttons (steps from 1); `preview-step N`: click step N to see the data
-//!   after it (0: the source); `confirm yes|no`: answer its question.
+//!   buttons; `preview-step N|source`: click step N to see the data
+//!   after it, or the source; `confirm yes|no`: answer its question.
 //! - `expand COLUMN`, `collapse COLUMN`: show a struct's fields as
 //!   sub-columns (view only), or fold them back (COLUMN: a sub-column).
 //! - `cell`: the selected cell's text, as the formula bar shows it.
@@ -42,8 +45,8 @@
 //! - In the Metadata dialog: `fill scope N` (0 the file, N column N),
 //!   `fill N key K`, `fill N value V`, `fill add`, `fill N remove`. In
 //!   Writer Settings: `fill version V1|V2`, `fill row-group N`, and
-//!   `fill [N] compression|dictionary|statistics|bloom|encoding VALUE`
-//!   (column N, or without N the defaults for new columns).
+//!   `fill [N|all] compression|dictionary|statistics|bloom|encoding VALUE`
+//!   (column N, every column, or without either the defaults for new ones).
 //! - `save-recipe FILE`, `load-recipe FILE`; `recipe replace|append|cancel`
 //!   answers whether a loaded recipe replaces the steps; `cat FILE` prints a
 //!   file.
@@ -67,11 +70,11 @@
 
 use super::*;
 use crate::dialogs::{
-    CastMessage, CastTarget, CollectMessage, ColumnMessage, CombineMessage, CustomMessage,
-    DecimalMark, Delimiter, Direction, FilterMessage, FormatMessage, ImportMessage, Matching,
-    MergeMessage, Nulls, Quote, ReplaceMessage, RowPlace, RowsMessage, ScopeChoice, Separator,
-    SortMessage, SplitKeep, SplitMessage, SplitMode, TypeChoice, TypeOption, TypeStep,
-    WriterMessage,
+    CastDialog, CastMessage, CastTarget, CollectMessage, ColumnMessage, CombineMessage,
+    CustomMessage, DecimalMark, Delimiter, Direction, FilterMessage, FormatMessage, ImportMessage,
+    Matching, MergeMessage, Nulls, Quote, ReplaceDialog, ReplaceMessage, RowPlace, RowsMessage,
+    ScopeChoice, Separator, SortMessage, SplitKeep, SplitMessage, SplitMode, TypeChoice,
+    TypeOption, TypeStep, TypesMessage, WriterLine, WriterMessage,
 };
 use crate::document::FilterOp;
 use std::fmt::Write as _;
@@ -120,7 +123,14 @@ fn run_dir(name: &str) {
                     } else {
                         Outcome {
                             failed: true,
-                            output: format!("{output}{}", new_errors.join("\n")),
+                            output: format!(
+                                "{output}{}",
+                                new_errors
+                                    .iter()
+                                    .map(|e| e.text.as_str())
+                                    .collect::<Vec<_>>()
+                                    .join("\n")
+                            ),
                         }
                     }
                 }
@@ -144,11 +154,11 @@ fn command_words(command: &str) -> Vec<String> {
         "fill" => {
             let mut words = vec![name.to_string()];
             let mut rest = rest;
-            // [N] FIELD, then the value.
+            // [N|all] FIELD, then the value.
             while let Some(word) = rest.split(' ').next().filter(|w| !w.is_empty()) {
                 words.push(word.into());
                 rest = rest[word.len()..].trim_start();
-                if word.parse::<usize>().is_err() {
+                if word.parse::<usize>().is_err() && word != "all" {
                     break;
                 }
             }
@@ -177,17 +187,19 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
                     app.active = Some(id);
                     continue;
                 }
-                // JSON is imported, as the app does (CSV goes through the
-                // Import dialog: `import`).
+                // JSON is imported, as the app does: in the background, or
+                // through the Import dialog if it has something to ask (as
+                // CSV: `import`).
                 let json = veta_core::convert::ImportFormat::from_path(&path)
                     == Some(veta_core::convert::ImportFormat::Json);
+                if json && ImportDialog::new(path.clone()).asks() {
+                    let _ = app.update(Message::FilesPicked(vec![path]));
+                    continue;
+                }
                 let result = if json {
-                    crate::app::documents::import(&path, &mut |_| true, |p| {
-                        veta_core::DataFrame::new()
-                            .with_progress(p)
-                            .read_json(&path)
-                    })
-                    .map(|(doc, _)| Loaded::new(doc))
+                    app.import_job(path.clone(), ImportSource::Json { casts: Vec::new() })
+                        .run(&mut |_| true)
+                        .map(|(doc, _)| Loaded::new(doc))
                 } else {
                     Document::open(&path).map(Loaded::new)
                 };
@@ -208,23 +220,20 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
         }
         "status" => Ok(status(app)),
         "steps" => {
-            let doc = active_doc(app)?;
-            Ok(doc
-                .steps()
-                .iter()
-                .enumerate()
-                .map(|(i, op)| {
-                    // As the Steps pane names them: filters as conditions.
-                    let name = match op {
-                        veta_core::recipe::Op::Filter { condition } => doc
-                            .schema_at(i)
-                            .map(|schema| crate::i18n::model::filter_name(condition, &schema))
-                            .unwrap_or_else(|| crate::i18n::model::step_name(op)),
-                        _ => crate::i18n::model::step_name(op),
-                    };
-                    format!("{}. {name}\n", i + 1)
-                })
-                .collect())
+            let (doc, tab) = (active_doc(app)?, active_tab(app)?);
+            let mut out = String::new();
+            for (i, op) in doc.steps().iter().enumerate() {
+                // As the Steps pane names them.
+                let name = crate::i18n::model::step_name_in(doc, i, op);
+                let _ = writeln!(out, "{i}. {name}");
+                let details = crate::panes::step_details(op);
+                if let Some((lines, _)) = details.filter(|_| tab.expanded_steps.contains(&i)) {
+                    lines.iter().for_each(|line| {
+                        let _ = writeln!(out, "   {line}");
+                    });
+                }
+            }
+            Ok(out)
         }
         "select" => {
             let row = number(arg(1)?)?;
@@ -320,7 +329,10 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
         }
         "preview-step" => {
             let id = app.active.ok_or("no file open")?;
-            let level = arg(1)?.parse::<usize>().map_err(|e| e.to_string())?;
+            let level = match arg(1)? {
+                "source" => 0,
+                n => number(n)? + 1,
+            };
             let _ = app.update(Message::PreviewStep(id, level));
             Ok(String::new())
         }
@@ -392,7 +404,11 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
             let position = iced::Point::ORIGIN;
             let _ = app.update(Message::Grid(
                 id,
-                GridEvent::ContextMenu { target, position },
+                GridEvent::ContextMenu {
+                    target,
+                    position,
+                    by_key: false,
+                },
             ));
             let _ = app.update(Message::Menu(item));
             Ok(String::new())
@@ -508,15 +524,12 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
             let Some(Dialog::Import(dialog)) = &app.dialog else {
                 unreachable!()
             };
-            let (path, options) = (dialog.path.clone(), dialog.options());
+            let (path, source) = (dialog.path.clone(), dialog.source());
             let _ = app.update(Message::Import(ImportMessage::Import));
             if app.opening.contains(&path) {
                 // The worker's part, in place.
-                let result = crate::app::documents::import(&path, &mut |_| true, |p| {
-                    veta_core::DataFrame::new()
-                        .with_progress(p)
-                        .read_csv(&path, options)
-                });
+                let job = app.import_job(path.clone(), source);
+                let result = job.run(&mut |_| true);
                 let transfer = app.transfers.last().map(|t| t.id);
                 let _ = app.update(Message::Imported(path, result.map(Slot::new)));
                 if let Some(transfer) = transfer {
@@ -537,6 +550,7 @@ fn run(app: &mut App, dir: &Path, words: &[String]) -> Result<String, String> {
                         "SortDialog" => StepMessage::Sort(SortMessage::Apply),
                         "ReplaceDialog" => StepMessage::Replace(ReplaceMessage::Apply),
                         "CastDialog" => StepMessage::Cast(CastMessage::Apply),
+                        "TypesDialog" => StepMessage::Types(TypesMessage::Apply),
                         "ColumnDialog" => StepMessage::Column(ColumnMessage::Submit),
                         "CustomDialog" => StepMessage::Custom(CustomMessage::Apply),
                         "FormatDialog" => StepMessage::Format(FormatMessage::Apply),
@@ -603,15 +617,28 @@ fn grid(app: &mut App, event: GridEvent) -> Result<String, String> {
     Ok(String::new())
 }
 
-/// A row number from 1, as an index.
+/// `fill [N] FIELD VALUE` for the types of a table's columns: in the Import
+/// dialog and in that of the step.
+fn types_field(field: &str, n: usize, value: String) -> Result<TypesMessage, String> {
+    Ok(match field {
+        // `fill N type T`: column N's type.
+        "type" => TypesMessage::Type(n, pick(&CastTarget::ALL, &value)?),
+        "decimal" => TypesMessage::Decimal(pick(&DecimalMark::ALL, &value)?),
+        "date-format" => TypesMessage::DateFormat(value),
+        "on-error" => TypesMessage::OnError(pick(&OnError::ALL, &value)?),
+        _ => return Err(format!("fill: no field {field:?} in this dialog")),
+    })
+}
+
+/// A row or step number (from 0).
 fn number(text: &str) -> Result<usize, String> {
     match text.parse::<usize>() {
-        Ok(n) if n > 0 => Ok(n - 1),
-        _ => Err(format!("not a row number: {text}")),
+        Ok(n) => Ok(n),
+        Err(_) => Err(format!("not a row number: {text}")),
     }
 }
 
-/// `5` or `2-7` (from 1, both included) as indices.
+/// `5` or `2-7` (both included) as indices.
 fn rows(text: &str) -> Result<std::ops::Range<usize>, String> {
     match text.split_once('-') {
         Some((a, b)) => Ok(number(a)?..number(b)? + 1),
@@ -634,7 +661,41 @@ fn column(app: &App, name: &str) -> Result<usize, String> {
 fn key(app: &mut App, name: &str) -> Result<String, String> {
     let nav = |nav| GridEvent::Navigate(nav);
     let editing = app.edit.is_some();
+    // Keys for the open context menu.
+    if app.menu.is_some() {
+        let menu = match name {
+            "Down" => Some(MenuKey::Next),
+            "Up" => Some(MenuKey::Previous),
+            "Home" => Some(MenuKey::First),
+            "End" => Some(MenuKey::Last),
+            "Enter" => Some(MenuKey::Choose),
+            _ => None,
+        };
+        if let Some(key) = menu {
+            return grid(app, GridEvent::Menu(key));
+        }
+    }
     let message = match name {
+        "Shift+F10" => {
+            let target = active_tab(app)?.grid.menu_target();
+            let event = GridEvent::ContextMenu {
+                target,
+                position: iced::Point::ORIGIN,
+                by_key: true,
+            };
+            return grid(app, event);
+        }
+        "Ctrl+Space" | "Shift+Space" => {
+            let (row, _) = active_tab(app)?.grid.selected().ok_or("nothing selected")?;
+            let extend = false;
+            let columns = active_tab(app)?.grid.selected_display_columns();
+            let column = columns.ok_or("nothing selected")?.start;
+            let event = match name {
+                "Ctrl+Space" => GridEvent::SelectColumns { column, extend },
+                _ => GridEvent::SelectRows { row, extend },
+            };
+            return grid(app, event);
+        }
         "Enter" if editing => Message::CommitEdit,
         "Enter" => {
             return grid(app, GridEvent::StartEdit { initial: None });
@@ -693,8 +754,16 @@ fn fill(app: &mut App, words: &[String]) -> Result<String, String> {
         Some(n) if n > 0 => (n - 1, &words[1..], true),
         _ => (0, words, false),
     };
-    // Writer settings: column N, or without N the defaults for new columns.
-    let column = given.then_some(n);
+    // Writer settings: column N, `all` of them, or else the defaults for
+    // new columns.
+    let all = words.first().is_some_and(|w| w == "all")
+        && matches!(app.dialog, Some(Dialog::Writer { .. }));
+    let words = &words[usize::from(all)..];
+    let line = match (all, given) {
+        (true, _) => WriterLine::All,
+        (_, true) => WriterLine::Column(n),
+        _ => WriterLine::New,
+    };
     let field = words.first().ok_or("fill: which field?")?.as_str();
     // `\s` for a space where spaces matter (they are trimmed otherwise).
     let value = words[1.min(words.len())..].join(" ").replace("\\s", " ");
@@ -718,17 +787,7 @@ fn fill(app: &mut App, words: &[String]) -> Result<String, String> {
             "other" => ImportMessage::Other(value),
             "quote" => ImportMessage::Quote(pick(&Quote::ALL, &value)?),
             "header" => ImportMessage::Header(flag()?),
-            "decimal" => {
-                ImportMessage::Decimal(pick(&[DecimalMark::Dot, DecimalMark::Comma], &value)?)
-            }
-            // `fill N type T`: column N's type.
-            "type" => ImportMessage::Type(n, pick(&CastTarget::ALL, &value)?),
-            "date-format" => ImportMessage::DateFormat(value),
-            "on-error" => ImportMessage::OnError(pick(
-                &[OnError::Null, OnError::Fail, OnError::ErrorColumn],
-                &value,
-            )?),
-            _ => return Err(format!("fill: no field {field:?} in the import dialog")),
+            _ => ImportMessage::Columns(types_field(field, n, value)?),
         }),
         Some(Dialog::Rows { .. }) => Message::Rows(match field {
             "count" => RowsMessage::Count(value),
@@ -752,14 +811,14 @@ fn fill(app: &mut App, words: &[String]) -> Result<String, String> {
             "remove" => MetadataMessage::Remove(n),
             _ => return Err(format!("fill: no field {field:?} in the metadata dialog")),
         }),
-        // `fill [N] FIELD VALUE`: column N's setting, or without N the
-        // defaults for new columns (compression, dictionary, statistics).
+        // `fill [N|all] FIELD VALUE`: column N's setting, every column's, or
+        // the defaults for new columns (compression, dictionary, statistics).
         Some(Dialog::Writer { .. }) => Message::Writer(match field {
             "version" => {
                 WriterMessage::Version(pick(&[FormatVersion::V1, FormatVersion::V2], &value)?)
             }
             "row-group" => WriterMessage::RowGroup(value),
-            "compression" => WriterMessage::Compression(column, compression(&value)?),
+            "compression" => WriterMessage::Compression(line, compression(&value)?),
             "encoding" => WriterMessage::Encoding(
                 n,
                 pick(
@@ -774,9 +833,9 @@ fn fill(app: &mut App, words: &[String]) -> Result<String, String> {
                     &value,
                 )?,
             ),
-            "dictionary" => WriterMessage::Dictionary(column, flag()?),
+            "dictionary" => WriterMessage::Dictionary(line, flag()?),
             "statistics" => WriterMessage::Statistics(
-                column,
+                line,
                 pick(
                     &[
                         StatisticsLevel::None,
@@ -786,7 +845,7 @@ fn fill(app: &mut App, words: &[String]) -> Result<String, String> {
                     &value,
                 )?,
             ),
-            "bloom" => WriterMessage::Bloom(column, flag()?),
+            "bloom" => WriterMessage::Bloom(line, flag()?),
             _ => return Err(format!("fill: no field {field:?} in the writer dialog")),
         }),
         Some(Dialog::Step { dialog, .. }) => {
@@ -823,8 +882,10 @@ fn fill(app: &mut App, words: &[String]) -> Result<String, String> {
                     "find-null" => ReplaceMessage::FindNull(flag()?),
                     "with-null" => ReplaceMessage::WithNull(flag()?),
                     "whole-cell" => ReplaceMessage::WholeCell(flag()?),
+                    "match-case" => ReplaceMessage::CaseSensitive(flag()?),
                     _ => return Err(unknown()),
                 }),
+                "TypesDialog" => StepMessage::Types(types_field(field, n, value)?),
                 "CastDialog" => StepMessage::Cast(match field {
                     "type" => CastMessage::Type(pick(&CastTarget::ALL, &value)?),
                     "other" => CastMessage::Other(value),
@@ -1094,7 +1155,7 @@ fn show(app: &App, range: Option<std::ops::Range<usize>>) -> Result<String, Stri
             .collect(),
     ];
     for r in range.start..range.end.min(num_rows) {
-        let mut line = vec![(r + 1).to_string()];
+        let mut line = vec![r.to_string()];
         for c in 0..columns.len() {
             let text = match tab.grid.value(r, c) {
                 Some(Some(t)) => t.to_string(),
@@ -1161,8 +1222,8 @@ fn status(app: &App) -> String {
         );
         // What the Steps pane marks: the step that stopped the others.
         if let crate::document::Status::Broken { step, error } = doc.status() {
-            let _ = step;
-            let _ = writeln!(out, "broken: {}", crate::i18n::errors::error_text(&error));
+            let error = crate::i18n::errors::error_text(&error);
+            let _ = writeln!(out, "broken step {step}: {error}");
         }
     }
     if let Ok(tab) = active_tab(app)
@@ -1174,25 +1235,53 @@ fn status(app: &App) -> String {
     }
     if let Some(Dialog::Import(dialog)) = &app.dialog {
         // How the dialog will read the file, as it guessed or was told.
-        let o = dialog.options();
-        let types: Vec<String> = o
-            .types
-            .unwrap_or_default()
-            .iter()
-            .map(veta_core::display::type_name)
-            .collect();
-        let _ = writeln!(
-            out,
-            "import: delimiter {:?}, decimal {:?}, header {}, dates {}, types {}",
-            o.delimiter as char,
-            o.decimal,
-            o.header,
-            o.date_format.as_deref().unwrap_or("ISO"),
-            types.join(", ")
-        );
+        let choices = dialog.columns().choices();
+        let _ = match dialog.source() {
+            ImportSource::Csv { options: o, .. } => writeln!(
+                out,
+                "import: delimiter {:?}, header {}, {choices}",
+                o.delimiter as char, o.header,
+            ),
+            ImportSource::Json { .. } => writeln!(out, "import: {choices}"),
+        };
+    }
+    if let Some(menu) = &app.menu {
+        let sections = app.menu_sections(menu);
+        let mut entries = sections.iter().flat_map(|(_, entries)| entries);
+        let chosen = menu.chosen.and_then(|i| entries.nth(i));
+        let label = chosen.map_or("", |(_, label, ..)| label);
+        let _ = writeln!(out, "menu: {label}");
     }
     if let Some(dialog) = &app.dialog {
         let _ = writeln!(out, "dialog: {}", dialog.name());
+        if let Dialog::ConfirmStep {
+            document, breaks, ..
+        } = dialog
+        {
+            let question = app.confirm_step_text(*document, breaks.as_deref());
+            let _ = writeln!(out, "question: {question}");
+        }
+        // What Data Type and Replace Values start from and preview.
+        if let Dialog::Step { dialog, .. } = dialog {
+            if let Some(cast) = dialog.as_any().downcast_ref::<CastDialog>() {
+                let _ = writeln!(out, "cast: {}", cast.choices());
+                let _ = writeln!(out, "preview: {}", cast.summary());
+            }
+            if let Some(types) = dialog.as_any().downcast_ref::<TypesDialog>() {
+                let _ = writeln!(out, "columns: {}", types.choices());
+            }
+            if let Some(replace) = dialog.as_any().downcast_ref::<ReplaceDialog>()
+                && let Some(summary) = replace.summary()
+            {
+                let _ = writeln!(out, "preview: {summary}");
+            }
+            if let Some(split) = dialog.as_any().downcast_ref::<SplitDialog>() {
+                let _ = writeln!(out, "preview: {}", split.preview());
+            }
+            if let Some(merge) = dialog.as_any().downcast_ref::<MergeDialog>() {
+                let _ = writeln!(out, "preview: {}", merge.preview());
+            }
+        }
         // Step dialogs show their errors in a line of their own.
         let text = format!("{dialog:?}");
         if let Some(start) = text.find("error: Some(\"") {
@@ -1208,8 +1297,9 @@ fn status(app: &App) -> String {
             let _ = writeln!(out, "editor error: {error}");
         }
     }
-    for error in &app.errors {
-        let _ = writeln!(out, "error: {error}");
+    for banner in &app.errors {
+        let kind = if banner.warning { "warning" } else { "error" };
+        let _ = writeln!(out, "{kind}: {banner}");
     }
     if let Some(notice) = &app.notice {
         let _ = writeln!(out, "notice: {notice}");

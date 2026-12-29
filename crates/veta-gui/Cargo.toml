@@ -23,6 +23,12 @@ rustls.workspace = true
 [target.'cfg(windows)'.dependencies]
 uds_windows.workspace = true
 
+# Decisions 143 and 148: files opened from Finder, and Quit
+# (`platform/macos_finder.rs`). winit and rfd already build both.
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2.workspace = true
+objc2-foundation.workspace = true
+
 [dev-dependencies]
 veta-testkit.workspace = true
 

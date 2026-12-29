@@ -14,21 +14,28 @@ use crate::Error;
 pub enum MetaCommand {
     /// List all key/value metadata.
     List {
+        /// The Parquet file.
         file: PathBuf,
         #[command(flatten)]
         scope: Scope,
     },
     /// Print one value.
     Get {
+        /// The Parquet file.
         file: PathBuf,
+        /// The metadata key.
         key: String,
         #[command(flatten)]
         scope: Scope,
     },
     /// Set a value, adding the key if needed.
     Set {
+        /// The Parquet file.
         file: PathBuf,
+        /// The metadata key.
         key: String,
+        /// The new value.
+        #[arg(allow_hyphen_values = true)]
         value: String,
         #[command(flatten)]
         scope: Scope,
@@ -37,7 +44,9 @@ pub enum MetaCommand {
     },
     /// Remove a key.
     Remove {
+        /// The Parquet file.
         file: PathBuf,
+        /// The metadata key.
         key: String,
         #[command(flatten)]
         scope: Scope,
@@ -98,16 +107,20 @@ pub enum FormatArg {
 /// Options of `veta-cli writer-settings`.
 #[derive(Debug, Clone, PartialEq, Eq, Args)]
 pub struct WriterArgs {
+    /// The Parquet file.
     pub file: PathBuf,
-    /// Columns to change (repeatable). Without it, column options apply to
-    /// every column and to new columns.
+    /// Columns to change (repeatable): a column, for all its leaves, or one
+    /// leaf as `writer-settings` lists them (`orders[].qty`). Without it,
+    /// column options apply to every column and to new columns.
     #[arg(long = "column", value_name = "NAME")]
     pub columns: Vec<String>,
     #[arg(long)]
     pub compression: Option<CompressionArg>,
-    /// Compression level (gzip 0-10, brotli 0-11, zstd 1-22).
+    /// Compression level (gzip 0-9, brotli 0-11, zstd 1-22).
     #[arg(long)]
     pub level: Option<i32>,
+    /// Encoding of the values; one other than plain turns the dictionary
+    /// off (the dictionary replaces it).
     #[arg(long)]
     pub encoding: Option<EncodingArg>,
     #[arg(long)]
@@ -143,7 +156,13 @@ pub fn meta(command: MetaCommand, out: &mut impl Write) -> Result<(), Error> {
         MetaCommand::List { file, scope } => {
             let doc = crate::open(&file)?;
             for kv in metadata_of(&doc, &scope)? {
-                writeln!(out, "{} = {}", kv.key, kv.value.as_deref().unwrap_or(""))?;
+                let value = kv.value.as_deref().unwrap_or("");
+                // The writer's encoded schema, not the user's: shortened (#309).
+                let value = match kv.key == veta_core::io::ARROW_SCHEMA_KEY {
+                    true => veta_fmt::abbreviate(value, 80),
+                    false => value.to_owned(),
+                };
+                writeln!(out, "{} = {value}", kv.key)?;
             }
             Ok(())
         }
@@ -247,6 +266,27 @@ pub fn writer_settings(args: WriterArgs, out: &mut impl Write) -> Result<(), Err
         .compression
         .map(|c| compression(c, args.level))
         .transpose()?;
+    if let Some(c) = compression
+        && let (Some(level), Some(range)) = (c.level(), c.level_range())
+        && !range.contains(&level)
+    {
+        return Err(Error::Usage(format!(
+            "{} compression level must be {}-{}",
+            c.with_level(None),
+            range.start(),
+            range.end()
+        )));
+    }
+    // An encoding is used only without the dictionary (#310).
+    let encoded = args
+        .encoding
+        .is_some_and(|e| encoding(e) != Encoding::Plain);
+    if encoded && args.dictionary == Some(Toggle::On) {
+        return Err(Error::Usage(
+            "an encoding other than plain needs the dictionary off".into(),
+        ));
+    }
+
     let output = args.output.clone();
     edit(&args.file.clone(), &output, out, |doc| {
         let schema = doc.schema();
@@ -260,28 +300,47 @@ pub fn writer_settings(args: WriterArgs, out: &mut impl Write) -> Result<(), Err
                 FormatArg::V2 => FormatVersion::V2,
             };
         }
-        let targets: Vec<String> = if args.columns.is_empty() {
-            schema.fields().iter().map(|f| f.name().clone()).collect()
-        } else {
-            args.columns.clone()
-        };
+        // A column name stands for all its leaves; a leaf by its shown name
+        // (`orders[].qty`) or its Parquet path (#347).
+        let leaves = veta_core::io::leaf_columns(&schema)?;
+        let mut targets = Vec::new();
+        for name in &args.columns {
+            let matching: Vec<_> = leaves
+                .iter()
+                .filter(|l| &l.column == name || &l.name == name || &l.path == name)
+                .collect();
+            if matching.is_empty() {
+                return Err(Error::Usage(format!("no column named {name:?}")));
+            }
+            targets.extend(matching);
+        }
+        if args.columns.is_empty() {
+            targets = leaves.iter().collect();
+        }
         let encoding = args.encoding.map(encoding);
-        for name in &targets {
-            let field = schema
-                .field_with_name(name)
-                .map_err(|_| Error::Usage(format!("no column named {name:?}")))?;
-            let mut column = *settings.column(name);
+        // Leaves an encoding doesn't fit keep theirs, unless none fits.
+        if let Some(e) = encoding
+            && !args.columns.is_empty()
+            && !targets
+                .iter()
+                .any(|l| Encoding::choices_for(&l.data_type).contains(&e))
+        {
+            return Err(Error::Usage(format!(
+                "{e} encoding does not apply to column {}",
+                args.columns.join(", ")
+            )));
+        }
+        for leaf in targets {
+            let path = &leaf.path;
+            let mut column = *settings.column(path);
             if let Some(c) = compression {
                 column.compression = c;
             }
-            if let Some(e) = encoding {
-                if Encoding::choices_for(field.data_type()).contains(&e) {
-                    column.encoding = e;
-                } else if !args.columns.is_empty() {
-                    return Err(Error::Usage(format!(
-                        "{e} encoding does not apply to column {name}"
-                    )));
-                }
+            if let Some(e) = encoding
+                && Encoding::choices_for(&leaf.data_type).contains(&e)
+            {
+                column.encoding = e;
+                column.dictionary &= e == Encoding::Plain;
             }
             if let Some(d) = args.dictionary {
                 column.dictionary = d == Toggle::On;
@@ -292,9 +351,9 @@ pub fn writer_settings(args: WriterArgs, out: &mut impl Write) -> Result<(), Err
             if let Some(b) = args.bloom_filter {
                 column.bloom_filter = b == Toggle::On;
             }
-            match settings.columns.iter_mut().find(|(p, _)| p == name) {
+            match settings.columns.iter_mut().find(|(p, _)| p == path) {
                 Some((_, existing)) => *existing = column,
-                None => settings.columns.push((name.clone(), column)),
+                None => settings.columns.push((path.clone(), column)),
             }
         }
         if args.columns.is_empty() {

@@ -21,17 +21,17 @@ column │ type    │     count │   nulls │ distinct │ min │ max    │
 amount │ float64 │ 148453608 │ 1546392 │   100000 │ 0.0 │ 999.99 │ 499.995 │ 288.6751 │ 250 │    500 │ 750
 
 $ stats big.parquet --column day --memory 256M
-column │ type │     count │ nulls │ distinct │ min        │ max        │      mean │  std dev │    q1 │ median │    q3
-───────┼──────┼───────────┼───────┼──────────┼────────────┼────────────┼───────────┼──────────┼───────┼────────┼──────
-day    │ date │ 150000000 │     0 │     1826 │ 2020-01-01 │ 2024-12-30 │ 19174.498 │ 527.1201 │ 18718 │  19174 │ 19631
+column │ type │     count │ nulls │ distinct │ min        │ max        │       mean │           std dev │         q1 │     median │         q3
+───────┼──────┼───────────┼───────┼──────────┼────────────┼────────────┼────────────┼───────────────────┼────────────┼────────────┼───────────
+day    │ date │ 150000000 │     0 │     1826 │ 2020-01-01 │ 2024-12-30 │ 2022-07-01 │ 527 days 02:52:57 │ 2021-04-01 │ 2022-07-01 │ 2023-10-01
 
 $ stats big.parquet --column note --memory 256M
-column │ type   │     count │ nulls │ distinct │ min    │ max      │ mean │ std dev │   q1 │ median │   q3
-───────┼────────┼───────────┼───────┼──────────┼────────┼──────────┼──────┼─────────┼──────┼────────┼─────
-note   │ string │ 150000000 │     0 │     1000 │ note 0 │ note 999 │ null │    null │ null │   null │ null
+column │ type   │     count │ nulls │ distinct │ min  │ max  │ mean │ std dev │   q1 │ median │   q3
+───────┼────────┼───────────┼───────┼──────────┼──────┼──────┼──────┼─────────┼──────┼────────┼─────
+note   │ string │ 150000000 │     0 │     1000 │ null │ null │ null │    null │ null │   null │ null
 
 # The last row, edited into a copy; the original is left as it was.
-$ set-cell big.parquet --row 150000000 --column note --value last -o edited.parquet --memory 256M
+$ set-cell big.parquet --row 149999999 --column note --value last -o edited.parquet --memory 256M
 Saved edited.parquet
 
 $ keep-rows edited.parquet --bottom 2 -o tail.parquet --memory 256M
@@ -47,7 +47,7 @@ $ head tail.parquet
 $ rm edited.parquet tail.parquet
 
 # In place: the file is replaced only once the new one is written.
-$ remove-rows big.parquet --rows 1-1000000 --memory 256M
+$ remove-rows big.parquet --rows 0-999999 --memory 256M
 Saved big.parquet
 
 $ head big.parquet -n 2
@@ -58,13 +58,13 @@ $ head big.parquet -n 2
 1000001 │ South  │ 2023-03-25 │   79.19 │ note 31
 (2 of 149000000 rows)
 
-# Rows 1000001 on are left.
+# Rows 1000000 on are left.
 $ stats big.parquet --column id --memory 256M
-column │ type  │     count │ nulls │  distinct │ min     │ max       │       mean │       std dev │          q1 │     median │           q3
-───────┼───────┼───────────┼───────┼───────────┼─────────┼───────────┼────────────┼───────────────┼─────────────┼────────────┼─────────────
-id     │ int64 │ 149000000 │     0 │ 149000000 │ 1000000 │ 149999999 │ 75499999.5 │ 43012595.0546 │ 38249999.75 │ 75499999.5 │ 112749999.25
+column │ type  │     count │ nulls │  distinct │ min     │ max       │       mean │      std dev │          q1 │     median │           q3
+───────┼───────┼───────────┼───────┼───────────┼─────────┼───────────┼────────────┼──────────────┼─────────────┼────────────┼─────────────
+id     │ int64 │ 149000000 │     0 │ 149000000 │ 1000000 │ 149999999 │ 75499999.5 │ 43012595.199 │ 38249999.75 │ 75499999.5 │ 112749999.25
 
-$ apply big-east.json big.parquet -o east.parquet --memory 256M
+$ apply-recipe big-east.json big.parquet -o east.parquet --memory 256M
 Applied 3 steps; saved east.parquet
 
 $ head east.parquet -n 5
@@ -78,10 +78,10 @@ $ head east.parquet -n 5
 1464642 │ East   │ 2020-07-09 │  999.98 │ note 902 │  1209.98
 (5 of 2950 rows)
 
-$ convert east.parquet east.csv
+$ convert-file east.parquet east.csv
 Wrote 2950 rows to east.csv
 
-$ apply big-biggest-first.json big.parquet -o sorted.parquet --memory 256M
+$ apply-recipe big-biggest-first.json big.parquet -o sorted.parquet --memory 256M
 Applied 1 steps; saved sorted.parquet
 
 $ head sorted.parquet -n 3

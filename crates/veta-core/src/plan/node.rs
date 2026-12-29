@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use arrow::array::{ArrayRef, UInt32Array};
 use arrow::compute::{concat_batches, take_record_batch};
-use arrow::datatypes::{Field, Schema, SchemaRef};
+use arrow::datatypes::SchemaRef;
 use arrow::record_batch::{RecordBatch, RecordBatchOptions};
 use parquet::file::metadata::ParquetMetaData;
 
@@ -215,7 +215,7 @@ impl Node {
         let (Some(step), Some(parent)) = (&self.step, &self.parent) else {
             return Ok(self.computed.get_or_init(|| Effect::Unplanned));
         };
-        let effect = match step.compute(parent, context) {
+        let effect = match step.clone().compute(parent, context) {
             Err(Error::Cancelled) => return Err(Error::Cancelled),
             result => result.unwrap_or_else(Effect::Broken),
         };
@@ -263,16 +263,10 @@ impl Node {
                         return Some((footer, node.schema.clone(), name, added));
                     }
                     Effect::Columns(map) => position = map[position],
-                    Effect::Derived(map) => match map[position] {
+                    Effect::Derived(map) | Effect::Patch(map, _) => match map[position] {
                         Col::Input(j) => position = j,
                         Col::New(_) => return None,
                     },
-                    Effect::Patch(table) => {
-                        let name = node.schema.field(position).name();
-                        if table.schema().index_of(name).is_ok() {
-                            return None;
-                        }
-                    }
                     Effect::Insert { count, .. } => added += *count as u64,
                     Effect::Order(_) => {}
                     _ => return None,
@@ -416,31 +410,15 @@ impl Node {
                     .columns()
                     .to_vec()
             }
-            Effect::Derived(map) => self.read_derived(map, range.clone(), &schema, columns)?,
+            Effect::Derived(map) => {
+                self.read_derived(map, self.derived.get(), range.clone(), columns)?
+            }
+            Effect::Patch(map, table) => {
+                self.read_derived(map, Some(table), range.clone(), columns)?
+            }
             Effect::Cells(cells) => {
                 let batch = self.parent().read(range.clone(), columns)?;
                 cells.patch(&batch, range.start)?
-            }
-            Effect::Patch(table) => {
-                let base = self.parent().read(range.clone(), columns)?;
-                let names: Vec<String> = schema
-                    .fields()
-                    .iter()
-                    .map(|f| f.name().clone())
-                    .filter(|n| table.schema().index_of(n).is_ok())
-                    .collect();
-                let patched = table.read_columns(range.clone(), &names)?;
-                schema
-                    .fields()
-                    .iter()
-                    .enumerate()
-                    .map(
-                        |(i, f): (usize, &Arc<Field>)| match patched.column_by_name(f.name()) {
-                            Some(column) => column.clone(),
-                            None => base.column(i).clone(),
-                        },
-                    )
-                    .collect()
             }
             Effect::Order(order) => {
                 let rows = &order.values()[range.clone()];
@@ -514,22 +492,22 @@ impl Node {
         Ok(RecordBatch::try_new_with_options(schema, arrays, &options)?)
     }
 
-    /// `columns` of a step deriving columns: input columns from the input,
-    /// new ones kept or derived now.
+    /// `columns` of a step making columns: input columns from the input,
+    /// new ones from the `kept` table, or derived now.
     fn read_derived(
         &self,
         map: &[Col],
+        kept: Option<&Arc<Table>>,
         range: Range<usize>,
-        schema: &Schema,
         columns: &[usize],
     ) -> Result<Vec<ArrayRef>> {
-        let input: Vec<usize> = columns
-            .iter()
-            .filter_map(|&c| match map[c] {
-                Col::Input(i) => Some(i),
-                Col::New(_) => None,
-            })
-            .collect();
+        let (mut input, mut wanted) = (Vec::new(), Vec::new());
+        for &c in columns {
+            match map[c] {
+                Col::Input(i) => input.push(i),
+                Col::New(n) => wanted.push(n),
+            }
+        }
         // None of the input's columns: not read (a read of no columns
         // isn't a batch for every effect).
         let from_input = match input.is_empty() {
@@ -540,34 +518,32 @@ impl Node {
                 .columns()
                 .to_vec(),
         };
-        let wants_new = columns.iter().any(|&c| matches!(map[c], Col::New(_)));
-        let new: Vec<ArrayRef> = match (wants_new, self.derived.get(), &self.step) {
-            (false, _, _) | (true, None, None) => Vec::new(),
-            (true, Some(table), _) => {
-                let names: Vec<String> = new_positions(map)
-                    .into_iter()
-                    .map(|i| self.schema.field(i).name().clone())
+        let new: Vec<ArrayRef> = match (wanted.is_empty(), kept, &self.step, &self.parent) {
+            (true, ..) => Vec::new(),
+            (false, Some(table), ..) => {
+                let schema = table.schema();
+                let names: Vec<String> = wanted
+                    .iter()
+                    .map(|&n| schema.field(n).name().clone())
                     .collect();
-                table
-                    .read_columns(range.clone(), &names)?
-                    .columns()
-                    .to_vec()
+                let batch = table.read_columns(range, &names)?;
+                names
+                    .iter()
+                    .filter_map(|n| batch.column_by_name(n).cloned())
+                    .collect()
             }
-            (true, None, Some(step)) => {
-                let input = self.parent.as_ref().ok_or_else(|| invalid!(ComputeFirst))?;
-                step.derive(input, range.clone())?
-            }
+            (false, None, Some(step), Some(input)) => step.derive(input, range, &wanted)?,
+            (false, None, ..) => Vec::new(),
         };
-        let mut from_input = from_input.iter();
+        let (mut from_input, mut new) = (from_input.into_iter(), new.into_iter());
         columns
             .iter()
-            .zip(schema.fields())
-            .map(|(&c, field)| match map[c] {
-                Col::Input(_) => Ok(from_input
-                    .next()
-                    .cloned()
-                    .unwrap_or_else(|| arrow::array::new_empty_array(field.data_type()))),
-                Col::New(j) => new.get(j).cloned().ok_or_else(|| invalid!(ComputeFirst)),
+            .map(|&c| {
+                match map[c] {
+                    Col::Input(_) => from_input.next(),
+                    Col::New(_) => new.next(),
+                }
+                .ok_or_else(|| invalid!(ComputeFirst))
             })
             .collect()
     }
@@ -717,17 +693,10 @@ impl Node {
         match self.resolved().ok()? {
             Effect::Data(source) => source.row_groups(names),
             Effect::Columns(map) => input(&|i| Some(map[i])),
-            Effect::Derived(map) => input(&|i| match map[i] {
+            Effect::Derived(map) | Effect::Patch(map, _) => input(&|i| match map[i] {
                 Col::Input(j) => Some(j),
                 Col::New(_) => None,
             }),
-            Effect::Patch(table) => {
-                let patched = table.schema();
-                input(&|i| {
-                    let name = self.schema.field(i).name();
-                    patched.index_of(name).is_err().then_some(i)
-                })
-            }
             Effect::Rows(selection) => Some(
                 self.parent()
                     .row_groups(names)?
@@ -807,7 +776,8 @@ fn derive_all(
     let (node, step, schema) = (input.clone(), step.clone(), schema.clone());
     let read = move |window: Range<usize>| {
         let rows = window.len();
-        let columns = step.derive(&node, window)?;
+        let wanted: Vec<usize> = (0..schema.fields().len()).collect();
+        let columns = step.derive(&node, window, &wanted)?;
         let options = RecordBatchOptions::new().with_row_count(Some(rows));
         Ok(RecordBatch::try_new_with_options(
             schema.clone(),

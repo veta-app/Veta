@@ -71,7 +71,7 @@ impl Step for Snapshot {
         if self.table.num_rows() != input.rows()? {
             return Err(invalid!(
                 RowPastEnd,
-                row = self.table.num_rows(),
+                row = self.table.num_rows().saturating_sub(1),
                 rows = input.rows()?
             ));
         }
@@ -86,7 +86,7 @@ impl Step for Snapshot {
         }
         Ok(Planned {
             schema: input.schema().clone(),
-            effect: Effect::Patch(self.table.clone()),
+            effect: Effect::patch(input.schema(), self.table.clone()),
             file: None,
         })
     }

@@ -14,13 +14,14 @@ pub enum CastTarget {
     Boolean,
     Date,
     Timestamp,
+    TimestampUtc,
     Time,
     /// Any type, typed by name.
     Other,
 }
 
 impl CastTarget {
-    pub const ALL: [CastTarget; 10] = [
+    pub const ALL: [CastTarget; 11] = [
         Self::Text,
         Self::Int64,
         Self::Int32,
@@ -29,6 +30,7 @@ impl CastTarget {
         Self::Boolean,
         Self::Date,
         Self::Timestamp,
+        Self::TimestampUtc,
         Self::Time,
         Self::Other,
     ];
@@ -43,6 +45,7 @@ impl CastTarget {
             Self::Boolean => DataType::Boolean,
             Self::Date => DataType::Date32,
             Self::Timestamp => DataType::Timestamp(TimeUnit::Microsecond, None),
+            Self::TimestampUtc => DataType::Timestamp(TimeUnit::Microsecond, Some("UTC".into())),
             Self::Time => DataType::Time64(TimeUnit::Microsecond),
             Self::Other => return None,
         })
@@ -55,12 +58,13 @@ impl std::fmt::Display for CastTarget {
             Self::Text => "ST_TYPE_TEXT",
             Self::Int64 => "ST_TYPE_INTEGER",
             Self::Int32 => "ST_TYPE_INT32",
-            Self::Float64 => "ST_TYPE_DECIMAL",
+            Self::Float64 => "ST_TYPE_FLOAT64",
             Self::Float32 => "ST_TYPE_FLOAT32",
             Self::Boolean => "ST_TYPE_BOOLEAN",
-            Self::Date => "ST_TYPE_DATE",
+            Self::Date => "ST_TYPE_ONE_DATE",
             Self::Timestamp => "ST_TYPE_TIMESTAMP",
-            Self::Time => "ST_TYPE_TIME",
+            Self::TimestampUtc => "ST_TYPE_TIMESTAMP_UTC",
+            Self::Time => "ST_TYPE_ONE_TIME",
             Self::Other => "ST_TYPE_OTHER",
         }))
     }
@@ -147,6 +151,13 @@ impl CastDialog {
     pub fn new(column: String, sample: ArrayRef, cast: Option<&Cast>) -> Self {
         let from_text = is_text(sample.data_type());
         let from_number = sample.data_type().is_numeric();
+        // A new cast of text starts from what the sample seems to hold
+        // (#338).
+        let guess = match cast {
+            None if from_text => Cast::guess(&column, &sample),
+            _ => None,
+        };
+        let cast = cast.or(guess.as_ref());
         let options = cast.map(|c| c.options.clone()).unwrap_or_default();
         let (target, other) = match cast {
             Some(c) => match CastTarget::ALL
@@ -244,6 +255,42 @@ impl CastDialog {
         None
     }
 
+    /// The type, separators and format chosen, for scenarios.
+    #[cfg(test)]
+    pub(crate) fn choices(&self) -> String {
+        let to = self.data_type().map(|t| veta_core::display::type_name(&t));
+        format!(
+            "{}, decimal {:?}, thousands {:?}, format {:?}",
+            to.unwrap_or_default(),
+            self.decimal,
+            self.thousands,
+            self.format
+        )
+    }
+
+    /// How many of the first rows convert, with examples of those that
+    /// don't.
+    pub(crate) fn summary(&self) -> String {
+        let p = &self.preview;
+        if self.data_type().is_none() {
+            tr("ST_DLG_CAST_ENTER_TYPE")
+        } else if p.checked == 0 {
+            tr("ST_DLG_CAST_NO_ROWS")
+        } else if p.failed == 0 {
+            tr_count("ST_DLG_CAST_ALL_CONVERT", p.checked as i64, &[])
+        } else {
+            let examples: Vec<String> = p.examples.iter().map(|e| format!("{e:?}")).collect();
+            tr_with(
+                "ST_DLG_CAST_SOME_FAIL",
+                &[
+                    ("failed", &p.failed),
+                    ("n", &p.checked),
+                    ("examples", &examples.join(", ")),
+                ],
+            )
+        }
+    }
+
     pub fn view(&self, tokens: Tokens) -> Element<'_, CastMessage> {
         const LABEL: f32 = 130.0;
         let labelled = |label: &str, control: Element<'static, CastMessage>| {
@@ -252,7 +299,8 @@ impl CastDialog {
                 .align_y(Alignment::Center)
         };
         let mut body = column![
-            text(tr_with("ST_DLG_CAST_TITLE", &[("column", &self.column)])).size(20),
+            text(tr_with("ST_DLG_CAST_TITLE", &[("column", &self.column)]))
+                .size(crate::fonts::scaled(20.0)),
             labelled(
                 "ST_DLG_CAST_TYPE",
                 pick_list(CastTarget::ALL, Some(self.target), CastMessage::Type)
@@ -272,7 +320,7 @@ impl CastDialog {
             if self.data_type().is_none() {
                 body = body.push(
                     text(tr("ST_DLG_CAST_TYPE_NAMES"))
-                        .size(12)
+                        .size(crate::fonts::scaled(12.0))
                         .color(tokens.muted_text),
                 );
             }
@@ -315,7 +363,7 @@ impl CastDialog {
             ));
             body = body.push(
                 text(tr("ST_HELP_FORMAT_CODES"))
-                    .size(12)
+                    .size(crate::fonts::scaled(12.0))
                     .color(tokens.muted_text),
             );
         }
@@ -330,29 +378,12 @@ impl CastDialog {
             .into(),
         ));
         let p = &self.preview;
-        let summary = if self.data_type().is_none() {
-            tr("ST_DLG_CAST_ENTER_TYPE")
-        } else if p.checked == 0 {
-            tr("ST_DLG_CAST_NO_ROWS")
-        } else if p.failed == 0 {
-            tr_with("ST_DLG_CAST_ALL_CONVERT", &[("n", &p.checked)])
-        } else {
-            let examples: Vec<String> = p.examples.iter().map(|e| format!("{e:?}")).collect();
-            tr_with(
-                "ST_DLG_CAST_SOME_FAIL",
-                &[
-                    ("failed", &p.failed),
-                    ("n", &p.checked),
-                    ("examples", &examples.join(", ")),
-                ],
-            )
-        };
         let color = if p.failed == 0 {
             tokens.muted_text
         } else {
             tokens.danger
         };
-        body = body.push(text(summary).color(color));
+        body = body.push(text(self.summary()).color(color));
         body = body.push(buttons(
             "ST_COMMON_OK",
             CastMessage::Cancel,

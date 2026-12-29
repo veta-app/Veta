@@ -1,12 +1,12 @@
 # nested.parquet through JSON and JSON lines and back: which types come
-# back as they were, and CSV, which can't hold nested columns (#348).
-# JSON has no types of its own, so reading it back guesses: int32 comes
-# back as int64, the fixed-size list as a list, and the map as a struct
-# with a field for every key seen (a, b, c; an empty map becomes all
-# nulls). See also #325.
-$ convert nested.parquet nested.json
+# back as they were, and CSV, which gets nested values as JSON text.
+# JSON only tells numbers, texts, true and false apart: int32 comes back as
+# int64, the fixed-size list as a list, and the map as a struct with a field
+# for every key seen (a, b, c; an empty map becomes all nulls). See also
+# #325.
+$ convert-file nested.parquet nested.json
 Wrote 6 rows to nested.json
-$ convert nested.json back.parquet
+$ convert-file nested.json back.parquet
 Saved back.parquet
 $ schema back.parquet
 id: int64
@@ -21,9 +21,9 @@ counts: struct
   c: int64
 orders: list<struct<item: string, qty: int64, price: float64>>
 point: list<float64>
-$ convert nested.parquet nested.ndjson
+$ convert-file nested.parquet nested.ndjson
 Wrote 6 rows to nested.ndjson
-$ convert nested.ndjson back2.parquet
+$ convert-file nested.ndjson back2.parquet
 Saved back2.parquet
 $ schema back2.parquet
 id: int64
@@ -39,20 +39,64 @@ counts: struct
 orders: list<struct<item: string, qty: int64, price: float64>>
 point: list<float64>
 $ head back2.parquet
-   id │ address                                  │ tags             │ counts                               │ orders                                   │ point
-int64 │ struct<street: string, city: string, zi… │ list<string>     │ struct<a: int64, b: int64, c: int64> │ list<struct<item: string, qty: int64, p… │ list<float64>
-──────┼──────────────────────────────────────────┼──────────────────┼──────────────────────────────────────┼──────────────────────────────────────────┼──────────────
-    1 │ {street: Calle Mayor 1, city: Madrid, z… │ [new, vip]       │ {a: 1, b: 2, c: null}                │ [{item: Pens, qty: 2, price: 1.2}, {ite… │ [40.4, -3.7]
-    2 │ {street: Rue de Rivoli 5, city: Paris, … │ []               │ {a: null, b: null, c: null}          │ []                                       │ [48.9, 2.35]
-    3 │ null                                     │ null             │ null                                 │ null                                     │ null
-    4 │ {street: null, city: Lisbon, zip: 1100}  │ [vip]            │ {a: 5, b: null, c: null}             │ [{item: Paper, qty: 10, price: 4.99}]    │ [38.7, -9.1]
-    5 │ {street: Unter den Linden 7, city: Berl… │ [old, new, sale] │ {a: 0, b: null, c: 3}                │ [{item: Folder, qty: 3, price: 0.85}, {… │ [52.5, 13.4]
-    6 │ {street: Gran Vía 30, city: Madrid, zip… │ [sale, null]     │ {a: null, b: 7, c: null}             │ [{item: null, qty: 1, price: null}]      │ [40.4, -3.7]
-$! convert nested.parquet nested.csv
-veta-cli: Arrow error: Csv error: Nested type Struct("street": Utf8, "city": Utf8, "zip": Int32) is not supported in CSV
+   id │ address                                  │ tags                 │ counts                               │ orders                                   │ point
+int64 │ struct<street: string, city: string, zi… │ list<string>         │ struct<a: int64, b: int64, c: int64> │ list<struct<item: string, qty: int64, p… │ list<float64>
+──────┼──────────────────────────────────────────┼──────────────────────┼──────────────────────────────────────┼──────────────────────────────────────────┼──────────────
+    1 │ {"street":"Calle Mayor 1","city":"Madri… │ ["new","vip"]        │ {"a":1,"b":2,"c":null}               │ [{"item":"Pens","qty":2,"price":1.2},{"… │ [40.4,-3.7]
+    2 │ {"street":"Rue de Rivoli 5","city":"Par… │ []                   │ {"a":null,"b":null,"c":null}         │ []                                       │ [48.9,2.35]
+    3 │ null                                     │ null                 │ null                                 │ null                                     │ null
+    4 │ {"street":null,"city":"Lisbon","zip":11… │ ["vip"]              │ {"a":5,"b":null,"c":null}            │ [{"item":"Paper","qty":10,"price":4.99}] │ [38.7,-9.1]
+    5 │ {"street":"Unter den Linden 7","city":"… │ ["old","new","sale"] │ {"a":0,"b":null,"c":3}               │ [{"item":"Folder","qty":3,"price":0.85}… │ [52.5,13.4]
+    6 │ {"street":"Gran Vía 30","city":"Madrid"… │ ["sale",null]        │ {"a":null,"b":7,"c":null}            │ [{"item":null,"qty":1,"price":null}]     │ [40.4,-3.7]
+$ convert-file nested.parquet nested.csv
+Wrote 6 rows to nested.csv
 
-# Lists made by a recipe can't go to CSV either.
-$ apply order-lines.json nested.parquet -o lines.parquet
+# Lists made by a recipe go to CSV as JSON text too.
+$ apply-recipe order-lines.json nested.parquet -o lines.parquet
 Applied 8 steps; saved lines.parquet
-$! convert lines.parquet lines.csv
-veta-cli: Arrow error: Csv error: Nested type List(Utf8) is not supported in CSV
+$ convert-file lines.parquet lines.csv
+Wrote 3 rows to lines.csv
+
+# A value inside a list or a struct that doesn't fit its type stops the
+# command too, rather than becoming null.
+$! convert-file nested.ndjson bad.parquet --type tags=list<int64>
+veta-cli: "["new","vip"]" in column tags is not a valid list<int64>
+
+$ convert-file nested.ndjson typed.parquet --type point=list<float32>
+Saved typed.parquet
+
+# Dates inside a struct are text too, unless told.
+$ convert-file signups.ndjson signups.parquet
+Saved signups.parquet
+
+$ schema signups.parquet
+id: int64
+name: string
+joined: string
+seen: string
+born: string
+plan: struct
+  name: string
+  until: string
+
+$ convert-file signups.ndjson signups.parquet --type "plan=struct<name: string, until: date>" --type seen=timestamp[us,UTC]
+Saved signups.parquet
+
+$ schema signups.parquet
+id: int64
+name: string
+joined: string
+seen: timestamp[us, UTC]
+born: string
+plan: struct
+  name: string
+  until: date
+
+$ head signups.parquet
+   id │ name   │ joined     │ seen                     │ born       │ plan
+int64 │ string │ string     │ timestamp[us, UTC]       │ string     │ struct<name: string, until: date>
+──────┼────────┼────────────┼──────────────────────────┼────────────┼────────────────────────────────────
+    1 │ Ana    │ 2026-01-05 │ 2026-03-01T09:30:00Z     │ 14/03/1990 │ {"name":"pro","until":"2027-01-05"}
+    2 │ Ben    │ 2026-01-07 │ 2026-03-02T17:05:10.500Z │ 01/07/1985 │ {"name":"free","until":null}
+    3 │ Carla  │ null       │ null                     │ 31/12/2001 │ null
+    4 │ Dan    │ 2026-02-11 │ 2026-02-28T00:00:00Z     │ 09/09/1979 │ {"name":"pro","until":"2026-08-11"}

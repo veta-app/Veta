@@ -7,13 +7,13 @@ use std::fmt;
 
 use crate::document::{Condition, Filter, FilterOp};
 use veta_core::arrow::datatypes::Schema;
-use veta_core::convert::{ImportReport, TextEncoding};
+use veta_core::convert::TextEncoding;
 use veta_core::display::type_name;
 use veta_core::recipe::{FillWith, Op};
 use veta_core::values::node::{Node, NodeKind};
 use veta_core::{Columns, OnError, Order, Rows, SplitBy, TextOp};
 
-use super::{tr, tr_with};
+use super::{tr, tr_count, tr_with};
 
 /// A model enum shown by a translated label.
 pub trait Label: Copy {
@@ -53,6 +53,7 @@ impl Label for TextOp {
     fn label(self) -> String {
         tr(match self {
             Self::Trim => "ST_TEXT_OP_TRIM",
+            Self::Squish => "ST_TEXT_OP_SQUISH",
             Self::Lower => "ST_TEXT_OP_LOWER",
             Self::Upper => "ST_TEXT_OP_UPPER",
             Self::Title => "ST_TEXT_OP_TITLE",
@@ -117,7 +118,56 @@ fn rows_count(rows: &Rows) -> Option<usize> {
     }
 }
 
-/// A step's name in the applied steps list.
+/// `text` in quotes, with the spaces that can't be told apart (at either
+/// end, or several together) as `·` (#338).
+pub(crate) fn quoted(text: &str) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let space = |i: Option<usize>| i.and_then(|i| chars.get(i)).is_none_or(|&c| c == ' ');
+    let shown: String = chars
+        .iter()
+        .enumerate()
+        .map(|(i, &c)| match c {
+            ' ' if space(i.checked_sub(1)) || space(Some(i + 1)) => '·',
+            c => c,
+        })
+        .collect();
+    format!("{shown:?}")
+}
+
+/// Step `i` of `doc` as the Steps pane names it: as [`step_name`], with
+/// filters read back into conditions and metadata changes naming what they
+/// change (#331).
+pub(crate) fn step_name_in(doc: &crate::document::Document, i: usize, step: &Op) -> String {
+    match step {
+        Op::Filter { condition } => doc
+            .schema_at(i)
+            .map(|schema| filter_name(condition, &schema))
+            .unwrap_or_else(|| step_name(step)),
+        Op::SetMetadata { metadata } => metadata_name(metadata, &doc.metadata_at(i)),
+        _ => step_name(step),
+    }
+}
+
+/// A metadata step that made `before` into `after`.
+fn metadata_name(
+    after: &veta_core::model::FileMetadata,
+    before: &veta_core::model::FileMetadata,
+) -> String {
+    let file = after.key_value != before.key_value;
+    let columns: Vec<&str> = after
+        .columns
+        .iter()
+        .filter(|(c, entries)| before.column(c) != Some(entries.as_slice()))
+        .map(|(c, _)| c.as_str())
+        .collect();
+    match (file, &columns[..]) {
+        (false, [column]) => tr_with("ST_STEP_METADATA_COLUMN", &[("column", column)]),
+        (false, [_, ..]) => tr_count("ST_STEP_METADATA_COLUMNS", columns.len() as i64, &[]),
+        (true, [_, ..]) => tr("ST_STEP_METADATA_FILE_AND_COLUMNS"),
+        _ => tr("ST_STEP_METADATA"),
+    }
+}
+
 pub fn step_name(step: &Op) -> String {
     let field = |column: &str, path: &[veta_core::PathPart], name: &str| {
         let path: String = path
@@ -170,9 +220,9 @@ pub fn step_name(step: &Op) -> String {
             [(from, to)] => tr_with("ST_STEP_RENAME_COLUMN", &[("from", from), ("to", to)]),
             _ => tr_with("ST_STEP_RENAME_COLUMNS", &[("n", &names.len())]),
         },
-        Op::MoveColumns { columns, .. } => tr_with(
+        Op::MoveColumns { columns, at } => tr_with(
             "ST_STEP_MOVE_COLUMNS",
-            &[("columns", &columns_text(columns))],
+            &[("columns", &columns_text(columns)), ("at", at)],
         ),
         Op::ReorderColumns { .. } => tr("ST_STEP_REORDER_COLUMNS"),
         Op::Filter { condition } => tr_with("ST_STEP_FILTER_KEPT", &[("conditions", condition)]),
@@ -206,15 +256,16 @@ pub fn step_name(step: &Op) -> String {
             "ST_STEP_CAST",
             &[("column", column), ("type", &type_name(to))],
         ),
+        Op::CastColumns { casts } => tr_count("ST_STEP_CAST_COLUMNS", casts.len() as i64, &[]),
         Op::Replace {
             column, find, with, ..
         } => {
             let find = match find {
-                Some(f) => format!("{f:?}"),
+                Some(f) => quoted(f),
                 None => tr("ST_STEP_REPLACE_NULLS"),
             };
             let with = match with {
-                Some(w) => format!("{w:?}"),
+                Some(w) => quoted(w),
                 None => "null".into(),
             };
             tr_with(
@@ -225,6 +276,7 @@ pub fn step_name(step: &Op) -> String {
         Op::FormatText { columns, op } => {
             let (one, many) = match op {
                 TextOp::Trim => ("ST_STEP_TRIM_ONE", "ST_STEP_TRIM_MANY"),
+                TextOp::Squish => ("ST_STEP_SQUISH_ONE", "ST_STEP_SQUISH_MANY"),
                 TextOp::Lower => ("ST_STEP_LOWER_ONE", "ST_STEP_LOWER_MANY"),
                 TextOp::Upper => ("ST_STEP_UPPER_ONE", "ST_STEP_UPPER_MANY"),
                 TextOp::Title => ("ST_STEP_TITLE_ONE", "ST_STEP_TITLE_MANY"),
@@ -299,8 +351,8 @@ pub fn step_name(step: &Op) -> String {
             "ST_STEP_REMOVE_FIELD",
             &[("field", &field(column, path, name))],
         ),
-        Op::Shift { column, rows } => tr_with("ST_STEP_SHIFT", &[("column", column), ("n", rows)]),
-        Op::ShiftAll { rows } => tr_with("ST_STEP_SHIFT_ALL", &[("n", rows)]),
+        Op::Shift { column, rows } => tr_count("ST_STEP_SHIFT", *rows, &[("column", column)]),
+        Op::ShiftAll { rows } => tr_count("ST_STEP_SHIFT_ALL", *rows, &[]),
         Op::DropNulls { columns } => {
             tr_with("ST_STEP_DROP_NULLS", &[("columns", &columns_text(columns))])
         }
@@ -375,27 +427,6 @@ pub fn summary(node: &Node) -> Option<String> {
         (NodeKind::Map, n) => tr_with("ST_VALUE_ENTRIES", &[("n", &n)]),
         _ => return node.text(),
     })
-}
-
-/// What an import couldn't fit, if anything.
-pub fn import_report(report: &ImportReport) -> Option<String> {
-    if report.failures.is_empty() {
-        return None;
-    }
-    let total: u64 = report.failures.iter().map(|(_, n)| n).sum();
-    let columns: Vec<String> = report
-        .failures
-        .iter()
-        .map(|(c, n)| format!("{c} ({n})"))
-        .collect();
-    let tag = match report.on_error {
-        Some(OnError::ErrorColumn) => "ST_IMPORT_REPORT_ERROR_COLUMNS",
-        _ => "ST_IMPORT_REPORT_NULL",
-    };
-    Some(tr_with(
-        tag,
-        &[("n", &total), ("columns", &columns.join(", "))],
-    ))
 }
 
 /// How formulas are written: columns and operators (the functions are in

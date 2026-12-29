@@ -1,9 +1,10 @@
 # Steps that depend on each other: a formula reads a column an earlier step
-# renamed. Removing, moving or editing the earlier step breaks the later
-# one; what does the app say, and do undo and redo bring it back?
+# renamed, and a move is of the formula's column. Removing, moving or
+# editing the earlier step breaks the later one; what does the app say, and
+# do undo and redo bring it back?
 $ open sales.parquet
 
-$ select 1 qty
+$ select 0 qty
 
 $ click RenameColumn
 
@@ -11,7 +12,7 @@ $ fill name units
 
 $ ok
 
-$ select 1 unit_price
+$ select 0 unit_price
 
 $ click CustomColumn
 
@@ -21,79 +22,139 @@ $ fill formula [units] * [unit_price]
 
 $ ok
 
-$ steps
-1. Renamed qty to units
-2. Added column line_total = [units] * [unit_price]
-3. Moved column line_total
+$ select 0 line_total
 
-$ show 1-2
-row │ order_id │ day        │ region │ product │ units │ unit_price    │ line_total         │ discount       │ customer │ placed_at
-    │ int64    │ date       │ string │ string  │ int32 │ decimal(8, 2) │ float64            │ decimal(22, 2) │ string   │ timestamp[us, UTC]
-1   │ 1001     │ 2026-01-08 │ South  │ Stapler │ 5     │ ▸7.25         │ 36.25              │ 0.05           │ Stark    │ 2026-01-01T21:11:00Z
-2   │ 1002     │ 2026-01-15 │ East   │ Paper   │ 9     │ 4.99          │ 44.910000000000004 │ 0.10           │ Hooli    │ 2026-01-02T09:22:00Z
+$ click MoveColumnRight
+
+$ steps
+0. Renamed qty to units
+1. Added column line_total = [units] * [unit_price]
+2. Moved column line_total to position 7
+
+$ show 0-1
+row │ order_id │ day        │ region │ product │ units │ unit_price    │ discount       │ line_total     │ customer │ placed_at
+    │ int64    │ date       │ string │ string  │ int32 │ decimal(8, 2) │ decimal(22, 2) │ decimal(18, 2) │ string   │ timestamp[us, UTC]
+0   │ 1001     │ 2026-01-08 │ South  │ Stapler │ 5     │ 7.25          │ 0.05           │ ▸36.25         │ Stark    │ 2026-01-01T21:11:00Z
+1   │ 1002     │ 2026-01-15 │ East   │ Paper   │ 9     │ 4.99          │ 0.10           │ 44.91          │ Hooli    │ 2026-01-02T09:22:00Z
 (40 rows)
 
-# Remove the rename: the formula can't find [units]. The app doesn't ask
-# first (#326); the step is marked broken.
-$ remove-step 1
+# Remove the rename: the formula won't find [units]. The app says so and asks
+# first (#326). Answering no changes nothing.
+$ remove-step 0
+
+$ status
+title: ● sales.parquet — Veta
+rows: 40, columns: 10
+dialog: ConfirmStep
+question: Step 1, "Added column line_total = [units] * [unit_price]", will stop working: No column named "units". You can undo the change, or fix that step after it.
+
+$ confirm no
+
+$ steps
+0. Renamed qty to units
+1. Added column line_total = [units] * [unit_price]
+2. Moved column line_total to position 7
+
+# Answering yes removes it, and the step is marked broken.
+$ remove-step 0
+
+$ confirm yes
 
 $ status
 title: ● sales.parquet — Veta
 rows: 40, columns: 9
-broken: Step 1 has an error: no column named "units"
+broken step 0: No column named "units"
 
 $ steps
-1. Added column line_total = [units] * [unit_price]
-2. Moved column line_total
+0. Added column line_total = [units] * [unit_price]
+1. Moved column line_total to position 7
 
-$ show 1-2
+$ show 0-1
 row │ order_id │ day        │ region │ product │ qty   │ unit_price    │ discount       │ customer │ placed_at
     │ int64    │ date       │ string │ string  │ int32 │ decimal(8, 2) │ decimal(22, 2) │ string   │ timestamp[us, UTC]
-1   │ 1001     │ 2026-01-08 │ South  │ Stapler │ 5     │ ▸7.25         │ 0.05           │ Stark    │ 2026-01-01T21:11:00Z
-2   │ 1002     │ 2026-01-15 │ East   │ Paper   │ 9     │ 4.99          │ 0.10           │ Hooli    │ 2026-01-02T09:22:00Z
+0   │ 1001     │ 2026-01-08 │ South  │ Stapler │ 5     │ 7.25          │ 0.05           │ ▸Stark   │ 2026-01-01T21:11:00Z
+1   │ 1002     │ 2026-01-15 │ East   │ Paper   │ 9     │ 4.99          │ 0.10           │ Hooli    │ 2026-01-02T09:22:00Z
 (40 rows)
 
 # Undo brings the rename back, and the formula works again.
 $ key Ctrl+z
 
 $ steps
-1. Renamed qty to units
-2. Added column line_total = [units] * [unit_price]
-3. Moved column line_total
+0. Renamed qty to units
+1. Added column line_total = [units] * [unit_price]
+2. Moved column line_total to position 7
 
-$ show 1-2
-row │ order_id │ day        │ region │ product │ units │ unit_price    │ line_total         │ discount       │ customer │ placed_at
-    │ int64    │ date       │ string │ string  │ int32 │ decimal(8, 2) │ float64            │ decimal(22, 2) │ string   │ timestamp[us, UTC]
-1   │ 1001     │ 2026-01-08 │ South  │ Stapler │ 5     │ ▸7.25         │ 36.25              │ 0.05           │ Stark    │ 2026-01-01T21:11:00Z
-2   │ 1002     │ 2026-01-15 │ East   │ Paper   │ 9     │ 4.99          │ 44.910000000000004 │ 0.10           │ Hooli    │ 2026-01-02T09:22:00Z
+$ show 0-1
+row │ order_id │ day        │ region │ product │ units │ unit_price    │ discount       │ line_total     │ customer │ placed_at
+    │ int64    │ date       │ string │ string  │ int32 │ decimal(8, 2) │ decimal(22, 2) │ decimal(18, 2) │ string   │ timestamp[us, UTC]
+0   │ 1001     │ 2026-01-08 │ South  │ Stapler │ 5     │ 7.25          │ 0.05           │ ▸36.25         │ Stark    │ 2026-01-01T21:11:00Z
+1   │ 1002     │ 2026-01-15 │ East   │ Paper   │ 9     │ 4.99          │ 0.10           │ 44.91          │ Hooli    │ 2026-01-02T09:22:00Z
 (40 rows)
 
 $ key Ctrl+y
 
 $ steps
-1. Added column line_total = [units] * [unit_price]
-2. Moved column line_total
+0. Added column line_total = [units] * [unit_price]
+1. Moved column line_total to position 7
 
 $ key Ctrl+z
 
-# Moving the formula before the rename breaks it the same way; the move
-# isn't questioned (only steps that refer to rows by number are).
-$ move-step 2 1
+# While a step is broken, typing in a cell says why it can't be edited.
+$ remove-step 0
+
+$ confirm yes
+
+$ select 0 region
+
+$! type West
+Step 0 has an error. Fix or remove it to make changes.
 
 $ status
 title: ● sales.parquet — Veta
 rows: 40, columns: 9
-broken: Step 1 has an error: no column named "units"
+broken step 0: No column named "units"
+error: Step 0 has an error. Fix or remove it to make changes.
+
+# Fixing it one change at a time isn't questioned: no step works that would
+# stop working.
+$ remove-step 0
+
+$ status
+title: ● sales.parquet — Veta
+rows: 40, columns: 9
+broken step 0: No column named "line_total"
+error: Step 0 has an error. Fix or remove it to make changes.
+
+$ key Ctrl+z
+
+$ key Ctrl+z
+
+# Moving the formula before the rename breaks it the same way, and asks too,
+# naming the step as it is numbered now.
+$ move-step 1 0
+
+$ status
+title: ● sales.parquet — Veta
+rows: 40, columns: 10
+dialog: ConfirmStep
+question: Step 1, "Added column line_total = [units] * [unit_price]", will stop working: No column named "units". You can undo the change, or fix that step after it.
+
+$ confirm yes
+
+$ status
+title: ● sales.parquet — Veta
+rows: 40, columns: 9
+broken step 0: No column named "units"
 
 $ key Ctrl+z
 
 $ steps
-1. Renamed qty to units
-2. Added column line_total = [units] * [unit_price]
-3. Moved column line_total
+0. Renamed qty to units
+1. Added column line_total = [units] * [unit_price]
+2. Moved column line_total to position 7
 
 # Editing the rename to another name breaks the formula too.
-$ edit-step 1
+$ edit-step 0
 
 $ fill name pieces
 
@@ -101,17 +162,25 @@ $ ok
 
 $ status
 title: ● sales.parquet — Veta
+rows: 40, columns: 10
+dialog: ConfirmStep
+question: Step 1, "Added column line_total = [units] * [unit_price]", will stop working: No column named "units". You can undo the change, or fix that step after it.
+
+$ confirm yes
+
+$ status
+title: ● sales.parquet — Veta
 rows: 40, columns: 9
-broken: Step 2 has an error: no column named "units"
+broken step 1: No column named "units"
 
 $ steps
-1. Renamed qty to pieces
-2. Added column line_total = [units] * [unit_price]
-3. Moved column line_total
+0. Renamed qty to pieces
+1. Added column line_total = [units] * [unit_price]
+2. Moved column line_total to position 7
 
-$ show 1-2
+$ show 0-1
 row │ order_id │ day        │ region │ product │ pieces │ unit_price    │ discount       │ customer │ placed_at
     │ int64    │ date       │ string │ string  │ int32  │ decimal(8, 2) │ decimal(22, 2) │ string   │ timestamp[us, UTC]
-1   │ 1001     │ 2026-01-08 │ South  │ Stapler │ 5      │ ▸7.25         │ 0.05           │ Stark    │ 2026-01-01T21:11:00Z
-2   │ 1002     │ 2026-01-15 │ East   │ Paper   │ 9      │ 4.99          │ 0.10           │ Hooli    │ 2026-01-02T09:22:00Z
+0   │ 1001     │ 2026-01-08 │ ▸South │ Stapler │ 5      │ 7.25          │ 0.05           │ Stark    │ 2026-01-01T21:11:00Z
+1   │ 1002     │ 2026-01-15 │ East   │ Paper   │ 9      │ 4.99          │ 0.10           │ Hooli    │ 2026-01-02T09:22:00Z
 (40 rows)

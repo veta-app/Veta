@@ -1,7 +1,6 @@
 //! The [`Grid`] widget: layout, input handling and focus.
 
 use super::*;
-use veta_core::values::node::NodeKind;
 
 /// The grid widget. Create with [`grid`].
 pub struct Grid<'a, Message> {
@@ -13,9 +12,18 @@ pub struct Grid<'a, Message> {
     /// The editor covers the selected item's label (a map key being edited)
     /// instead of starting after it.
     pub(super) editor_covers_label: bool,
+    /// A context menu is open over the grid: keys are for it.
+    pub(super) menu_open: bool,
 }
 
 impl<'a, Message> Grid<'a, Message> {
+    /// Whether a context menu is open: the grid keeps the keyboard, and
+    /// passes the menu its keys ([`GridEvent::Menu`]).
+    pub fn menu_open(mut self, open: bool) -> Self {
+        self.menu_open = open;
+        self
+    }
+
     /// Shows `editor` over the selected cell.
     pub fn editor(mut self, editor: Option<Element<'a, Message>>) -> Self {
         self.editor = editor;
@@ -49,6 +57,7 @@ pub fn grid<'a, Message>(
         on_event: Box::new(on_event),
         editor: None,
         editor_covers_label: false,
+        menu_open: false,
     }
 }
 
@@ -266,7 +275,15 @@ impl<Message> Widget<Message, Theme, Renderer> for Grid<'_, Message> {
                 state.focused = true;
                 shell.capture_event();
                 if let Some(target) = self.menu_target(&regions, position, shell) {
-                    self.emit(shell, GridEvent::ContextMenu { target, position });
+                    let by_key = false;
+                    self.emit(
+                        shell,
+                        GridEvent::ContextMenu {
+                            target,
+                            position,
+                            by_key,
+                        },
+                    );
                 }
             }
             Event::Keyboard(keyboard::Event::ModifiersChanged(modifiers)) => {
@@ -298,7 +315,31 @@ impl<Message> Widget<Message, Theme, Renderer> for Grid<'_, Message> {
                 text,
                 ..
             }) if state.focused => {
-                if let Some(event) = self.key_event(key.as_ref(), *modifiers, text.as_deref()) {
+                if self.menu_open {
+                    if let Some(key) = menu_key(key.as_ref()) {
+                        self.emit(shell, GridEvent::Menu(key));
+                    }
+                    // Shortcuts are the app's; nothing else acts on the
+                    // table under the menu.
+                    if !modifiers.command() {
+                        shell.capture_event();
+                    }
+                } else if opens_menu(key.as_ref(), *modifiers) {
+                    let target = self.view.menu_target();
+                    let position = self.menu_anchor(&regions, target);
+                    let by_key = true;
+                    self.emit(
+                        shell,
+                        GridEvent::ContextMenu {
+                            target,
+                            position,
+                            by_key,
+                        },
+                    );
+                    shell.capture_event();
+                } else if let Some(event) =
+                    self.key_event(key.as_ref(), *modifiers, text.as_deref())
+                {
                     self.emit(shell, event);
                     shell.capture_event();
                 }
@@ -561,18 +602,8 @@ impl<Message> Grid<'_, Message> {
         };
         if let Some((row, column, item)) = self.item_at(regions, position) {
             self.emit(shell, GridEvent::SelectItem { row, column, item });
-            let parent = view
-                .tree(row, column)
-                .and_then(|t| t.lines.get(item))
-                .and_then(|l| match l.what {
-                    What::Node { at, .. } | What::Slot(at) => Some(at.parent),
-                    What::More(_) => None,
-                });
-            Some(match parent {
-                Some(NodeKind::Struct) => MenuTarget::Field,
-                Some(NodeKind::Map) => MenuTarget::Entry,
-                _ => MenuTarget::Item,
-            })
+            let line = view.tree(row, column).and_then(|t| t.lines.get(item));
+            Some(line.map_or(MenuTarget::Item, |l| l.menu_target()))
         } else if let Some((row, column)) = self.cell_at(regions, position) {
             if !in_rows(row) {
                 self.emit(shell, GridEvent::Select { row, column });
@@ -701,7 +732,7 @@ impl<Message> Grid<'_, Message> {
 
     /// What a key press does in the grid: insert or delete rows, open or
     /// close a value, start editing, clear the cell or move.
-    fn key_event(
+    pub(super) fn key_event(
         &self,
         key: keyboard::Key<&str>,
         modifiers: keyboard::Modifiers,
@@ -715,7 +746,23 @@ impl<Message> Grid<'_, Message> {
                 return selected.then_some(GridEvent::DeleteRows);
             }
             keyboard::Key::Character("+" | "=") if ctrl => {
-                return selected.then_some(GridEvent::InsertRows);
+                // In a table without rows, the first one.
+                let first = view.num_rows == 0 && !view.columns.is_empty();
+                return (selected || first).then_some(GridEvent::InsertRows);
+            }
+            // As in spreadsheets, also on macOS, where Cmd+Space is the
+            // system's.
+            keyboard::Key::Named(Named::Space) if modifiers.control() => {
+                let extend = false;
+                return view
+                    .selected
+                    .map(|(_, column)| GridEvent::SelectColumns { column, extend });
+            }
+            keyboard::Key::Named(Named::Space) if modifiers.shift() => {
+                let extend = false;
+                return view
+                    .selected
+                    .map(|(row, _)| GridEvent::SelectRows { row, extend });
             }
             // Space opens and closes structs, lists and maps.
             keyboard::Key::Named(Named::Space) if !ctrl && view.selected_is_container() => {
@@ -756,6 +803,31 @@ impl<Message> Grid<'_, Message> {
         };
         Some(GridEvent::Navigate(nav))
     }
+}
+
+/// Whether `key` opens the context menu: the Menu key, or Shift+F10.
+pub(super) fn opens_menu(key: keyboard::Key<&str>, modifiers: keyboard::Modifiers) -> bool {
+    match key {
+        keyboard::Key::Named(Named::ContextMenu) => true,
+        keyboard::Key::Named(Named::F10) => modifiers == keyboard::Modifiers::SHIFT,
+        _ => false,
+    }
+}
+
+/// What `key` does in an open context menu (Escape, which closes it, is
+/// the app's).
+pub(super) fn menu_key(key: keyboard::Key<&str>) -> Option<MenuKey> {
+    let keyboard::Key::Named(key) = key else {
+        return None;
+    };
+    Some(match key {
+        Named::ArrowDown => MenuKey::Next,
+        Named::ArrowUp => MenuKey::Previous,
+        Named::Home => MenuKey::First,
+        Named::End => MenuKey::Last,
+        Named::Enter | Named::Space => MenuKey::Choose,
+        _ => return None,
+    })
 }
 
 impl<'a, Message: 'a> From<Grid<'a, Message>> for Element<'a, Message> {

@@ -1,0 +1,5 @@
+{
+  "fecha": {"type": "date", "format": "%d/%m/%Y"},
+  "importe": {"type": "float64", "decimal": ",", "thousands": "."},
+  "unidades": {"type": "int64", "on_error": "error_column"}
+}

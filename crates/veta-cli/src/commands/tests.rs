@@ -137,7 +137,7 @@ fn convert_between_formats() {
     let csv = dir.join("eu.csv");
     let out = run_args(&[
         "veta",
-        "convert",
+        "convert-file",
         &p(&parquet),
         &p(&csv),
         "--delimiter",
@@ -150,52 +150,37 @@ fn convert_between_formats() {
     assert!(std::fs::read_to_string(&csv).unwrap().contains(";0,5;"));
 
     let json = dir.join("out.ndjson");
-    run_args(&[
-        "veta",
-        "convert",
-        &p(&csv),
-        &p(&json),
-        "--delimiter",
-        ";",
-        "--decimal",
-        ",",
-    ])
-    .unwrap();
+    run_args(&["veta", "convert-file", &p(&parquet), &p(&json)]).unwrap();
     let back = dir.join("back.parquet");
-    run_args(&["veta", "convert", &p(&json), &p(&back)]).unwrap();
+    run_args(&["veta", "convert-file", &p(&json), &p(&back)]).unwrap();
     let original = run_args(&["veta", "head", &p(&parquet), "-n", "5"]).unwrap();
     let round_trip = run_args(&["veta", "head", &p(&back), "-n", "5"]).unwrap();
     assert_eq!(original, round_trip);
 
-    let bad = dir.join("bad.csv");
-    // Types are guessed from the first 1000 rows; a late value doesn't fit.
-    let mut text = String::from("n\n");
-    for i in 0..1100 {
-        text.push_str(&format!("{i}\n"));
-    }
-    text.push_str("three\n");
-    std::fs::write(&bad, text).unwrap();
-    let out = run_args(&["veta", "convert", &p(&bad), &p(&dir.join("bad.parquet"))]).unwrap();
-    assert!(
-        out.contains("1 values didn't fit") && out.contains("n (1)"),
-        "{out}"
-    );
-    let head = run_args(&["veta", "schema", &p(&dir.join("bad.parquet"))]).unwrap();
-    assert!(head.contains("n errors"), "{head}");
-    let err = run_args(&[
+    // A CSV is read as text, as written, whatever its values look like.
+    let text = dir.join("text.parquet");
+    let read = [
         "veta",
-        "convert",
-        &p(&bad),
-        &p(&dir.join("bad2.parquet")),
-        "--on-error",
-        "fail",
-    ]);
-    assert!(err.unwrap_err().contains("\"three\""));
+        "convert-file",
+        &p(&csv),
+        &p(&text),
+        "--delimiter",
+        ";",
+    ];
+    let out = run_args(&read).unwrap();
+    assert!(out.starts_with("Saved "), "{out}");
+    let schema = run_args(&["veta", "schema", &p(&text)]).unwrap();
+    assert!(schema.lines().all(|l| l.ends_with(": string")), "{schema}");
+    let head = run_args(&["veta", "head", &p(&text), "-n", "2"]).unwrap();
+    assert!(head.contains("0,5"), "{head}");
+    // How its numbers are written isn't asked: refused, not left out.
+    let decimal = [&read[..], &["--decimal", ","]].concat();
+    assert!(run_args(&decimal).unwrap_err().contains("--decimal"));
 
     let piped = dir.join("p.csv");
     run_args(&[
         "veta",
-        "convert",
+        "convert-file",
         &p(&parquet),
         &p(&piped),
         "--delimiter",
@@ -209,13 +194,23 @@ fn convert_between_formats() {
             .unwrap()
             .starts_with("id|name|score|flag")
     );
-    assert!(run_args(&["veta", "convert", &p(&parquet), &p(&piped), "--quote", "ab"]).is_err());
+    assert!(
+        run_args(&[
+            "veta",
+            "convert-file",
+            &p(&parquet),
+            &p(&piped),
+            "--quote",
+            "ab"
+        ])
+        .is_err()
+    );
 
-    let err = run_args(&["veta", "convert", &p(&parquet), &p(&dir.join("x.xyz"))]);
+    let err = run_args(&["veta", "convert-file", &p(&parquet), &p(&dir.join("x.xyz"))]);
     assert!(err.unwrap_err().contains("--format"));
     run_args(&[
         "veta",
-        "convert",
+        "convert-file",
         &p(&parquet),
         &p(&dir.join("x.xyz")),
         "--format",
@@ -237,7 +232,7 @@ fn apply_runs_a_recipe() {
     let apply = |out: Option<&std::path::Path>| {
         let mut args = vec![
             "veta",
-            "apply",
+            "apply-recipe",
             recipe.to_str().unwrap(),
             file.to_str().unwrap(),
         ];
@@ -260,7 +255,7 @@ fn apply_runs_a_recipe() {
     // A step that doesn't apply stops before saving, naming the step.
     write(r#""reverse", {"drop_columns": {"columns": ["nope"]}}"#);
     let err = apply(None).unwrap_err();
-    assert!(err.contains("step 2") && err.contains("nope"), "{err}");
+    assert!(err.contains("step 1") && err.contains("nope"), "{err}");
     // Old recipes are refused.
     std::fs::write(&recipe, r#"{"format": "veta-recipe", "version": 1}"#).unwrap();
     assert!(apply(None).unwrap_err().contains("version 1"));
@@ -275,15 +270,15 @@ fn edit_commands_change_the_file() {
     let f = file.to_str().unwrap();
 
     run_args(&[
-        "veta", "set-cell", f, "--row", "1", "--column", "name", "--value", "first",
+        "veta", "set-cell", f, "--row", "0", "--column", "name", "--value", "first",
     ])
     .unwrap();
     run_args(&[
-        "veta", "set-cell", f, "--row", "2", "--column", "score", "--null",
+        "veta", "set-cell", f, "--row", "1", "--column", "score", "--null",
     ])
     .unwrap();
-    run_args(&["veta", "insert-rows", f, "--at", "1001", "--count", "2"]).unwrap();
-    run_args(&["veta", "delete-rows", f, "--rows", "3-4,10"]).unwrap();
+    run_args(&["veta", "insert-rows", f, "--at", "1000", "--count", "2"]).unwrap();
+    run_args(&["veta", "delete-rows", f, "--rows", "2-3,9"]).unwrap();
     run_args(&[
         "veta",
         "add-column",
@@ -292,11 +287,11 @@ fn edit_commands_change_the_file() {
         "--type",
         "string",
         "--at",
-        "1",
+        "0",
     ])
     .unwrap();
     run_args(&["veta", "rename-column", f, "flag", "ok"]).unwrap();
-    run_args(&["veta", "move-column", f, "ok", "--to", "2"]).unwrap();
+    run_args(&["veta", "move-column", f, "ok", "--to", "1"]).unwrap();
     run_args(&["veta", "remove-column", f, "score"]).unwrap();
 
     let doc = read(&file);
@@ -335,7 +330,7 @@ fn rows_at_top_bottom_and_ranges() {
     assert_eq!((rows(), first_id().as_deref()), (1001, Some("0")));
     run_args(&["veta", "remove-rows", f, "--bottom", "1"]).unwrap();
     assert_eq!(rows(), 1000);
-    run_args(&["veta", "keep-rows", f, "--rows", "11-20,31-40"]).unwrap();
+    run_args(&["veta", "keep-rows", f, "--rows", "10-19,30-39"]).unwrap();
     assert_eq!((rows(), first_id().as_deref()), (20, Some("10")));
     run_args(&["veta", "keep-rows", f, "--bottom", "5"]).unwrap();
     assert_eq!((rows(), first_id().as_deref()), (5, Some("35")));
@@ -472,13 +467,13 @@ fn edit_errors_are_reported() {
     fixtures::mixed_settings(&file);
     let f = file.to_str().unwrap();
     let err = run_args(&[
-        "veta", "set-cell", f, "--row", "1", "--column", "score", "--value", "abc",
+        "veta", "set-cell", f, "--row", "0", "--column", "score", "--value", "abc",
     ])
     .unwrap_err();
     assert!(err.contains("not a valid float64"), "{err}");
     assert!(
         run_args(&[
-            "veta", "set-cell", f, "--row", "0", "--column", "id", "--value", "1"
+            "veta", "set-cell", f, "--row", "1000", "--column", "id", "--value", "1"
         ])
         .is_err()
     );
@@ -512,8 +507,8 @@ fn missing_file_error_names_the_file() {
 #[test]
 fn row_specs() {
     let specs = vec!["5".to_owned(), "10-12, 1".to_owned()];
-    assert_eq!(parse_rows(&specs).unwrap(), vec![4..5, 9..12, 0..1]);
-    assert!(parse_rows(&["0".to_owned()]).is_err());
+    assert_eq!(parse_rows(&specs).unwrap(), vec![5..6, 10..13, 1..2]);
+    assert_eq!(parse_rows(&["0".to_owned()]).unwrap(), vec![0..1]);
     assert!(parse_rows(&["5-3".to_owned()]).is_err());
     assert!(parse_rows(&["x".to_owned()]).is_err());
 }

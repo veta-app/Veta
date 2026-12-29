@@ -9,6 +9,7 @@ use arrow::compute::kernels::zip::zip;
 use arrow::compute::{can_cast_types, is_not_null, is_null};
 use arrow::datatypes::DataType;
 
+use super::exact::{self, Digits};
 use super::prune::{self, Bound, Cond};
 use super::types::{
     booleans, common, computed, decimals, is_bool, is_decimal, is_number, needs_bool, nulls_false,
@@ -46,7 +47,10 @@ impl Function for IsNull {
 
 /// `a`, or `b` where `a` is null.
 #[derive(Debug)]
-struct FillNull;
+struct FillNull {
+    /// The digits of `a` and `b` when they are constants.
+    constants: [Option<Digits>; 2],
+}
 
 impl Function for FillNull {
     fn formula(&self, args: &[String]) -> Option<String> {
@@ -58,6 +62,9 @@ impl Function for FillNull {
     }
 
     fn data_type(&self, args: &[DataType]) -> Result<DataType> {
+        if let Some(t) = exact::common_type(args.iter().zip(self.constants)) {
+            return Ok(t);
+        }
         common(&args[0], &args[1]).ok_or_else(|| {
             invalid!(
                 FormulaCantFill,
@@ -72,6 +79,11 @@ impl Function for FillNull {
         let (a, b) = (to(&args[0], &t)?, to(&args[1], &t)?);
         Ok(zip(&is_not_null(&a)?, &a, &b)?)
     }
+}
+
+/// Whether values of type `t` can be NaN.
+fn has_nan(t: &DataType) -> bool {
+    is_decimal(t) && !exact::is_fixed(t)
 }
 
 /// `a`, or `b` where `a` is NaN.
@@ -97,16 +109,18 @@ impl Function for FillNan {
                 ));
             }
         }
-        Ok(match is_decimal(&args[0]) {
+        Ok(match has_nan(&args[0]) {
             true => DataType::Float64,
+            false if is_decimal(&args[0]) => args[0].clone(),
             false => computed(&args[0]),
         })
     }
 
     fn eval(&self, args: &[ArrayRef], _at: &Eval) -> Result<ArrayRef> {
-        if !is_decimal(args[0].data_type()) {
-            // Whole numbers have no NaN.
-            return to(&args[0], &computed(args[0].data_type()));
+        if !has_nan(args[0].data_type()) {
+            // Whole numbers and fixed decimals have no NaN.
+            let t = self.data_type(&[args[0].data_type().clone()])?;
+            return to(&args[0], &t);
         }
         let (a, b) = (decimals(&args[0])?, decimals(&args[1])?);
         let nan: BooleanArray = a.iter().map(|v| Some(v.is_some_and(f64::is_nan))).collect();
@@ -145,21 +159,31 @@ impl When {
     /// `value` where no condition holds.
     pub fn otherwise(mut self, value: impl Into<Expr>) -> Expr {
         self.args.push(value.into());
-        Expr::call(Choose, self.args)
+        Choose::call(self.args)
     }
 }
 
 /// Without `otherwise`, rows that match no condition are null.
 impl From<When> for Expr {
     fn from(when: When) -> Expr {
-        Expr::call(Choose, when.args)
+        Choose::call(when.args)
     }
 }
 
 /// The value of the first condition that holds: arguments condition,
 /// value, condition, value…, then the value for none if there is one.
 #[derive(Debug)]
-struct Choose;
+struct Choose {
+    /// The digits of each argument that is a constant number.
+    constants: Vec<Option<Digits>>,
+}
+
+impl Choose {
+    fn call(args: Vec<Expr>) -> Expr {
+        let constants = args.iter().map(exact::constant).collect();
+        Expr::call(Choose { constants }, args)
+    }
+}
 
 impl Function for Choose {
     fn formula(&self, args: &[String]) -> Option<String> {
@@ -172,9 +196,9 @@ impl Function for Choose {
 
     fn data_type(&self, args: &[DataType]) -> Result<DataType> {
         let mut t = DataType::Null;
+        let is_condition = |i: usize| i.is_multiple_of(2) && i + 1 < args.len();
         for (i, arg) in args.iter().enumerate() {
-            let condition = i % 2 == 0 && i + 1 < args.len();
-            if condition {
+            if is_condition(i) {
                 if !is_bool(arg) {
                     return Err(needs_bool("when", arg));
                 }
@@ -184,7 +208,13 @@ impl Function for Choose {
                 invalid!(FormulaCantChoose, a = type_name(&t), b = type_name(arg))
             })?;
         }
-        Ok(t)
+        let values = args
+            .iter()
+            .zip(self.constants.iter().copied())
+            .enumerate()
+            .filter(|(i, _)| !is_condition(*i))
+            .map(|(_, value)| value);
+        Ok(exact::common_type(values).unwrap_or(t))
     }
 
     fn eval(&self, args: &[ArrayRef], at: &Eval) -> Result<ArrayRef> {
@@ -258,7 +288,9 @@ impl Expr {
     /// The value, or `value` where it is null. Chain it to try several:
     /// `col("price").fill_null(col("list_price")).fill_null(0)`.
     pub fn fill_null(self, value: impl Into<Expr>) -> Expr {
-        Expr::call(FillNull, vec![self, value.into()])
+        let value = value.into();
+        let constants = [exact::constant(&self), exact::constant(&value)];
+        Expr::call(FillNull { constants }, vec![self, value])
     }
 
     /// The value, or `value` where it is NaN.

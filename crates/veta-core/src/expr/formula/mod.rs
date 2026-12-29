@@ -33,6 +33,7 @@
 mod functions;
 mod lower;
 mod print;
+mod suggest;
 mod syntax;
 
 use std::sync::Arc;
@@ -71,7 +72,7 @@ fn at(error: Error, at: usize) -> Error {
     match &error {
         // The innermost place is the most precise.
         Error::Invalid(e) if e.code == crate::error::ErrorCode::FormulaAt => error,
-        _ => invalid!(FormulaAt, at = at + 1; cause = error),
+        _ => invalid!(FormulaAt, at = at; cause = error),
     }
 }
 

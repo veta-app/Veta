@@ -1,16 +1,56 @@
-# CSV to Parquet: types are guessed per column; quoted commas, empty cells
-# and a column with an empty value keep their meaning.
-$ convert products.csv products.parquet
+# CSV to Parquet: every column is text, as in the file, whatever it looks
+# like, so the result only depends on the file and the options (#374).
+$ convert-file products.csv products.parquet
 Saved products.parquet
 
 $ schema products.parquet
+id: string
+product: string
+price: string
+in_stock: string
+added: string
+
+$ head products.parquet
+id     │ product        │ price  │ in_stock │ added
+string │ string         │ string │ string   │ string
+───────┼────────────────┼────────┼──────────┼───────────
+1      │ Pens           │ 1.20   │ true     │ 2026-01-05
+2      │ Paper          │ 4.99   │ true     │ 2026-01-07
+3      │ Ink            │ 18.50  │ false    │ 2026-02-01
+4      │ Stapler, heavy │ 7.25   │ true     │ null
+5      │ Folder         │ 0.85   │ null     │ 2026-03-10
+
+# Types are given, never guessed: --type for a column (repeatable), or
+# --types with a file that says them.
+$ convert-file products.csv price.parquet --type price=float64 --type added=date
+Saved price.parquet
+
+$ schema price.parquet
+id: string
+product: string
+price: float64
+in_stock: string
+added: date
+
+$ cat product-types.json
+{
+  "id": "int64",
+  "price": "float64",
+  "in_stock": "bool",
+  "added": "date"
+}
+
+$ convert-file products.csv typed.parquet --types product-types.json
+Saved typed.parquet
+
+$ schema typed.parquet
 id: int64
 product: string
 price: float64
 in_stock: bool
 added: date
 
-$ head products.parquet
+$ head typed.parquet
    id │ product        │   price │ in_stock │ added
 int64 │ string         │ float64 │ bool     │ date
 ──────┼────────────────┼─────────┼──────────┼───────────
@@ -21,7 +61,7 @@ int64 │ string         │ float64 │ bool     │ date
     5 │ Folder         │    0.85 │ null     │ 2026-03-10
 
 # Back to CSV: the same text as the input, apart from number formatting.
-$ convert products.parquet back.csv
+$ convert-file typed.parquet back.csv
 Wrote 5 rows to back.csv
 
 $ cat back.csv
@@ -31,3 +71,50 @@ id,product,price,in_stock,added
 3,Ink,18.5,false,2026-02-01
 4,"Stapler, heavy",7.25,true,
 5,Folder,0.85,,2026-03-10
+
+# From CSV to JSON the values stay text too.
+$ convert-file products.csv products.ndjson
+Wrote 5 rows to products.ndjson
+
+$ cat products.ndjson
+{"id":"1","product":"Pens","price":"1.20","in_stock":"true","added":"2026-01-05"}
+{"id":"2","product":"Paper","price":"4.99","in_stock":"true","added":"2026-01-07"}
+{"id":"3","product":"Ink","price":"18.50","in_stock":"false","added":"2026-02-01"}
+{"id":"4","product":"Stapler, heavy","price":"7.25","in_stock":"true","added":null}
+{"id":"5","product":"Folder","price":"0.85","in_stock":null,"added":"2026-03-10"}
+
+# Which types work there too, and from any format.
+$ convert-file products.ndjson typed-again.parquet --types product-types.json --type product=string
+Saved typed-again.parquet
+
+$ schema typed-again.parquet
+id: int64
+product: string
+price: float64
+in_stock: bool
+added: date
+
+# Mistakes in the types, with nothing written.
+$! convert-file products.csv bad.parquet --type price
+veta-cli: --type takes a column and its type, e.g. price=float64, not "price"
+
+$! convert-file products.csv bad.parquet --type price=money
+veta-cli: unknown type "money"; use e.g. string, int64, float64, bool, date, timestamp[ms], decimal(10, 2)
+
+$! convert-file products.csv bad.parquet --type cost=float64
+veta-cli: no column named "cost"
+
+$! convert-file products.csv bad.parquet --types product-types.json --type price=float32
+veta-cli: price is listed twice
+
+$! convert-file products.csv bad.parquet --type product=int64
+veta-cli: "Pens" in column product is not a valid int64
+
+$! convert-file products.csv bad.parquet --types clean-messy.json
+veta-cli: clean-messy.json: this is not a list of types, e.g. {"price": "float64", "added": "date"}
+
+$! convert-file products.csv bad.parquet --types products.csv
+veta-cli: products.csv: this is not a list of types, e.g. {"price": "float64", "added": "date"}
+
+$! schema bad.parquet
+veta-cli: bad.parquet: no such file or folder

@@ -1,0 +1,98 @@
+# Ribbon commands from the keyboard (#308), on people.parquet: Ctrl+Shift+L
+# filters, Shift+F10 opens the menu for what is selected, and Ctrl+Space
+# and Shift+Space select the cursor's column and row for it.
+$ open people.parquet
+$ select 0 city
+$ key Ctrl+Shift+L
+$ status
+title: people.parquet — Veta
+rows: 12, columns: 7
+dialog: FilterDialog
+$ key Escape
+
+# On a cell: the first entry is highlighted; the arrows go round.
+$ key Shift+F10
+$ status
+title: people.parquet — Veta
+rows: 12, columns: 7
+menu: Cut
+$ key Up
+$ status
+title: people.parquet — Veta
+rows: 12, columns: 7
+menu: Delete row
+$ key Down
+$ key Down
+$ status
+title: people.parquet — Veta
+rows: 12, columns: 7
+menu: Copy
+$ key Escape
+$ status
+title: people.parquet — Veta
+rows: 12, columns: 7
+
+# Filter by the cell's value.
+$ key Shift+F10
+$ key Down
+$ key Down
+$ key Down
+$ key Down
+$ key Down
+$ status
+title: people.parquet — Veta
+rows: 12, columns: 7
+menu: Filter by this value
+$ key Enter
+$ status
+title: people.parquet — Veta
+rows: 12, columns: 7
+filter: showing city equals "Madrid"
+$ clear-filter
+
+# The column's menu: rename it.
+$ key Ctrl+Space
+$ key Shift+F10
+$ key Down
+$ key Down
+$ key Down
+$ key Down
+$ key Down
+$ key Down
+$ key Down
+$ status
+title: people.parquet — Veta
+rows: 12, columns: 7
+menu: Rename…
+$ key Enter
+$ status
+title: people.parquet — Veta
+rows: 12, columns: 7
+dialog: ColumnDialog
+$ fill name town
+$ ok
+$ steps
+0. Renamed city to town
+
+# The row's: delete it, the last entry.
+$ select 2 id
+$ key Shift+Space
+$ key Shift+F10
+$ key End
+$ status
+title: ● people.parquet — Veta
+rows: 12, columns: 7
+menu: Delete row
+$ key Enter
+$ steps
+0. Renamed city to town
+1. Deleted 1 row
+
+# A shortcut closes the menu and acts.
+$ key Shift+F10
+$ key Ctrl+Z
+$ status
+title: ● people.parquet — Veta
+rows: 12, columns: 7
+$ steps
+0. Renamed city to town

@@ -15,6 +15,7 @@ use crate::Error;
 #[derive(Debug, Clone, PartialEq, Eq, clap::Args)]
 #[command(group(clap::ArgGroup::new("which").required(true).args(["top", "bottom", "rows"])))]
 pub struct RowsArgs {
+    /// The Parquet file.
     file: PathBuf,
     /// The first N rows.
     #[arg(long, value_name = "N")]
@@ -22,7 +23,7 @@ pub struct RowsArgs {
     /// The last N rows.
     #[arg(long, value_name = "N")]
     bottom: Option<usize>,
-    /// Row numbers and ranges, from 1, e.g. 5 or 10-20.
+    /// Row numbers and ranges, from 0, e.g. 5 or 10-20.
     #[arg(long)]
     rows: Vec<String>,
 }
@@ -65,8 +66,35 @@ impl RowsArgs {
 fn count(n: usize, num_rows: usize) -> Result<usize, Error> {
     match n {
         0 => Err(Error::Usage("the number of rows must be above 0".into())),
+        _ if num_rows == 0 => Err(Error::Usage("the file has no rows".into())),
         n if n > num_rows => Err(Error::Usage(format!("there are only {num_rows} rows"))),
         n => Ok(n),
+    }
+}
+
+/// Column position `at` (from 0, at most `last`); `columns` is the column
+/// count, for the message.
+fn column_position(at: usize, last: usize, columns: usize) -> Result<usize, Error> {
+    match at {
+        at if at > last => Err(Error::Usage(format!(
+            "column position {at} is past the end ({columns} columns)"
+        ))),
+        at => Ok(at),
+    }
+}
+
+/// A nested value's error with its place named from the column
+/// (`orders[0].qty: …`, #336).
+fn in_column(column: &str, error: veta_core::Error) -> Error {
+    match error.code() {
+        Some(veta_core::error::ErrorCode::NestedAt) => {
+            let message = error.message();
+            match message.starts_with(['[', '{']) {
+                true => Error::Usage(format!("{column}{message}")),
+                false => Error::Usage(format!("{column}.{message}")),
+            }
+        }
+        _ => error.into(),
     }
 }
 
@@ -82,14 +110,29 @@ pub(crate) fn run(command: crate::Command, out: &mut impl Write) -> Result<(), E
             null,
             output,
         } => {
-            let row = row_index(row)?;
             let value = if null { None } else { value };
             edit(&file, &output, out, |df| {
+                let rows = df.num_rows()?;
+                if row >= rows {
+                    return Err(Error::Usage(format!(
+                        "row {row} is past the end ({rows} rows)"
+                    )));
+                }
                 let schema = df.schema();
-                let field = schema
-                    .field_with_name(&column)
-                    .map_err(|_| Error::Usage(format!("no column named {column:?}")))?;
-                let value = veta_core::values::parse_value(value.as_deref(), field.data_type())?;
+                let Ok(field) = schema.field_with_name(&column) else {
+                    // A struct's field: `address.city` (#336).
+                    let no_column = || Error::Usage(format!("no column named {column:?}"));
+                    let (root, rest) = column.split_once('.').ok_or_else(no_column)?;
+                    let root_type = schema.field_with_name(root).map_err(|_| no_column())?;
+                    let names: Vec<String> = rest.split('.').map(str::to_owned).collect();
+                    if veta_core::display::field_type(root_type.data_type(), &names).is_none() {
+                        return Err(no_column());
+                    }
+                    let path: Vec<_> = names.into_iter().map(veta_core::PathPart::Field).collect();
+                    return Ok(df.set_at(row, root, &path, value.as_deref())?);
+                };
+                let value = veta_core::values::parse_field_value(value.as_deref(), field)
+                    .map_err(|e| in_column(&column, e))?;
                 Ok(df.set(row, column.as_str(), value)?)
             })
         }
@@ -105,7 +148,7 @@ pub(crate) fn run(command: crate::Command, out: &mut impl Write) -> Result<(), E
             let at = match (top, bottom, at) {
                 (true, _, _) => 0,
                 (_, true, _) => rows,
-                (_, _, Some(at)) if row_index(at)? <= rows => row_index(at)?,
+                (_, _, Some(at)) if at <= rows => at,
                 (_, _, Some(at)) => {
                     return Err(Error::Usage(format!(
                         "row {at} is past the end ({rows} rows)"
@@ -131,9 +174,12 @@ pub(crate) fn run(command: crate::Command, out: &mut impl Write) -> Result<(), E
             output,
         } => {
             let data_type = parse_type(&data_type)?;
-            let at = at.map(row_index).transpose()?;
             edit(&file, &output, out, |df| {
-                let at = at.unwrap_or(df.num_columns());
+                let columns = df.num_columns();
+                let at = match at {
+                    Some(at) => column_position(at, columns, columns)?,
+                    None => columns,
+                };
                 Ok(df.insert_column(&name, data_type, at)?)
             })
         }
@@ -141,7 +187,20 @@ pub(crate) fn run(command: crate::Command, out: &mut impl Write) -> Result<(), E
             file,
             names,
             output,
-        } => edit(&file, &output, out, |df| Ok(df.drop_columns(names)?)),
+        } => edit(&file, &output, out, |df| {
+            // A file needs a column; with none, its rows would be lost too.
+            let schema = df.schema();
+            let all = schema
+                .fields()
+                .iter()
+                .all(|f| names.iter().any(|n| n == f.name()));
+            if all {
+                return Err(Error::Usage(
+                    "that would remove every column; keep at least one".into(),
+                ));
+            }
+            Ok(df.drop_columns(names)?)
+        }),
         C::RenameColumn {
             file,
             from,
@@ -153,10 +212,11 @@ pub(crate) fn run(command: crate::Command, out: &mut impl Write) -> Result<(), E
             name,
             to,
             output,
-        } => {
-            let to = row_index(to)?;
-            edit(&file, &output, out, |df| Ok(df.move_column(&name, to)?))
-        }
+        } => edit(&file, &output, out, |df| {
+            let columns = df.num_columns();
+            let to = column_position(to, columns.saturating_sub(1), columns)?;
+            Ok(df.move_column(&name, to)?)
+        }),
         _ => Err(Error::Usage("not an editing command".into())),
     }
 }

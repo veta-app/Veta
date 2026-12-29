@@ -14,9 +14,10 @@ use super::distinct::{Distinct, insert_hashes};
 use super::distribution::{Values, distribution, shape};
 use super::full::Full;
 use super::sample::{Sample, quantile, quantile_unsorted};
-use super::{ColumnStats, Quartiles, StatsOptions, TOP_VALUES, TextLengths};
+use super::{ColumnStats, Lengths, Quartiles, StatsOptions, TOP_VALUES};
 use crate::display::type_name;
 use crate::error::{Error, Result, invalid};
+use crate::stats::variance_of;
 
 /// Running statistics for one column.
 pub(super) struct Accumulator {
@@ -39,7 +40,7 @@ pub(super) struct Accumulator {
     mean: f64,
     m2: f64,
     /// Text lengths in characters, when the column is text.
-    lengths: Option<Lengths>,
+    lengths: Option<RunningLengths>,
     /// Sampled values, for quantiles (numbers and times).
     sample: Option<Sample>,
     options: StatsOptions,
@@ -55,16 +56,16 @@ enum Moments {
     Temporal,
 }
 
-/// Running text length statistics.
+/// Running statistics of lengths.
 #[derive(Clone, Copy)]
-struct Lengths {
+struct RunningLengths {
     n: u64,
     min: u64,
     max: u64,
     sum: u64,
 }
 
-impl Lengths {
+impl RunningLengths {
     fn add(&mut self, length: u64) {
         self.min = if self.n == 0 {
             length
@@ -76,7 +77,7 @@ impl Lengths {
         self.n += 1;
     }
 
-    fn merge(&mut self, other: Lengths) {
+    fn merge(&mut self, other: RunningLengths) {
         if other.n == 0 {
             return;
         }
@@ -98,11 +99,7 @@ impl Accumulator {
     pub(super) fn new(column: String, data_type: DataType, options: StatsOptions) -> Self {
         let converter = RowConverter::new(vec![SortField::new(data_type.clone())]).ok();
         let moments = moments_of(&data_type);
-        let text = matches!(
-            data_type,
-            DataType::Utf8 | DataType::LargeUtf8 | DataType::Utf8View
-        );
-        let lengths = (text && options.text_lengths).then_some(Lengths {
+        let lengths = (has_length(&data_type) && options.lengths).then_some(RunningLengths {
             n: 0,
             min: 0,
             max: 0,
@@ -286,7 +283,7 @@ impl Accumulator {
             rows if rows.first().is_some_and(|(_, count)| *count > 1) => rows,
             _ => Vec::new(),
         };
-        let std_dev = (self.n > 1).then(|| (self.m2 / (self.n - 1) as f64).sqrt());
+        let std_dev = variance_of(self.n, self.m2, !self.options.population).map(f64::sqrt);
         let (mean, std_dev) = match self.moments {
             _ if self.n == 0 => (None, None),
             Moments::None => (None, None),
@@ -376,7 +373,7 @@ impl Accumulator {
                 estimated: sampled,
             })
         })();
-        let text_lengths = self.lengths.filter(|l| l.n > 0).map(|l| TextLengths {
+        let lengths = self.lengths.filter(|l| l.n > 0).map(|l| Lengths {
             min: l.min,
             max: l.max,
             mean: l.sum as f64 / l.n as f64,
@@ -391,7 +388,7 @@ impl Accumulator {
             max: self.max,
             mean,
             std_dev,
-            text_lengths,
+            lengths,
             quartiles,
             distribution,
             top_values: Vec::new(),
@@ -562,7 +559,7 @@ fn float_value(x: f64) -> ArrayRef {
 }
 
 /// The value of `data_type` whose underlying number is `x` (rounded).
-fn temporal_value(x: f64, data_type: &DataType) -> Result<ArrayRef> {
+pub(crate) fn temporal_value(x: f64, data_type: &DataType) -> Result<ArrayRef> {
     let x = x.round();
     let ints: ArrayRef = match data_type {
         DataType::Date32 | DataType::Time32(_) => Arc::new(Int32Array::from(vec![x as i32])),
@@ -586,8 +583,45 @@ fn duration_value(x: f64, data_type: &DataType) -> Result<ArrayRef> {
     Ok(cast(&ints, &DataType::Duration(unit))?)
 }
 
-/// Adds the length in characters of each text value of `array`.
-fn add_lengths(array: &ArrayRef, lengths: &mut Lengths) -> Result<()> {
+/// Whether values of this type have a length: text, lists and maps.
+fn has_length(data_type: &DataType) -> bool {
+    matches!(
+        data_type,
+        DataType::Utf8
+            | DataType::LargeUtf8
+            | DataType::Utf8View
+            | DataType::List(_)
+            | DataType::LargeList(_)
+            | DataType::Map(..)
+    )
+}
+
+/// Adds the length of each value of `array`: characters of text, items of
+/// lists and entries of maps.
+fn add_lengths(array: &ArrayRef, lengths: &mut RunningLengths) -> Result<()> {
+    let mut add_items = |length: &dyn Fn(usize) -> u64| {
+        (0..array.len())
+            .filter(|&i| array.is_valid(i))
+            .for_each(|i| lengths.add(length(i)));
+    };
+    match array.data_type() {
+        DataType::List(_) => {
+            let list = array.as_list::<i32>();
+            add_items(&|i| list.value_length(i) as u64);
+            return Ok(());
+        }
+        DataType::LargeList(_) => {
+            let list = array.as_list::<i64>();
+            add_items(&|i| list.value_length(i) as u64);
+            return Ok(());
+        }
+        DataType::Map(..) => {
+            let map = array.as_map();
+            add_items(&|i| map.value_length(i) as u64);
+            return Ok(());
+        }
+        _ => {}
+    }
     let strings = cast(array, &DataType::Utf8)?;
     for value in strings.as_string::<i32>().iter().flatten() {
         lengths.add(value.chars().count() as u64);

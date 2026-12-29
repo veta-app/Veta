@@ -6,21 +6,14 @@
   "steps": [
     {
       "filter": {
-        "condition": "lower([region]) = \"east\""
+        "condition": "lower([region]) = lower(\"East\")"
       }
     },
     {
       "apply_formula": {
         "name": "total",
         "formula": "[qty] * [unit_price]",
-        "invalid": "nan"
-      }
-    },
-    {
-      "move_columns": {
-        "columns": [
-          "total"
-        ],
+        "invalid": "nan",
         "at": 3
       }
     },

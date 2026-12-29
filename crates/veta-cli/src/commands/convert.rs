@@ -1,9 +1,11 @@
-//! `convert`: between Parquet, CSV and JSON.
+//! `convert-file`: between Parquet, CSV and JSON.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use clap::{Args, ValueEnum};
+use veta_core::recipe::types_from_json;
+use veta_core::transforms::cast::{Cast, CastOptions, OnError};
 
 use crate::Error;
 
@@ -18,7 +20,7 @@ pub enum FileFormat {
 }
 
 impl FileFormat {
-    fn from_path(path: &Path) -> Option<Self> {
+    pub(crate) fn from_path(path: &Path) -> Option<Self> {
         let ext = path.extension()?.to_str()?.to_ascii_lowercase();
         Some(match ext.as_str() {
             "parquet" | "parq" | "pq" => Self::Parquet,
@@ -28,17 +30,6 @@ impl FileFormat {
             _ => return None,
         })
     }
-}
-
-/// What to do with CSV values that don't fit their column's type.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
-pub enum OnErrorArg {
-    /// Keep them as text in a "<column> errors" column.
-    Column,
-    /// Import them as null.
-    Null,
-    /// Stop with an error.
-    Fail,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
@@ -52,7 +43,9 @@ pub enum InputEncoding {
 
 #[derive(Debug, Clone, PartialEq, Eq, Args)]
 pub struct ConvertArgs {
+    /// The file to convert.
     pub input: PathBuf,
+    /// Where to write the result (replaced if it exists).
     pub output: PathBuf,
     /// Input format (default: from the input's extension).
     #[arg(long, value_enum)]
@@ -66,10 +59,26 @@ pub struct ConvertArgs {
     /// CSV quote character, or "none" (default: ").
     #[arg(long)]
     pub quote: Option<String>,
-    /// CSV decimal separator.
-    #[arg(long, default_value = ".")]
-    pub decimal: char,
-    /// Format of CSV dates and timestamps, e.g. "%d/%m/%Y" (default: ISO 8601).
+    /// Type of a column, e.g. --type price=float64 (repeatable). A value
+    /// that doesn't fit it stops the command, with nothing written.
+    #[arg(long = "type", value_name = "COLUMN=TYPE")]
+    pub types: Vec<String>,
+    /// JSON file with the types of columns, e.g. {"price": "float64",
+    /// "added": {"type": "date", "format": "%d/%m/%Y"}}; a column can also
+    /// have "decimal", "thousands" and "on_error" ("fail", "null" or
+    /// "error_column").
+    #[arg(long = "types", value_name = "FILE")]
+    pub types_file: Option<PathBuf>,
+    /// Decimal separator of the numbers in a CSV, read with a type or
+    /// written (default: ".").
+    #[arg(long, value_name = "CHAR")]
+    pub decimal: Option<char>,
+    /// Thousands separator of the numbers in a CSV read with a type
+    /// (default: none).
+    #[arg(long, value_name = "CHAR")]
+    pub thousands: Option<char>,
+    /// Format of the dates and timestamps in a CSV, read with a type or
+    /// written, e.g. "%d/%m/%Y" (default: ISO 8601).
     #[arg(long, value_name = "FORMAT")]
     pub date_format: Option<String>,
     /// The CSV input has no header row / don't write one.
@@ -78,33 +87,44 @@ pub struct ConvertArgs {
     /// CSV input encoding.
     #[arg(long, value_enum, default_value = "utf8")]
     pub encoding: InputEncoding,
-    /// CSV values that don't fit their column's type.
-    #[arg(long, value_enum, default_value = "column")]
-    pub on_error: OnErrorArg,
 }
 
-/// Converts a file between formats.
-/// What an import couldn't fit, if anything, as a sentence.
-fn import_summary(report: &veta_core::convert::ImportReport) -> Option<String> {
-    if report.failures.is_empty() {
-        return None;
-    }
-    let total: u64 = report.failures.iter().map(|(_, n)| n).sum();
-    let columns: Vec<String> = report
-        .failures
-        .iter()
-        .map(|(c, n)| format!("{c} ({n})"))
-        .collect();
-    let fate = match report.on_error {
-        Some(veta_core::OnError::ErrorColumn) => "kept as text in the matching \"errors\" columns",
-        _ => "imported as null",
+/// The types `args` give to columns, their text read as the CSV options say
+/// when the input is one.
+fn given_types(args: &ConvertArgs, csv: bool) -> Result<Vec<Cast>, Error> {
+    let mut read = CastOptions {
+        // Error columns or nulls only where asked for: the output's columns
+        // don't depend on the values, and none is lost unnoticed.
+        on_error: OnError::Fail,
+        ..CastOptions::default()
     };
-    Some(format!(
-        "{total} values didn't fit their column's type and were {fate}: {}.",
-        columns.join(", ")
-    ))
+    if csv {
+        read.decimal = args.decimal.unwrap_or(read.decimal);
+        read.thousands = args.thousands;
+        read.format = args.date_format.clone();
+    }
+    let mut casts = match &args.types_file {
+        Some(path) => std::fs::read_to_string(path)
+            .map_err(veta_core::Error::from)
+            .and_then(|text| types_from_json(&text, &read))
+            .map_err(|e| crate::file_error(path, e))?,
+        None => Vec::new(),
+    };
+    for given in &args.types {
+        // The last "=": a name may have one, a type doesn't.
+        let (column, name) = given.rsplit_once('=').ok_or_else(|| {
+            Error::Usage(format!(
+                "--type takes a column and its type, e.g. price=float64, not {given:?}"
+            ))
+        })?;
+        casts.push(Cast::new(column, super::parse_type(name)?, &read));
+    }
+    Ok(casts)
 }
 
+/// Converts a file between formats. A CSV's columns are text unless their
+/// type is given: a guess would make the output depend on more than the
+/// input and the options (#374, #376).
 pub fn convert(args: ConvertArgs, out: &mut impl Write) -> Result<(), Error> {
     use veta_core::convert::{CsvExportOptions, CsvOptions, TextEncoding, convert_csv};
     let format_of = |given: Option<FileFormat>, path: &Path| {
@@ -119,6 +139,26 @@ pub fn convert(args: ConvertArgs, out: &mut impl Write) -> Result<(), Error> {
     };
     let from = format_of(args.from, &args.input)?;
     let to = format_of(args.to, &args.output)?;
+    let typed = !args.types.is_empty() || args.types_file.is_some();
+    // Refused rather than left out where a CSV has no numbers or dates.
+    let reads = from == FileFormat::Csv && typed;
+    let writes = to == FileFormat::Csv && from != FileFormat::Csv;
+    let unused = [
+        ("--decimal", args.decimal.is_some() && !reads && !writes),
+        ("--thousands", args.thousands.is_some() && !reads),
+        (
+            "--date-format",
+            args.date_format.is_some() && !reads && !writes,
+        ),
+    ];
+    if let Some((name, _)) = unused.iter().find(|(_, unused)| *unused) {
+        return Err(Error::Usage(match from {
+            FileFormat::Csv => format!(
+                "{name} needs the types of the columns it is for (--type or --types): without them a CSV is read as text"
+            ),
+            _ => format!("{name} is for numbers and dates in a CSV"),
+        }));
+    }
     let tab = |p: &Path| p.extension().is_some_and(|e| e.eq_ignore_ascii_case("tsv"));
     let delimiter = |path: &Path| -> Result<u8, Error> {
         match args.delimiter.as_deref() {
@@ -149,6 +189,7 @@ pub fn convert(args: ConvertArgs, out: &mut impl Write) -> Result<(), Error> {
     }
     std::fs::metadata(&args.input).map_err(|e| Error::File(args.input.clone(), e))?;
     let written = |e| crate::file_error(&args.output, e);
+    let casts = given_types(&args, from == FileFormat::Csv)?;
     let doc = match from {
         FileFormat::Parquet => crate::open(&args.input)?,
         FileFormat::Csv => {
@@ -163,37 +204,23 @@ pub fn convert(args: ConvertArgs, out: &mut impl Write) -> Result<(), Error> {
                     InputEncoding::Utf16le => TextEncoding::Utf16Le,
                     InputEncoding::Utf16be => TextEncoding::Utf16Be,
                 },
-                decimal: args.decimal,
-                date_format: args.date_format.clone(),
-                on_error: match args.on_error {
-                    OnErrorArg::Column => veta_core::OnError::ErrorColumn,
-                    OnErrorArg::Null => veta_core::OnError::Null,
-                    OnErrorArg::Fail => veta_core::OnError::Fail,
-                },
-                ..CsvOptions::default()
             };
-            // Straight into a Parquet file unless values need error columns.
-            if to == FileFormat::Parquet
-                && let Some(report) =
-                    convert_csv(&args.input, &options, &args.output, &mut |_| true)
-                        .map_err(written)?
-            {
-                if let Some(summary) = import_summary(&report) {
-                    writeln!(out, "{summary}")?;
-                }
+            // Straight into a Parquet file.
+            if to == FileFormat::Parquet {
+                convert_csv(&args.input, &options, &casts, &args.output).map_err(written)?;
                 writeln!(out, "Saved {}", args.output.display())?;
                 return Ok(());
             }
-            let doc = veta_core::read_csv(&args.input, options)
-                .map_err(|e| crate::file_error(&args.input, e))?;
-            if let Some(summary) = doc.import_report().as_ref().and_then(import_summary) {
-                writeln!(out, "{summary}")?;
-            }
-            doc
+            veta_core::read_csv(&args.input, options)
+                .map_err(|e| crate::file_error(&args.input, e))?
         }
         FileFormat::Json | FileFormat::Ndjson => {
             veta_core::read_json(&args.input).map_err(|e| crate::file_error(&args.input, e))?
         }
+    };
+    let doc = match casts.is_empty() {
+        true => doc,
+        false => doc.cast_columns(casts)?,
     };
     match to {
         FileFormat::Parquet => {
@@ -209,7 +236,8 @@ pub fn convert(args: ConvertArgs, out: &mut impl Write) -> Result<(), Error> {
                     delimiter: delimiter(&args.output)?,
                     quote,
                     header: !args.no_header,
-                    decimal: args.decimal,
+                    decimal: args.decimal.unwrap_or('.'),
+                    date_format: args.date_format.clone(),
                 },
             )
             .map_err(written)?,

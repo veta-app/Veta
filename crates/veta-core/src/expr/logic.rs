@@ -18,8 +18,11 @@ use arrow::compute::{and_kleene, not, or_kleene};
 use arrow::datatypes::DataType;
 use arrow::row::{RowConverter, SortField};
 
+use super::exact::{self, Digits};
 use super::prune::{self, Bound, Cond, Order};
-use super::types::{booleans, cant_compare, common, compared, is_bool, is_number, needs_bool, to};
+use super::types::{
+    booleans, cant_compare, common_with, compared, is_bool, is_number, needs_bool, to,
+};
 use super::{Eval, Expr, Function};
 use crate::display::type_name;
 use crate::error::{Result, invalid};
@@ -36,11 +39,15 @@ enum Cmp {
 
 /// `a` compared with `b`.
 #[derive(Debug)]
-struct Compare(Cmp);
+struct Compare {
+    op: Cmp,
+    /// The digits of `a` and `b` when they are constants.
+    constants: [Option<Digits>; 2],
+}
 
 impl Function for Compare {
     fn formula(&self, args: &[String]) -> Option<String> {
-        let op = match self.0 {
+        let op = match self.op {
             Cmp::Equals => "=",
             Cmp::Greater => ">",
             Cmp::GreaterEq => ">=",
@@ -51,7 +58,7 @@ impl Function for Compare {
     }
 
     fn name(&self) -> &str {
-        match self.0 {
+        match self.op {
             Cmp::Equals => "equals",
             Cmp::Greater => "greater",
             Cmp::GreaterEq => "greater_eq",
@@ -61,20 +68,26 @@ impl Function for Compare {
     }
 
     fn data_type(&self, args: &[DataType]) -> Result<DataType> {
-        let t = compared(&args[0], &args[1]).ok_or_else(|| cant_compare(&args[0], &args[1]))?;
+        let t = compared(&args[0], &args[1], self.constants)
+            .ok_or_else(|| cant_compare(&args[0], &args[1]))?;
         // Structs, lists and maps are only equal or not.
-        if t.is_nested() && !matches!(self.0, Cmp::Equals) {
+        if t.is_nested() && !matches!(self.op, Cmp::Equals) {
             return Err(cant_compare(&args[0], &args[1]));
         }
         Ok(DataType::Boolean)
     }
 
     fn eval(&self, args: &[ArrayRef], _at: &Eval) -> Result<ArrayRef> {
-        Ok(Arc::new(compare(self.0, &args[0], &args[1])?))
+        Ok(Arc::new(compare(
+            self.op,
+            &args[0],
+            &args[1],
+            self.constants,
+        )?))
     }
 
     fn bound(&self, args: &[Bound], rows: &[Range<usize>]) -> Option<Cond> {
-        let order = match self.0 {
+        let order = match self.op {
             Cmp::Equals => Order::Equals,
             Cmp::Greater => Order::Greater,
             Cmp::GreaterEq => Order::GreaterEq,
@@ -86,8 +99,13 @@ impl Function for Compare {
 }
 
 /// `a` compared with `b`, as their common type.
-fn compare(op: Cmp, a: &ArrayRef, b: &ArrayRef) -> Result<BooleanArray> {
-    let t = compared(a.data_type(), b.data_type())
+fn compare(
+    op: Cmp,
+    a: &ArrayRef,
+    b: &ArrayRef,
+    constants: [Option<Digits>; 2],
+) -> Result<BooleanArray> {
+    let t = compared(a.data_type(), b.data_type(), constants)
         .ok_or_else(|| cant_compare(a.data_type(), b.data_type()))?;
     if t == DataType::Null {
         return Ok(BooleanArray::new_null(a.len()));
@@ -121,7 +139,10 @@ fn nested_equals(a: &ArrayRef, b: &ArrayRef) -> Result<BooleanArray> {
 
 /// `low <= a <= high`.
 #[derive(Debug)]
-struct Between;
+struct Between {
+    /// The digits of `a`, `low` and `high` when they are constants.
+    constants: [Option<Digits>; 3],
+}
 
 impl Function for Between {
     fn formula(&self, args: &[String]) -> Option<String> {
@@ -133,8 +154,10 @@ impl Function for Between {
     }
 
     fn data_type(&self, args: &[DataType]) -> Result<DataType> {
-        for bound in &args[1..] {
-            let t = compared(&args[0], bound).ok_or_else(|| cant_compare(&args[0], bound))?;
+        let [a, low, high] = self.constants;
+        for (bound, digits) in args[1..].iter().zip([low, high]) {
+            let t = compared(&args[0], bound, [a, digits])
+                .ok_or_else(|| cant_compare(&args[0], bound))?;
             if t.is_nested() {
                 return Err(cant_compare(&args[0], bound));
             }
@@ -143,8 +166,9 @@ impl Function for Between {
     }
 
     fn eval(&self, args: &[ArrayRef], _at: &Eval) -> Result<ArrayRef> {
-        let low = compare(Cmp::GreaterEq, &args[0], &args[1])?;
-        let high = compare(Cmp::LessEq, &args[0], &args[2])?;
+        let [a, low, high] = self.constants;
+        let low = compare(Cmp::GreaterEq, &args[0], &args[1], [a, low])?;
+        let high = compare(Cmp::LessEq, &args[0], &args[2], [a, high])?;
         Ok(Arc::new(and_kleene(&low, &high)?))
     }
 
@@ -167,6 +191,16 @@ impl Function for Between {
 #[derive(Debug)]
 struct IsIn {
     values: ArrayRef,
+    /// Enough digits for each of them.
+    digits: Option<Digits>,
+}
+
+impl IsIn {
+    /// The type `a` and the values are compared as.
+    fn common(&self, a: &DataType) -> Result<DataType> {
+        let t = self.values.data_type();
+        common_with(a, t, [None, self.digits]).ok_or_else(|| cant_compare(a, t))
+    }
 }
 
 impl Function for IsIn {
@@ -183,15 +217,13 @@ impl Function for IsIn {
     }
 
     fn data_type(&self, args: &[DataType]) -> Result<DataType> {
-        common(&args[0], self.values.data_type())
-            .ok_or_else(|| cant_compare(&args[0], self.values.data_type()))?;
+        self.common(&args[0])?;
         Ok(DataType::Boolean)
     }
 
     fn eval(&self, args: &[ArrayRef], _at: &Eval) -> Result<ArrayRef> {
         let a = &args[0];
-        let t = common(a.data_type(), self.values.data_type())
-            .ok_or_else(|| cant_compare(a.data_type(), self.values.data_type()))?;
+        let t = self.common(a.data_type())?;
         if t == DataType::Null {
             return Ok(new_null_array(&DataType::Boolean, a.len()));
         }
@@ -346,7 +378,9 @@ pub(super) fn any(conditions: Vec<Expr>) -> Expr {
 
 impl Expr {
     fn compare(self, op: Cmp, other: impl Into<Expr>) -> Expr {
-        Expr::call(Compare(op), vec![self, other.into()])
+        let other = other.into();
+        let constants = [exact::constant(&self), exact::constant(&other)];
+        Expr::call(Compare { op, constants }, vec![self, other])
     }
 
     /// True where it equals `other`. Not equal: `!a.equals(b)`.
@@ -376,7 +410,9 @@ impl Expr {
 
     /// True where it is from `low` to `high`, both included.
     pub fn between(self, low: impl Into<Expr>, high: impl Into<Expr>) -> Expr {
-        Expr::call(Between, vec![self, low.into(), high.into()])
+        let args = [self, low.into(), high.into()];
+        let constants = [0, 1, 2].map(|i| exact::constant(&args[i]));
+        Expr::call(Between { constants }, args.into())
     }
 
     /// True where it is one of `values`: `col("country").is_in(["ES", "PT"])`.
@@ -393,7 +429,8 @@ impl Expr {
                 arrow::compute::concat(&refs).unwrap_or_else(|_| new_null_array(&DataType::Null, 0))
             }
         };
-        Expr::call(IsIn { values }, vec![self])
+        let digits = exact::values_digits(&values);
+        Expr::call(IsIn { values, digits }, vec![self])
     }
 }
 

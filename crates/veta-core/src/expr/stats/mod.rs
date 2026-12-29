@@ -20,7 +20,8 @@
 //! takes part as IEEE 754 says. `sample: bool` chooses the sample (n − 1)
 //! or population (n) formula (decision 75). Whole numbers stay whole in
 //! `min`, `max`, `sum`, `product` and the running and rolling versions
-//! (null on overflow); other results are decimals.
+//! (null on overflow), and fixed decimals exact in all of those but
+//! `product`, and in `diff` (decision 142); other results are floats.
 
 mod across;
 mod dist;
@@ -28,8 +29,8 @@ mod running;
 mod total;
 mod windows;
 
-use super::Expr;
 use super::math::{real1, real2, whole2};
+use super::{Expr, exact};
 use crate::stats::Stat;
 
 use across::{Across, Of};
@@ -69,7 +70,9 @@ impl<T: Into<Expr>> Values for Vec<T> {
 }
 
 fn across(of: Of, values: impl Values) -> Expr {
-    Expr::call(Across { of }, values.exprs())
+    let values = values.exprs();
+    let constants = values.iter().map(exact::constant).collect();
+    Expr::call(Across { of, constants }, values)
 }
 
 // Across values, in each row.

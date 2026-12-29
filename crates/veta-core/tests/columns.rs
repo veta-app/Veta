@@ -110,6 +110,59 @@ fn rename_move_reorder_insert() {
 }
 
 #[test]
+fn insert_formula_places_a_new_column() {
+    use veta_core::Invalid;
+    use veta_core::expr::col;
+    use veta_core::recipe::Recipe;
+    for df in both(10) {
+        let double = df
+            .insert_formula("double", col("id") * 2, 1, Invalid::Nan)
+            .unwrap();
+        assert_eq!(
+            double.columns(),
+            ["id", "double", "name", "amount", "point", "tags"]
+        );
+        assert_eq!(ints(&double, "double")[..3], [Some(0), Some(2), Some(4)]);
+        assert_eq!(ints(&double, "id"), ints(&df, "id"));
+        assert_eq!(texts(&double, "name"), texts(&df, "name"));
+        // Reading several columns, one of them after its place.
+        let more = double
+            .insert_formula("sum", col("double") + col("id").sum(), 0, Invalid::Nan)
+            .unwrap();
+        assert_eq!(more.columns()[..3], ["sum", "id", "double"]);
+        assert_eq!(ints(&more, "sum")[..2], [Some(45), Some(47)]);
+        // A column of that name keeps its place.
+        let replaced = df
+            .insert_formula("id", col("id") + 1, 3, Invalid::Nan)
+            .unwrap();
+        assert_eq!(replaced.columns(), df.columns());
+        assert_eq!(ints(&replaced, "id")[..2], [Some(1), Some(2)]);
+        // Past the end: an error when added; at the end when an earlier
+        // step leaves fewer columns later.
+        assert!(df.insert_formula("x", col("id"), 9, Invalid::Nan).is_err());
+        let placed = df
+            .with_history(true)
+            .keep_columns(["id", "name", "amount"])
+            .unwrap()
+            .insert_formula("x", col("id"), 2, Invalid::Nan)
+            .unwrap();
+        assert_eq!(placed.columns(), ["id", "name", "x", "amount"]);
+        let keep = placed.ops().unwrap().len() - 2;
+        let fewer = placed
+            .edit_step(keep, |before| before.keep_columns("id"))
+            .unwrap();
+        assert_eq!(fewer.columns(), ["id", "x"]);
+        // One step, saved in a recipe with its place.
+        let recipe = Recipe::of(&double, "r").unwrap();
+        assert!(recipe.to_json().unwrap().contains("\"at\": 1"));
+        assert_eq!(recipe.steps.last(), double.ops().unwrap().last());
+        let again = recipe.apply(&df).unwrap();
+        assert_eq!(again.columns(), double.columns());
+        assert_eq!(ints(&again, "double"), ints(&double, "double"));
+    }
+}
+
+#[test]
 fn cast_fill_replace_format() {
     for df in both(20) {
         let cast = df
@@ -139,7 +192,15 @@ fn cast_fill_replace_format() {
         let failing = words.cast("amount", DataType::Float64, options);
         match df.is_lazy() {
             false => assert!(failing.is_err(), "eager runs the step now"),
-            true => assert!(failing.unwrap().column("amount").unwrap().values().is_err()),
+            true => {
+                // Lazy, the step checks every value when it runs, then
+                // shows as broken (#349).
+                let failing = failing.unwrap();
+                assert_eq!(failing.pending_step(), Some(failing.num_steps() - 1));
+                assert!(failing.run_pending_steps().is_err());
+                assert!(failing.broken_step().is_some());
+                assert!(failing.column("amount").unwrap().values().is_err());
+            }
         }
         let down = df.fill_null("name", Fill::Down).unwrap();
         assert_eq!(
@@ -201,8 +262,8 @@ fn split_merge_nested_shift() {
                 },
             )
             .unwrap();
-        assert_eq!(split.columns()[1..3], ["name.1", "name.2"]);
-        assert_eq!(texts(&split, "name.2")[1], Some("1".into()));
+        assert_eq!(split.columns()[1..3], ["name.0", "name.1"]);
+        assert_eq!(texts(&split, "name.1")[1], Some("1".into()));
         let merged = df.merge_columns(["name", "amount"], "|", "both").unwrap();
         assert_eq!(merged.columns(), ["id", "both", "point", "tags"]);
         assert_eq!(texts(&merged, "both")[1], Some("Name 1|0.5".into()));
@@ -290,4 +351,36 @@ fn shift_all_after_rows_reordered() {
     assert_eq!(ints(&kept, "id")[..3], [None, Some(19), Some(18)]);
     let sampled = frame(20).sample(0.5, 3).unwrap().shift_all(-1).unwrap();
     assert!(sampled.buffer().is_ok());
+}
+
+#[test]
+fn renamed_columns_keep_their_settings() {
+    use veta_core::model::{ColumnSettings, KeyValue};
+    for df in both(4) {
+        let mut writer = df.writer_settings();
+        let dictionary = ColumnSettings {
+            dictionary: !writer.default_column.dictionary,
+            ..writer.default_column
+        };
+        writer.columns = vec![("name".into(), dictionary), ("point.x".into(), dictionary)];
+        let mut metadata = df.metadata();
+        metadata.columns = vec![(
+            "name".into(),
+            vec![KeyValue {
+                key: "unit".into(),
+                value: Some("none".into()),
+            }],
+        )];
+        let df = df
+            .set_writer_settings(writer)
+            .unwrap()
+            .set_metadata(metadata)
+            .unwrap()
+            .rename([("name", "who"), ("point", "at")])
+            .unwrap();
+        let writer = df.writer_settings();
+        assert_eq!(writer.column("who"), &dictionary);
+        assert_eq!(writer.column("at.x"), &dictionary);
+        assert!(df.metadata().column("who").is_some());
+    }
 }

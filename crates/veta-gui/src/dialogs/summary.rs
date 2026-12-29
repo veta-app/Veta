@@ -9,18 +9,30 @@ use veta_fmt::{format_distinct, format_median, format_stat_value, format_top_val
 /// only the quick ones (or none yet).
 pub type SummaryRow = (String, Option<ColumnStats>, bool);
 
-/// The summary of `rows`, with the progress of the pass computing them.
+/// Room left around the dialog, and what it takes above and below its table
+/// (in font sizes).
+const MARGIN: f32 = 40.0;
+const AROUND_TABLE: f32 = 14.0;
+
+/// The summary of `rows`, with the progress of the pass computing them: as
+/// large as its table, up to the `window`.
 pub fn summary<'a, Message: Clone + 'a>(
     rows: Vec<SummaryRow>,
     progress: Option<f32>,
     close: Message,
+    window: Size,
     tokens: Tokens,
 ) -> Element<'a, Message> {
     let cell = |value: Option<String>| -> Element<'a, Message> {
-        text(value.unwrap_or_else(|| "—".into())).size(13).into()
+        text(value.unwrap_or_else(|| "—".into()))
+            .size(crate::fonts::scaled(13.0))
+            .into()
     };
     let header = |tag: &str| -> Element<'a, Message> {
-        text(tr(tag)).size(13).font(crate::fonts::bold()).into()
+        text(tr(tag))
+            .size(crate::fonts::scaled(13.0))
+            .font(crate::fonts::bold())
+            .into()
     };
     // A statistic, "…" until the full pass has it.
     let full = |f: fn(&ColumnStats) -> Option<String>| {
@@ -38,14 +50,17 @@ pub fn summary<'a, Message: Clone + 'a>(
     };
     let columns = [
         table::column(header("ST_STATS_COLUMN"), |(name, _, _): SummaryRow| {
-            text(name).size(13).font(crate::fonts::bold())
+            text(name)
+                .size(crate::fonts::scaled(13.0))
+                .font(crate::fonts::bold())
         }),
         table::column(header("ST_STATS_TYPE"), |(_, stats, _): SummaryRow| {
             cell(stats.map(|s| s.type_name))
         }),
         table::column(
             header("ST_STATS_COUNT"),
-            quick(|s| Some(s.count.to_string())),
+            // Values that aren't null, as the CLI and pandas (#322).
+            quick(|s| Some(s.count.saturating_sub(s.nulls).to_string())),
         ),
         table::column(
             header("ST_STATS_NULLS"),
@@ -74,7 +89,8 @@ pub fn summary<'a, Message: Clone + 'a>(
             }),
         ),
     ];
-    let mut body = column![text(tr("ST_STATS_SUMMARY_TITLE")).size(20)].spacing(12);
+    let mut body =
+        column![text(tr("ST_STATS_SUMMARY_TITLE")).size(crate::fonts::scaled(20.0))].spacing(12);
     if let Some(progress) = progress {
         body = body.push(
             row![
@@ -83,7 +99,7 @@ pub fn summary<'a, Message: Clone + 'a>(
                     tr("ST_PANE_COMPUTING"),
                     progress * 100.0
                 ))
-                .size(13)
+                .size(crate::fonts::scaled(13.0))
                 .color(tokens.muted_text),
                 iced::widget::progress_bar(0.0..=1.0, progress).girth(4),
             ]
@@ -92,17 +108,23 @@ pub fn summary<'a, Message: Clone + 'a>(
         );
     }
     let grid = table(columns, rows).padding_x(10).padding_y(4).separator(1);
+    // Room for the scrollbars, which are drawn over it.
+    let grid = container(grid).padding(iced::Padding::default().right(12).bottom(12));
     body = body
         .push(
             container(scrollable(grid).direction(scrollable::Direction::Both {
                 vertical: scrollable::Scrollbar::default(),
                 horizontal: scrollable::Scrollbar::default(),
             }))
-            .max_height(520.0),
+            .max_height(
+                (window.height - MARGIN - crate::fonts::scaled(14.0) * AROUND_TABLE).max(120.0),
+            ),
         )
         .push(row![
             Space::new().width(Length::Fill),
             button(text(tr("ST_COMMON_CLOSE"))).on_press(close),
         ]);
-    card(body.into(), tokens, 980.0)
+    container(card(body.into(), tokens, Length::Shrink))
+        .max_width(window.width - MARGIN)
+        .into()
 }

@@ -6,11 +6,12 @@
 //! computing only what it needs; numbers.rs: the numbers its quantiles
 //! are taken from, stored on disk when they are many.
 
-mod accumulator;
+pub(crate) mod accumulator;
 mod aggregate;
 mod distinct;
 mod distribution;
 mod full;
+mod hashes;
 mod numbers;
 mod sample;
 mod summary;

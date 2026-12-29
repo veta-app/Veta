@@ -2,6 +2,7 @@
 //! lists, structs and maps of any of them, nested to any depth.
 
 use super::*;
+use crate::app::Banner;
 use iced::widget::column;
 
 /// Id of the name input, focused when a column dialog opens.
@@ -50,9 +51,9 @@ impl std::fmt::Display for TypeChoice {
         f.write_str(&tr(match self {
             Self::Text => "ST_TYPE_TEXT",
             Self::Integer => "ST_TYPE_INTEGER",
-            Self::Decimal => "ST_TYPE_DECIMAL",
+            Self::Decimal => "ST_TYPE_FLOAT64",
             Self::Boolean => "ST_TYPE_BOOLEAN",
-            Self::Date => "ST_TYPE_DATE",
+            Self::Date => "ST_TYPE_ONE_DATE",
             Self::Timestamp => "ST_TYPE_TIMESTAMP",
         }))
     }
@@ -81,9 +82,9 @@ impl std::fmt::Display for TypeOption {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Plain(choice) => choice.fmt(f),
-            Self::List => f.write_str(&tr("ST_TYPE_LIST")),
+            Self::List => f.write_str(&tr("ST_TYPE_ONE_LIST")),
             Self::FixedList => f.write_str(&tr("ST_TYPE_FIXED_LIST")),
-            Self::Struct => f.write_str(&tr("ST_TYPE_STRUCT")),
+            Self::Struct => f.write_str(&tr("ST_TYPE_ONE_STRUCT")),
             Self::Map => f.write_str(&tr("ST_TYPE_MAP")),
         }
     }
@@ -409,7 +410,7 @@ impl ColumnDialog {
             _ => "ST_DLG_COLUMN_ADD",
         };
         let mut body = column![
-            text(title).size(20),
+            text(title).size(crate::fonts::scaled(20.0)),
             row![
                 text(tr("ST_DLG_COLUMN_NAME")).width(70),
                 text_input(&tr("ST_DLG_COLUMN_NAME"), &self.name)
@@ -470,8 +471,8 @@ impl StepDialog for ColumnDialog {
         ColumnDialog::view(self, tokens).map(StepMessage::Column)
     }
 
-    fn set_error(&mut self, error: String) -> Option<String> {
-        self.error = Some(error);
+    fn set_error(&mut self, error: Banner) -> Option<Banner> {
+        self.error = Some(error.text);
         None
     }
 

@@ -1,6 +1,7 @@
 //! Opening, saving and closing files, and the tabs.
 
 use super::*;
+use veta_core::logging::file_kind;
 
 pub(crate) fn file_label(path: &Path) -> String {
     path.file_name()
@@ -28,18 +29,22 @@ impl App {
             }
             Message::Opened(path, result) => {
                 self.opening.retain(|p| p != &path);
+                if result.is_err() {
+                    self.open_order.remove(&path);
+                }
                 match result.map(|loaded| loaded.take()) {
                     Ok(Some(document)) => {
-                        log::info!("opened {}", path.display());
+                        log::info!("opened {}", file_kind(&path));
                         return self.add_document(&path, document);
                     }
                     Ok(None) => {}
                     Err(veta_core::Error::Cancelled) => {
-                        log::info!("opening {} cancelled", path.display())
+                        log::info!("opening {} cancelled", file_kind(&path))
                     }
-                    Err(e) => self.errors.push(tr_with(
+                    Err(e) => self.errors.push(Banner::failed(
                         "ST_MSG_OPEN_FAILED",
-                        &[("path", &path.display()), ("error", &error_text(&e))],
+                        &[("path", &path.display())],
+                        &e,
                     )),
                 }
             }
@@ -61,7 +66,7 @@ impl App {
                         if let Some(doc) = self.workbook.get_mut(id) {
                             doc.finish_save(saved);
                             if let Some(path) = doc.path().map(Path::to_path_buf) {
-                                log::info!("saved {}", path.display());
+                                log::info!("saved {}", file_kind(&path));
                                 self.config.add_recent(&path);
                                 self.save_config();
                             }
@@ -79,7 +84,7 @@ impl App {
                     Err(e) => {
                         log::warn!("saving failed: {e}");
                         self.errors
-                            .push(tr_with("ST_MSG_SAVE_FAILED", &[("error", &error_text(&e))]));
+                            .push(Banner::failed("ST_MSG_SAVE_FAILED", &[], &e));
                         self.closing = None;
                     }
                 }
@@ -92,6 +97,13 @@ impl App {
             Message::CloseRequested => {
                 let all = self.tabs.iter().map(|t| t.id).collect();
                 return self.request_close(all, true);
+            }
+            Message::Quit => {
+                // It can come from the Dock, with the window out of sight.
+                let show = window::latest()
+                    .and_then(|id| window::minimize(id, false).chain(window::gain_focus(id)));
+                let all = self.tabs.iter().map(|t| t.id).collect();
+                return show.chain(self.request_close(all, true));
             }
             Message::CloseAnswer(answer) => return self.answer_close(answer),
             _ => unreachable!("not a documents message"),
@@ -151,7 +163,15 @@ impl App {
             .unwrap_or_default();
         let mut document = Document::untitled(name);
         document.set_initial_writer_settings(self.config.new_files.settings());
-        self.add_tab(document);
+        self.add_tab(document, None);
+    }
+
+    /// Whether quitting now would lose something: changes, a save under way
+    /// or what is being typed in a cell.
+    pub(crate) fn has_unsaved(&self) -> bool {
+        self.saving.is_some()
+            || self.edit.is_some()
+            || self.workbook.iter().any(|(_, d)| d.is_modified())
     }
 
     /// Closes documents, asking about unsaved changes first. With `exit`,
@@ -249,7 +269,7 @@ impl App {
             }
             Err(e) => {
                 self.errors
-                    .push(tr_with("ST_MSG_SAVE_FAILED", &[("error", &error_text(&e))]));
+                    .push(Banner::failed("ST_MSG_SAVE_FAILED", &[], &e));
                 Task::none()
             }
         }
@@ -271,34 +291,39 @@ impl App {
                 // A recent file deleted or moved since.
                 self.config.remove_recent(&path);
                 self.save_config();
-                self.errors
-                    .push(tr_with("ST_MSG_RECENT_GONE", &[("path", &path.display())]));
+                self.errors.push(Banner::with(
+                    "ST_MSG_RECENT_GONE",
+                    &[("path", &path.display())],
+                ));
                 continue;
             }
-            let format = veta_core::convert::ImportFormat::from_path(&path);
-            if format == Some(veta_core::convert::ImportFormat::Csv) {
-                // Asks how to read it; one dialog at a time.
-                if self.dialog.is_none() {
-                    self.edit = None;
-                    self.dialog = Some(Dialog::Import(ImportDialog::new(path)));
+            let imported = veta_core::convert::ImportFormat::from_path(&path).is_some();
+            if imported {
+                let dialog = ImportDialog::new(path.clone());
+                if dialog.asks() {
+                    // One dialog at a time: the others follow it.
+                    match self.dialog.is_none() {
+                        true => {
+                            self.edit = None;
+                            self.dialog = Some(Dialog::Import(dialog));
+                        }
+                        false if self.to_import.contains(&path) => {}
+                        false => self.to_import.push(path),
+                    }
+                    continue;
                 }
-                continue;
             }
             self.opening.push(path.clone());
+            let order = self.take_order();
+            self.open_order.insert(path.clone(), order);
             let worker_path = path.clone();
-            if format == Some(veta_core::convert::ImportFormat::Json) {
+            if imported {
                 let label = tr_with("ST_MSG_IMPORTING", &[("name", &file_label(&path))]);
+                let job = self.import_job(worker_path, ImportSource::Json { casts: Vec::new() });
                 tasks.push(self.start_transfer(
                     Some(path.clone()),
                     label,
-                    move |report| {
-                        import(&worker_path, report, |p| {
-                            veta_core::DataFrame::new()
-                                .with_progress(p)
-                                .read_json(&worker_path)
-                        })
-                        .map(|(doc, _)| Loaded::new(doc))
-                    },
+                    move |report| job.run(report).map(|(doc, _)| Loaded::new(doc)),
                     move |result| Message::Opened(path.clone(), result),
                 ));
                 continue;
@@ -311,15 +336,21 @@ impl App {
         Task::batch(tasks)
     }
 
+    /// Reading the file at `path` into a new document.
+    pub(crate) fn import_job(&self, path: PathBuf, source: ImportSource) -> ImportJob {
+        ImportJob {
+            path,
+            source,
+            settings: self.config.new_files.settings(),
+        }
+    }
+
     /// Adds a newly opened or imported document as the active tab, and
     /// starts reading its file into memory if it fits.
-    pub(crate) fn add_document(&mut self, path: &Path, mut document: Document) -> Task<Message> {
-        if document.path().is_none() {
-            // Imported data: save with the user's defaults for new files.
-            document.set_initial_writer_settings(self.config.new_files.settings());
-        }
+    pub(crate) fn add_document(&mut self, path: &Path, document: Document) -> Task<Message> {
         let job = document.memory_job();
-        self.add_tab(document);
+        let order = self.open_order.remove(path);
+        self.add_tab(document, order);
         self.config.add_recent(path);
         self.save_config();
         let focus = iced::widget::operation::focus(GRID_ID);
@@ -339,19 +370,41 @@ impl App {
         Task::batch([focus, task])
     }
 
-    fn add_tab(&mut self, document: Document) {
+    /// Adds a tab at its place in the tab order (`None`: the end), active
+    /// unless a file given after it is open already (#329).
+    fn add_tab(&mut self, document: Document, order: Option<u64>) {
         let mut grid = GridView::new(&document, self.table_text_size());
         // Start on the first cell, at the top left.
         grid.apply(GridEvent::Select { row: 0, column: 0 }, &document);
         // Paged files can be slow to read: scroll without waiting.
         grid.set_background(document.source_mode() == veta_core::source::SourceMode::Paged);
+        // The steps it comes with are the types given to its columns: listed.
+        let expanded_steps = (0..document.steps().len()).collect();
         let id = self.workbook.add(document);
-        self.tabs.push(Tab {
-            id,
-            grid,
-            expanded_steps: Default::default(),
-        });
-        self.active = Some(id);
+        let order = order.unwrap_or_else(|| self.take_order());
+        let at = self
+            .tabs
+            .iter()
+            .position(|t| t.order > order)
+            .unwrap_or(self.tabs.len());
+        self.tabs.insert(
+            at,
+            Tab {
+                id,
+                order,
+                grid,
+                expanded_steps,
+            },
+        );
+        if at == self.tabs.len() - 1 {
+            self.active = Some(id);
+        }
+    }
+
+    /// The next place in the tab order.
+    fn take_order(&mut self) -> u64 {
+        self.next_order += 1;
+        self.next_order
     }
 
     pub(super) fn find_open(&self, path: &Path) -> Option<DocumentId> {
@@ -382,17 +435,4 @@ impl App {
                 .map(|t| t.id);
         }
     }
-}
-
-/// Reads a file into a new document with `read` (given progress), on this
-/// thread; `report` gets the progress and cancels when it returns `false`.
-/// Also returns what the import found.
-pub(crate) fn import(
-    path: &Path,
-    report: &mut dyn FnMut(f32) -> bool,
-    read: impl FnOnce(&veta_core::Progress) -> veta_core::Result<veta_core::DataFrame> + Send,
-) -> veta_core::Result<(Document, ImportReport)> {
-    let frame = crate::document::run_with_progress(read, report)?;
-    let found = frame.import_report().unwrap_or_default();
-    Ok((Document::imported(path, frame), found))
 }

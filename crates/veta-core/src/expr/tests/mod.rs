@@ -15,6 +15,7 @@ use crate::error::{Error, ErrorCode};
 use crate::frame::Null;
 
 mod date;
+mod decimal;
 mod formula;
 mod list;
 mod math;

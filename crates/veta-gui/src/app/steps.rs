@@ -54,6 +54,9 @@ fn step_editor(step: &Op) -> Option<StepEditor> {
             };
             Box::new(move |app, id, i| app.open_cast_dialog(id, Some((i, cast))))
         }
+        Op::CastColumns { casts } => {
+            Box::new(move |app, id, i| app.open_types_dialog(id, i, casts))
+        }
         Op::Replace {
             column,
             find,
@@ -93,8 +96,9 @@ fn step_editor(step: &Op) -> Option<StepEditor> {
             name,
             formula,
             invalid,
+            at,
         } => {
-            let step = (name, formula, invalid);
+            let step = (name, formula, invalid, at);
             Box::new(move |app, id, i| app.open_custom_dialog(id, Some((i, step)), None))
         }
         Op::CombineColumns { columns, name } => {
@@ -202,9 +206,8 @@ impl App {
                         match failure {
                             Some(e) => {
                                 self.clear_filter(id);
-                                let error = crate::i18n::errors::error_text(&e);
                                 self.errors
-                                    .push(tr_with("ST_MSG_FILTER_FAILED", &[("error", &error)]));
+                                    .push(Banner::failed("ST_MSG_FILTER_FAILED", &[], &e));
                             }
                             None => self.grid_do(id, |grid, doc| grid.filter_computed(doc)),
                         }
@@ -276,7 +279,9 @@ impl App {
                 }
             }
             Message::ConfirmStep(yes) => {
-                if let Some(Dialog::ConfirmStep { document, command }) = self.dialog.take()
+                if let Some(Dialog::ConfirmStep {
+                    document, command, ..
+                }) = self.dialog.take()
                     && yes
                 {
                     self.execute(document, command);
@@ -355,20 +360,41 @@ impl App {
         }
     }
 
-    /// Runs a step-list command, first asking if later steps refer to rows
-    /// by position (they may then apply to different rows).
+    /// Runs a step-list command, first asking if it would break a step
+    /// (#326), or if later steps refer to rows by position (they may then
+    /// apply to different rows).
     pub(crate) fn change_steps(&mut self, id: DocumentId, from: usize, command: Command) {
-        let positional_after = self
-            .workbook
-            .get(id)
-            .is_some_and(|d| d.steps().iter().skip(from + 1).any(is_positional));
-        if positional_after {
+        let doc = self.workbook.get(id);
+        let breaks = doc.and_then(|d| d.step_broken_by(&command)).map(Box::new);
+        let positional_after =
+            doc.is_some_and(|d| d.steps().iter().skip(from + 1).any(is_positional));
+        if breaks.is_some() || positional_after {
             self.dialog = Some(Dialog::ConfirmStep {
                 document: id,
                 command,
+                breaks,
             });
         } else {
             self.execute(id, command);
+        }
+    }
+
+    /// What the question before changing a step says.
+    pub(crate) fn confirm_step_text(
+        &self,
+        id: DocumentId,
+        breaks: Option<&(usize, Op, veta_core::Error)>,
+    ) -> String {
+        match (breaks, self.workbook.get(id)) {
+            (Some((n, step, error)), Some(doc)) => tr_with(
+                "ST_DLG_CONFIRM_STEP_BREAKS",
+                &[
+                    ("n", n),
+                    ("step", &crate::i18n::model::step_name_in(doc, *n, step)),
+                    ("error", &crate::i18n::errors::error_text(error)),
+                ],
+            ),
+            _ => tr("ST_DLG_CONFIRM_STEP_TEXT"),
         }
     }
 
@@ -380,13 +406,15 @@ impl App {
         id: DocumentId,
         replace: Option<usize>,
         mut steps: Vec<Op>,
-    ) -> Result<(), String> {
+    ) -> Result<(), Banner> {
         if let Some(index) = replace {
             self.dialog = None;
-            if steps.len() == 1 {
-                let step = steps.remove(0);
-                self.change_steps(id, index, Command::ReplaceStep { index, step });
-            }
+            // None: with those settings the step would do nothing.
+            let command = match steps.pop() {
+                Some(step) => Command::ReplaceStep { index, step },
+                None => Command::RemoveStep { index },
+            };
+            self.change_steps(id, index, command);
             return Ok(());
         }
         if let [Op::Filter { condition }] = &steps[..] {
@@ -406,11 +434,16 @@ impl App {
             1 => Command::AddStep(steps.remove(0)),
             _ => Command::AppendSteps(steps),
         };
-        let added = matches!(command, Command::AddStep(_));
-        doc.execute(command).map_err(|e| error_text(&e))?;
-        if added {
-            doc.check_errors();
-        }
+        // The steps are one change made in a dialog, not a recipe: say
+        // what failed, without "Recipe step 1:" (#317).
+        doc.execute(command).map_err(|e| match &e {
+            veta_core::Error::Invalid(invalid)
+                if invalid.code == veta_core::error::ErrorCode::RecipeStep =>
+            {
+                Banner::error(invalid.cause.as_deref().unwrap_or(&e))
+            }
+            _ => Banner::error(&e),
+        })?;
         self.dialog = None;
         self.refresh(id);
         if let Some(at) = inserted {
@@ -419,46 +452,88 @@ impl App {
         Ok(())
     }
 
-    /// Reacts to a document's steps running: a failure is reported.
+    /// Reacts to a document's steps running: a failure is reported, until
+    /// it is fixed.
     pub(crate) fn after_compute(&mut self, id: DocumentId) {
-        let Some(doc) = self.workbook.get(id) else {
-            return;
-        };
-        if let Status::Broken { step, error } = doc.status() {
-            let label = doc
-                .steps()
-                .get(step)
-                .map(crate::i18n::model::step_name)
-                .unwrap_or_default();
-            self.errors.push(tr_with(
-                "ST_MSG_STOPPED_AT_STEP",
-                &[
-                    ("n", &(step + 1)),
-                    ("step", &label),
-                    ("error", &crate::i18n::errors::error_text(&error)),
-                ],
-            ));
+        if let Some(banner) = self.stopped_at(id) {
+            self.errors.push(banner.clone());
+            self.stopped.push((id, banner));
         }
     }
 
-    /// Takes the count of a new cast's error column: an empty column is
-    /// dropped (the cast then fails on such values); otherwise the user is
-    /// told how many values it keeps.
-    fn after_check(&mut self, id: DocumentId, result: veta_core::Result<Option<u64>>) {
+    /// The step the document stopped at, and why, if it did.
+    fn stopped_at(&self, id: DocumentId) -> Option<Banner> {
+        let doc = self.workbook.get(id)?;
+        let Status::Broken { step, error } = doc.status() else {
+            return None;
+        };
+        let label = doc
+            .steps()
+            .get(step)
+            .map(crate::i18n::model::step_name)
+            .unwrap_or_default();
+        Some(Banner::failed(
+            "ST_MSG_STOPPED_AT_STEP",
+            &[("n", &step), ("step", &label)],
+            &error,
+        ))
+    }
+
+    /// Keeps the banners [`Self::after_compute`] showed true: they go once
+    /// the step is fixed, undone or running again, or its tab closed, and
+    /// follow a step that moves (#384). One the user closed stays closed.
+    pub(crate) fn update_stopped(&mut self) {
+        let stopped = std::mem::take(&mut self.stopped);
+        for (i, (id, shown)) in stopped.iter().enumerate() {
+            let (id, newer) = (*id, stopped[i + 1..].iter().any(|(other, _)| other == id));
+            // One banner per document: the last.
+            let now = self.stopped_at(id).filter(|_| !newer);
+            let place = self.errors.iter().position(|e| e == shown);
+            if now.as_ref() != Some(shown)
+                && let Some(place) = place
+            {
+                match &now {
+                    Some(now) => self.errors[place] = now.clone(),
+                    None => drop(self.errors.remove(place)),
+                }
+            }
+            if let (Some(now), Some(_)) = (now, place) {
+                self.stopped.push((id, now));
+            }
+        }
+    }
+
+    /// Takes the count of values new casts didn't convert: empty error
+    /// columns are dropped (the casts then fail on such values); otherwise
+    /// the user is told how many there are and where they went.
+    fn after_check(&mut self, id: DocumentId, result: veta_core::Result<Vec<u64>>) {
         let Some(doc) = self.workbook.get_mut(id) else {
             return;
         };
-        let Ok(Some(values)) = result else {
+        let Ok(failures) = result else {
             doc.drop_check();
             return;
         };
-        if let Some((column, values)) = doc.settle_check(values) {
-            self.errors.push(tr_with(
-                "ST_MSG_VALUES_KEPT",
-                &[("n", &values), ("column", &column)],
-            ));
-        }
+        let unconverted = doc.settle_check(&failures);
+        self.report_unconverted(&unconverted);
         self.refresh(id);
+    }
+
+    /// Tells how many values didn't fit the type given to their column.
+    pub(crate) fn report_unconverted(&mut self, unconverted: &Unconverted) {
+        let columns = [
+            ("ST_MSG_VALUES_KEPT", &unconverted.kept),
+            ("ST_MSG_VALUES_NULL", &unconverted.null),
+        ];
+        for (tag, columns) in columns {
+            let values: u64 = columns.iter().map(|(_, n)| n).sum();
+            let columns: Vec<String> = columns.iter().map(|(c, n)| format!("{c} ({n})")).collect();
+            if values > 0 {
+                let columns = columns.join(", ");
+                let banner = Banner::warning(tag, values as i64, &[("columns", &columns)]);
+                self.errors.push(banner);
+            }
+        }
     }
 
     /// Starts the next step to run in the background if none is running,
@@ -490,14 +565,15 @@ impl App {
         let mut order: Vec<DocumentId> = self.tabs.iter().map(|t| t.id).collect();
         order.sort_by_key(|id| Some(*id) != self.active);
         for id in order {
+            // First, as what it finds changes the step.
+            if let Some(job) = self.workbook.get(id).and_then(Document::check_job) {
+                return self.start_compute(id, Target::Check, job);
+            }
             if let Some(job) = self.workbook.get(id).and_then(Document::compute_job) {
                 return self.start_compute(id, Target::Document, job);
             }
             if let Some(job) = self.tab(id).and_then(|t| t.grid.filter_job()) {
                 return self.start_compute(id, Target::View, job);
-            }
-            if let Some(job) = self.workbook.get(id).and_then(Document::check_job) {
-                return self.start_compute(id, Target::Check, job);
             }
         }
         Task::none()

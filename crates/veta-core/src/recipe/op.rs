@@ -19,7 +19,7 @@ use crate::frame::{DataFrame, Fill, Order, ReplaceOptions};
 use crate::model::{FileMetadata, WriterSettings};
 use crate::ops::{Columns, Keep};
 use crate::plan::Rows;
-use crate::transforms::cast::CastOptions;
+use crate::transforms::cast::{Cast, CastOptions};
 use crate::transforms::split::SplitBy;
 use crate::transforms::text::TextOp;
 
@@ -79,6 +79,9 @@ pub enum Op {
         formula: String,
         #[serde(default)]
         invalid: Invalid,
+        /// Where a new column goes; `None`: at the end.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        at: Option<usize>,
     },
     Cast {
         column: String,
@@ -86,6 +89,10 @@ pub enum Op {
         to: DataType,
         #[serde(default)]
         options: CastOptions,
+    },
+    /// Several columns, each with its type.
+    CastColumns {
+        casts: Vec<Cast>,
     },
     FillNull {
         column: String,
@@ -111,7 +118,7 @@ pub enum Op {
     Split {
         column: String,
         by: SplitBy,
-        /// Only this part (from 1).
+        /// Only this part (from 0).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         keep: Option<usize>,
     },
@@ -274,12 +281,20 @@ impl Op {
                 name,
                 formula,
                 invalid,
-            } => df.apply_formula(name, parse(formula, &schema)?, *invalid),
+                at,
+            } => {
+                let expr = parse(formula, &schema)?;
+                match at {
+                    Some(at) => df.insert_formula(name, expr, *at, *invalid),
+                    None => df.apply_formula(name, expr, *invalid),
+                }
+            }
             Op::Cast {
                 column,
                 to,
                 options,
             } => df.cast(column, to.clone(), options.clone()),
+            Op::CastColumns { casts } => df.cast_columns(casts.clone()),
             Op::FillNull { column, with } => df.fill_null(
                 column,
                 match with {

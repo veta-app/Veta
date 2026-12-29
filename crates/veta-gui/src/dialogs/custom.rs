@@ -1,6 +1,7 @@
 //! A formula: a column computed from it, or the condition of a filter
 //! step the filter dialog can't show.
 
+use crate::app::Banner;
 use std::sync::Arc;
 
 use super::*;
@@ -93,9 +94,9 @@ impl CustomDialog {
         self
     }
 
-    /// Puts a new column at `at`.
-    pub fn with_at(mut self, at: usize) -> Self {
-        self.at = Some(at);
+    /// Puts a new column at `at` (`None`: at the end).
+    pub fn with_at(mut self, at: Option<usize>) -> Self {
+        self.at = at;
         self
     }
 
@@ -110,10 +111,15 @@ impl CustomDialog {
                 condition: self.formula(),
             };
         }
+        let name = self.name.trim();
+        // The end is the default; a column replaced keeps its place.
+        let new = self.schema.index_of(name).is_err();
+        let at = self.at.filter(|&at| new && at < self.schema.fields().len());
         Op::ApplyFormula {
-            name: self.name.trim().to_owned(),
+            name: name.to_owned(),
             formula: self.formula(),
             invalid: self.invalid,
+            at,
         }
     }
 
@@ -193,7 +199,7 @@ impl CustomDialog {
             true => tr("ST_DLG_FILTER_FORMULA_TITLE"),
             false => tr("ST_DLG_CUSTOM_TITLE"),
         };
-        let mut body = column![text(title).size(20)].spacing(12);
+        let mut body = column![text(title).size(crate::fonts::scaled(20.0))].spacing(12);
         if !self.filter {
             body = body.push(
                 row![
@@ -226,11 +232,11 @@ impl CustomDialog {
                 "ST_DLG_CUSTOM_COLUMNS",
                 &[("columns", &columns.join(", "))],
             ))
-            .size(12)
+            .size(crate::fonts::scaled(12.0))
             .color(tokens.muted_text)
             .into(),
             text(crate::i18n::model::formula_help())
-                .size(12)
+                .size(crate::fonts::scaled(12.0))
                 .color(tokens.muted_text)
                 .into(),
         ]);
@@ -271,22 +277,7 @@ impl StepDialog for CustomDialog {
         let StepMessage::Custom(message) = message else {
             return None;
         };
-        let step = CustomDialog::update(self, message)?;
-        let mut steps = vec![step];
-        let name = self.name.trim();
-        if self.filter {
-            return Some(steps);
-        }
-        if let Some(at) = self.at
-            && self.schema.index_of(name).is_err()
-            && at < self.schema.fields().len()
-        {
-            steps.push(Op::MoveColumns {
-                columns: veta_core::Columns::Names(vec![name.to_owned()]),
-                at,
-            });
-        }
-        Some(steps)
+        CustomDialog::update(self, message).map(|step| vec![step])
     }
 
     fn cancels(&self, message: &StepMessage) -> bool {
@@ -297,8 +288,8 @@ impl StepDialog for CustomDialog {
         CustomDialog::view(self, tokens).map(StepMessage::Custom)
     }
 
-    fn set_error(&mut self, error: String) -> Option<String> {
-        CustomDialog::set_error(self, error);
+    fn set_error(&mut self, error: Banner) -> Option<Banner> {
+        CustomDialog::set_error(self, error.text);
         None
     }
 

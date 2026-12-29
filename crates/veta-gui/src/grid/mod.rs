@@ -34,7 +34,7 @@ use veta_core::arrow::record_batch::{RecordBatch, RecordBatchOptions};
 
 use crate::platform::icon::{self, Icon};
 use crate::settings::theme::Tokens;
-use veta_core::display::{has_items, type_name};
+use veta_core::display::{field_type_name, has_items};
 use veta_fmt::is_numeric;
 
 mod draw;
@@ -192,11 +192,26 @@ pub enum GridEvent {
         column: usize,
         item: usize,
     },
-    /// Right-click; `position` is in window coordinates.
+    /// Right-click, or its key (`by_key`); `position` is in window
+    /// coordinates.
     ContextMenu {
         target: MenuTarget,
         position: Point,
+        by_key: bool,
     },
+    /// A key pressed while the context menu is open.
+    Menu(MenuKey),
+}
+
+/// What a key does in the open context menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuKey {
+    Next,
+    Previous,
+    First,
+    Last,
+    /// Does the highlighted entry.
+    Choose,
 }
 
 /// What a context menu was opened on.
@@ -253,6 +268,9 @@ pub struct GridView {
     scroll_x: f32,
     /// The cursor cell: (row, screen column).
     selected: Option<(usize, usize)>,
+    /// The cursor's column when a refresh left no rows: when rows come
+    /// back, the cursor returns to the first row there (#344).
+    lost_column: Option<usize>,
     /// What is selected around the cursor cell.
     span: Span,
     /// First row of `cells`.
@@ -294,6 +312,9 @@ pub struct GridView {
     error: Option<String>,
     /// A temporary filter over the document's output (not a step).
     filter: Option<FilterView>,
+    /// Counts changes of the cells' text, to repaint the whole table
+    /// (see `draw::repaint_tint`).
+    text_changes: u64,
 }
 
 /// What is selected around the cursor cell.
@@ -315,9 +336,26 @@ enum Span {
 pub type Target = (usize, Vec<String>);
 
 impl GridView {
-    #[cfg(test)]
+    /// The size of the cells' text.
     pub fn text_size(&self) -> f32 {
         self.metrics.text_size
+    }
+
+    pub fn row_height(&self) -> f32 {
+        self.metrics.row_height
+    }
+
+    /// What the body says when there are no cells to show: why, and how to
+    /// add some.
+    pub fn empty_text(&self) -> Option<&'static str> {
+        match (self.columns.is_empty(), self.num_rows) {
+            (true, _) => Some("ST_GRID_NO_COLUMNS"),
+            (false, 0) if self.view().is_some() => Some("ST_GRID_NO_MATCH"),
+            // Rows are only added after the last step.
+            (false, 0) if self.at.is_some() => Some("ST_GRID_NO_ROWS_HERE"),
+            (false, 0) => Some("ST_GRID_NO_ROWS"),
+            _ => None,
+        }
     }
 
     /// Changes the text size (zoom or font settings), scaling column widths
@@ -349,6 +387,7 @@ impl GridView {
             body_width: 800.0,
             scroll_x: 0.0,
             selected: None,
+            lost_column: None,
             span: Span::Cell,
             window_start: 0,
             cells: Vec::new(),
@@ -366,6 +405,7 @@ impl GridView {
             trees: Default::default(),
             error: None,
             filter: None,
+            text_changes: 0,
         };
         view.load(document, true);
         view.fit_columns();
@@ -404,6 +444,19 @@ impl GridView {
             });
         }
         self.value(row, column)
+    }
+
+    /// What the menu key opens a context menu for: what is selected.
+    pub fn menu_target(&self) -> MenuTarget {
+        if let Some(line) = self.selected_line() {
+            return line.menu_target();
+        }
+        match self.selection() {
+            Selection::None => MenuTarget::Blank,
+            Selection::Cell(..) => MenuTarget::Cell,
+            Selection::Rows(_) => MenuTarget::Rows,
+            Selection::Columns(columns) => MenuTarget::Column(columns.start),
+        }
     }
 
     /// The selected screen columns (or the selected cell's) as document
@@ -674,7 +727,8 @@ impl GridView {
             | GridEvent::InsertRows
             | GridEvent::DeleteRows
             | GridEvent::MoveColumn { .. }
-            | GridEvent::ContextMenu { .. } => {}
+            | GridEvent::ContextMenu { .. }
+            | GridEvent::Menu(_) => {}
             GridEvent::ColumnResized { column, width } => {
                 if let Some(c) = self.columns.get_mut(column) {
                     c.width = width.max(MIN_COLUMN_WIDTH);

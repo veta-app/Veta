@@ -12,8 +12,8 @@ pub fn status_bar(
 ) -> Element<'static, Message> {
     let mut parts: Vec<String> = Vec::new();
     if let Some((tab, doc)) = active {
-        parts.push(tr_with("ST_STATUS_ROWS", &[("n", &doc.num_rows())]));
-        parts.push(tr_with("ST_STATUS_COLUMNS", &[("n", &doc.num_columns())]));
+        parts.push(tr_count("ST_STATUS_ROWS", doc.num_rows() as i64, &[]));
+        parts.push(tr_count("ST_STATUS_COLUMNS", doc.num_columns() as i64, &[]));
         parts.push(tr(match doc.source_mode() {
             SourceMode::InMemory => "ST_STATUS_IN_MEMORY",
             SourceMode::Paged => "ST_STATUS_PAGED",
@@ -25,10 +25,7 @@ pub fn status_bar(
                 .get(c)
                 .map(|f| format!(", {}", f.name()))
                 .unwrap_or_default();
-            parts.push(format!(
-                "{}{name}",
-                tr_with("ST_STATUS_ROW", &[("n", &(r + 1))])
-            ));
+            parts.push(format!("{}{name}", tr_with("ST_STATUS_ROW", &[("n", &r)])));
         }
         parts.push(tr(if doc.is_modified() {
             "ST_STATUS_UNSAVED"
@@ -37,10 +34,10 @@ pub fn status_bar(
         }));
         match doc.status() {
             Status::Broken { step, .. } => {
-                parts.push(tr_with("ST_STATUS_STEP_ERROR", &[("n", &(step + 1))]));
+                parts.push(tr_with("ST_STATUS_STEP_ERROR", &[("n", &step)]));
             }
             Status::Computing { step } => {
-                parts.push(tr_with("ST_STATUS_COMPUTING_STEP", &[("n", &(step + 1))]));
+                parts.push(tr_with("ST_STATUS_COMPUTING_STEP", &[("n", &step)]));
             }
             Status::Ready => {}
         }
@@ -52,7 +49,7 @@ pub fn status_bar(
         parts.push(tr_with("ST_STATUS_ZOOM", &[("n", &zoom)]));
     }
     if opening > 0 {
-        parts.push(tr_with("ST_STATUS_OPENING", &[("n", &opening)]));
+        parts.push(tr_count("ST_STATUS_OPENING", opening as i64, &[]));
     }
     if transfers.is_empty()
         && let Some(notice) = notice

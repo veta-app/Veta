@@ -4,6 +4,7 @@
 use arrow::datatypes::{DataType, Schema};
 
 use super::functions::find;
+use super::suggest::suggestion;
 use super::syntax::{Ast, Node};
 use crate::error::{Result, invalid};
 use crate::expr::stats::Dist;
@@ -70,8 +71,13 @@ fn lowered(node: &Node, schema: &Schema) -> Result<Lowered> {
             }
         }
         Ast::Call(name, args) => {
-            let function = find(name)
-                .ok_or_else(|| super::at(invalid!(UnknownFunction, function = name), node.at))?;
+            let function = find(name).ok_or_else(|| {
+                let error = match suggestion(name) {
+                    Some(like) => invalid!(UnknownFunctionLike, function = name, like = like),
+                    None => invalid!(UnknownFunction, function = name),
+                };
+                super::at(error, node.at)
+            })?;
             let mut lowered = Vec::with_capacity(args.len());
             for arg in args {
                 lowered.push(Arg {
@@ -151,6 +157,12 @@ impl Args<'_> {
                 DataType::List(_) | DataType::LargeList(_) | DataType::FixedSizeList(..)
             )
         })
+    }
+
+    /// Whether argument `i` is a map.
+    pub(super) fn is_map(&self, i: usize) -> bool {
+        self.data_type(i)
+            .is_ok_and(|t| matches!(t, DataType::Map(..)))
     }
 
     /// Whether argument `i` is a date or time.

@@ -109,8 +109,8 @@ pub(super) fn groups(tab: Tab) -> Vec<Group> {
                 "ST_RIBBON_GROUP_DATA",
                 vec![
                     large(A::FilterRows, "ST_RIBBON_BTN_FILTER", Icon::Filter),
-                    small(A::KeepRows, "ST_RIBBON_BTN_KEEP_ROWS", Icon::FilterPlus),
-                    small(A::RemoveRows, "ST_RIBBON_BTN_REMOVE_ROWS", Icon::Eraser),
+                    small(A::KeepRows, "ST_RIBBON_BTN_KEEP_ROWS", Icon::KeepRows),
+                    small(A::RemoveRows, "ST_RIBBON_BTN_REMOVE_ROWS", Icon::RemoveRows),
                     small(
                         A::ReplaceValues,
                         "ST_RIBBON_BTN_REPLACE_VALUES",
@@ -135,8 +135,8 @@ pub(super) fn groups(tab: Tab) -> Vec<Group> {
                 "ST_RIBBON_GROUP_ROWS",
                 vec![
                     large(A::FilterRows, "ST_RIBBON_BTN_FILTER", Icon::Filter),
-                    large(A::KeepRows, "ST_RIBBON_BTN_KEEP_ROWS", Icon::FilterPlus),
-                    large(A::RemoveRows, "ST_RIBBON_BTN_REMOVE_ROWS", Icon::Eraser),
+                    large(A::KeepRows, "ST_RIBBON_BTN_KEEP_ROWS", Icon::KeepRows),
+                    large(A::RemoveRows, "ST_RIBBON_BTN_REMOVE_ROWS", Icon::RemoveRows),
                     large(
                         A::InsertRowsAt,
                         "ST_RIBBON_BTN_INSERT_ROWS",
@@ -183,18 +183,26 @@ pub(super) fn groups(tab: Tab) -> Vec<Group> {
                         "ST_RIBBON_BTN_MOVE_RIGHT",
                         Icon::ArrowRight,
                     ),
-                    large(A::KeepColumns, "ST_RIBBON_BTN_KEEP_COLUMNS", Icon::Columns),
+                    large(
+                        A::KeepColumns,
+                        "ST_RIBBON_BTN_KEEP_COLUMNS",
+                        Icon::KeepColumns,
+                    ),
                     large(
                         A::RemoveColumns,
                         "ST_RIBBON_BTN_REMOVE_COLUMNS",
-                        Icon::Trash,
+                        Icon::RemoveColumns,
                     ),
                 ],
             ),
             group(
                 "ST_RIBBON_GROUP_ADD",
                 vec![
-                    large(A::AddColumn, "ST_RIBBON_BTN_EMPTY_COLUMN", Icon::Plus),
+                    large(
+                        A::AddColumn,
+                        "ST_RIBBON_BTN_EMPTY_COLUMN",
+                        Icon::InsertColumns,
+                    ),
                     large(
                         A::CustomColumn,
                         "ST_RIBBON_BTN_FORMULA_COLUMN",

@@ -21,7 +21,13 @@ impl App {
                             | GridEvent::MoveColumn { .. }
                     ) =>
             {
-                if !matches!(event, GridEvent::StartEdit { .. }) {
+                // Typing in an earlier step's rows or a filter's just does
+                // nothing; a broken step says what to do (#326).
+                let broken = self
+                    .workbook
+                    .get(id)
+                    .is_some_and(|d| matches!(d.status(), Status::Broken { .. }));
+                if broken || !matches!(event, GridEvent::StartEdit { .. }) {
                     self.not_editable(id);
                 }
             }
@@ -47,25 +53,25 @@ impl App {
                 GridEvent::InsertRows => self.insert_rows(id, false),
                 GridEvent::MoveColumn { from, to } => self.move_column(id, from, to),
                 GridEvent::DeleteRows => self.delete_rows(id),
-                GridEvent::ContextMenu { target, position } => {
+                GridEvent::Menu(key) => return self.menu_key(key),
+                GridEvent::ContextMenu {
+                    target,
+                    position,
+                    by_key,
+                } => {
                     self.commit_edit();
                     self.menu = Some(ContextMenu {
                         document: id,
                         target,
                         position,
+                        // By key, Enter does the first entry at once.
+                        chosen: by_key.then_some(0),
                     });
+                    // Drawn over the window, the menu takes the keyboard from
+                    // the table, which passes it its keys.
+                    return iced::widget::operation::focus(GRID_ID);
                 }
-                GridEvent::ClearCell => {
-                    let on_slot = self
-                        .selected_cell_item(id)
-                        .is_some_and(|item| item.item.is_slot());
-                    if let Some(value) = self.selected_value(id).filter(|_| !on_slot) {
-                        match self.set_value(id, &value, None) {
-                            Ok(()) => self.refresh(id),
-                            Err(e) => self.errors.push(e),
-                        }
-                    }
-                }
+                GridEvent::ClearCell => self.clear_selection(id),
                 event => {
                     if matches!(
                         event,

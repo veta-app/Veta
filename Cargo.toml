@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*"]
 
 [workspace.package]
-version = "1.0.0-beta.1"
+version = "1.0.0-beta.2"
 edition = "2024"
 rust-version = "1.88"
 license = "Apache-2.0"
@@ -17,19 +17,24 @@ veta-fmt = { path = "crates/veta-fmt" }
 veta-testkit = { path = "crates/veta-testkit" }
 
 arrow = { version = "60", features = ["chrono-tz"] }
-parquet = "60"
+# UUID and JSON logical types kept on save: decision 124.
+parquet = { version = "60", features = ["arrow_canonical_extension_types"] }
 iced = { version = "0.14", features = ["advanced"] }
 rfd = "0.17"
 # The logging facade iced and wgpu already use (decision 123).
 log = { version = "0.4", features = ["std"] }
 serde = { version = "1", features = ["derive"] }
 toml = "1"
-serde_json = { version = "1", features = ["preserve_order"] }
+serde_json = { version = "1", features = ["preserve_order", "raw_value"] }
 sysinfo = { version = "0.39", default-features = false, features = ["system", "disk"] }
 # mimalloc 2 (`v2`): the crate's default, mimalloc 3, crashes on macOS and Windows (#352, decision 46).
 mimalloc = { version = "0.1", features = ["v2"] }
 clap = { version = "4.6", features = ["derive"] }
 uds_windows = "1.2"
+# Decisions 143 and 148: files opened from Finder, and Quit, only in
+# `platform/macos_finder.rs`.
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSAppleEventDescriptor", "NSAppleEventManager", "NSNotification", "NSObject", "NSString", "NSURL"] }
 embed-resource = "3"
 # Decision 81: distributions and special functions for formulas.
 statrs = { version = "0.19", default-features = false }
@@ -41,7 +46,9 @@ ureq = { version = "3.6", default-features = false, features = ["rustls-no-provi
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
+# Only `veta-gui/src/platform/macos_finder.rs` has exceptions; another needs
+# the owner's approval first (decisions 143 and 148).
+unsafe_code = "deny"
 missing_debug_implementations = "warn"
 
 [workspace.lints.clippy]

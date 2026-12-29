@@ -238,3 +238,41 @@ fn formats_only_columns_near_the_view() {
         Some(Some("value 3 of column 1998"))
     );
 }
+
+#[test]
+fn keys_select_whole_columns_and_rows_and_open_the_menu() {
+    use iced::keyboard::{Key, Modifiers, key::Named};
+    let dir = TempDir::new();
+    let doc = open_large(&dir, 50);
+    let mut view = GridView::new(&doc, 13.0);
+    resized(&mut view, &doc, 10);
+    assert_eq!(view.menu_target(), MenuTarget::Blank);
+    view.apply(GridEvent::Select { row: 0, column: 0 }, &doc);
+    assert_eq!(view.menu_target(), MenuTarget::Cell);
+    let press = |view: &GridView, modifiers| {
+        let tokens = crate::settings::theme::load_all(None).0[0].tokens;
+        grid(view, tokens, |event| event).key_event(Key::Named(Named::Space), modifiers, Some(" "))
+    };
+    view.apply(GridEvent::Navigate(Nav::Down), &doc);
+    view.apply(GridEvent::Navigate(Nav::Right), &doc);
+
+    let event = press(&view, Modifiers::CTRL).unwrap();
+    view.apply(event, &doc);
+    assert_eq!(view.selection(), Selection::Columns(1..2));
+    assert_eq!(view.menu_target(), MenuTarget::Column(1));
+    let event = press(&view, Modifiers::SHIFT).unwrap();
+    view.apply(event, &doc);
+    assert_eq!(view.selection(), Selection::Rows(1..2));
+    assert_eq!(view.menu_target(), MenuTarget::Rows);
+    // Space alone still types.
+    let typed = press(&view, Modifiers::empty());
+    assert!(matches!(typed, Some(GridEvent::StartEdit { .. })));
+
+    let f10 = Key::Named(Named::F10);
+    assert!(input::opens_menu(f10.clone(), Modifiers::SHIFT));
+    assert!(!input::opens_menu(f10, Modifiers::empty()));
+    assert!(input::opens_menu(
+        Key::Named(Named::ContextMenu),
+        Modifiers::empty()
+    ));
+}

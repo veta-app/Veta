@@ -67,7 +67,11 @@ impl Numbers {
         let bytes = self.memory.len() * size_of::<f64>();
         if bytes >= crate::memory::chunk_bytes() {
             let stored = self.stored.get_or_insert_with(|| Spool::new(schema()));
-            stored.push(batch(std::mem::take(&mut self.memory))?)?;
+            // In batches of a pass's rows: a read decodes only the batches
+            // it needs, as a sort reads them back from disk (#359).
+            for xs in std::mem::take(&mut self.memory).chunks(crate::plan::PASS_ROWS) {
+                stored.push(batch(xs.to_vec())?)?;
+            }
         }
         Ok(())
     }

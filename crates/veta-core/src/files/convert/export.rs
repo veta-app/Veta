@@ -5,6 +5,7 @@ use crate::error::invalid;
 use std::sync::Mutex;
 
 use crate::plan::Output;
+use crate::values::uuid::batch_uuids_as_text;
 
 // Export.
 
@@ -69,7 +70,7 @@ pub(crate) fn write_export(
                 .build::<_, arrow::json::writer::JsonArray>(file);
             for piece in pieces {
                 for batch in piece? {
-                    writer.write(&batch)?;
+                    writer.write(&batch_uuids_as_text(&batch)?)?;
                     tick(batch.num_rows())?;
                 }
             }
@@ -99,9 +100,23 @@ fn format_piece(
                 Some(quote) => builder.with_quote(quote),
                 None => builder.with_quote_style(arrow::csv::QuoteStyle::Never),
             };
+            let builder = match &options.date_format {
+                Some(format) => {
+                    // Checked first: a bad format fails as itself, not as
+                    // an Arrow error halfway through the file.
+                    crate::display::DateFormats::sample_date(format)?;
+                    builder
+                        .with_date_format(format.clone())
+                        .with_datetime_format(format.clone())
+                        .with_timestamp_format(format.clone())
+                        .with_timestamp_tz_format(format.clone())
+                }
+                None => builder,
+            };
             let mut writer = builder.build(&mut out);
             for batch in batches {
-                writer.write(&decimal_text(batch, options.decimal)?)?;
+                let batch = nested_json(&batch_uuids_as_text(batch)?)?;
+                writer.write(&decimal_text(&batch, options.decimal)?)?;
             }
         }
         ExportFormat::JsonLines => {
@@ -109,13 +124,45 @@ fn format_piece(
                 .with_explicit_nulls(true)
                 .build::<_, arrow::json::writer::LineDelimited>(&mut out);
             for batch in batches {
-                writer.write(batch)?;
+                writer.write(&batch_uuids_as_text(batch)?)?;
             }
             writer.finish()?;
         }
         ExportFormat::JsonArray => return Err(invalid!(JsonArrayWhole)),
     }
     Ok(out)
+}
+
+/// Struct, list and map columns as JSON text, one value per cell (#348):
+/// CSV holds only text.
+fn nested_json(batch: &RecordBatch) -> Result<RecordBatch> {
+    if !batch
+        .schema()
+        .fields()
+        .iter()
+        .any(|f| f.data_type().is_nested())
+    {
+        return Ok(batch.clone());
+    }
+    let mut fields = Vec::new();
+    let mut columns = Vec::new();
+    for (field, column) in batch.schema().fields().iter().zip(batch.columns()) {
+        if field.data_type().is_nested() {
+            let text = crate::display::json_column(column.as_ref())?;
+            fields.push(Field::new(field.name(), DataType::Utf8, true));
+            columns.push(Arc::new(text) as ArrayRef);
+        } else {
+            fields.push(field.as_ref().clone());
+            columns.push(column.clone());
+        }
+    }
+    let options =
+        arrow::record_batch::RecordBatchOptions::new().with_row_count(Some(batch.num_rows()));
+    Ok(RecordBatch::try_new_with_options(
+        Arc::new(Schema::new(fields)),
+        columns,
+        &options,
+    )?)
 }
 
 /// With a decimal separator other than `.`, writes numbers as text using it.
