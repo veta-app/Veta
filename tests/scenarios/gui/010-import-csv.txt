@@ -191,7 +191,7 @@ $ cat ventas-recipe.json
   "format": "veta-recipe",
   "version": 2,
   "name": "ventas-recipe",
-  "created_with": "veta 1.0.0-beta.1",
+  "created_with": "[…]",
   "steps": [
     {
       "cast_columns": {
