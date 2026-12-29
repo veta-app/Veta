@@ -12,7 +12,9 @@ use iced::widget::{Text, text};
 use iced::{Font, Pixels};
 
 pub const FONT_BYTES: &[u8] = include_bytes!("../../assets/phosphor-subset.ttf");
-pub const FONT: Font = Font::with_name("Phosphor");
+/// The subset has a name of its own (`scripts/icon_glyphs.py`): fonts are found
+/// by name, and one called "Phosphor" may be installed, without these icons.
+pub const FONT: Font = Font::with_name("Veta Icons");
 
 // Some icons are bundled for commands that are not wired up yet.
 #[allow(dead_code)]
@@ -170,4 +172,24 @@ pub fn icon<'a>(icon: Icon, size: impl Into<Pixels>) -> Text<'a> {
         .font(FONT)
         .size(size)
         .line_height(1.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whether the font's name table (UTF-16) has `text`.
+    fn names(text: &str) -> bool {
+        let text: Vec<u8> = text.encode_utf16().flat_map(u16::to_be_bytes).collect();
+        FONT_BYTES.windows(text.len()).any(|bytes| bytes == text)
+    }
+
+    #[test]
+    fn the_font_has_the_name_asked_for() {
+        let iced::font::Family::Name(family) = FONT.family else {
+            panic!("the icons' font is asked for by name");
+        };
+        assert_eq!(family, "Veta Icons");
+        assert!(names(family));
+    }
 }
