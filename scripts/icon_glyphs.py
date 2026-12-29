@@ -91,6 +91,10 @@ ICONS = {
     "veta-rows-remove": (0xF00A, None, flip(PICKED) + moved(CROSS, 202, 128)),
 }
 
+# The font's own name, which icon.rs asks for. Not "Phosphor": a font with that
+# name may be installed, and it would be used instead (#388).
+FAMILY = "Veta Icons"
+
 GRID = 256
 EM = 1024
 ASCENT = 960
@@ -171,6 +175,10 @@ def main(path, full_path):
         for table in font["cmap"].tables:
             if table.isUnicode():
                 table.cmap[code] = name
+    # Family, unique, full and PostScript names (no spaces in the last).
+    for name_id in (1, 3, 4, 6):
+        text = FAMILY.replace(" ", "") if name_id == 6 else FAMILY
+        font["name"].setName(text, name_id, 3, 1, 0x409)
     font.save(path)
 
 
