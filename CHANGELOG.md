@@ -4,10 +4,11 @@ Versions follow [Semantic Versioning](https://semver.org): `MAJOR.MINOR.PATCH`.
 Each build also carries a build number (shown in About and `--version`).
 Pre-releases (`-beta.N`) may still change behaviour before the release.
 
-## 1.0.0-beta.2
+## 1.0.0-beta.3
 
 Corrections from trying the first beta, the ribbon from the keyboard, and
-a new look.
+a new look. There are no packages of beta 2: its icons came out wrong on
+some computers, so this one takes its place.
 
 **Works differently from beta 1**
 - Everything counts from 0: rows, column positions, steps and the parts of
