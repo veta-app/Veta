@@ -444,8 +444,9 @@ The app's only use of the network (`veta-gui::platform::update`, decision
 121). When the app starts, unless Settings → Updates turns it off, a thread
 asks `api.github.com` for the repository's releases (the repository comes
 from `Cargo.toml`) and answers `Message::NewVersion` with the newest one
-newer than the running version: pre-releases only count for pre-release
-builds, drafts never. The ribbon then shows "New version" beside its tabs;
+newer than the running version that has a package for this system
+(packages arrive after the release is published): pre-releases only count
+for pre-release builds, drafts never. The ribbon then shows "New version" beside its tabs;
 clicking it opens the release page with the system's opener (`explorer.exe`,
 `open`, `xdg-open`). A failure of any kind (offline, timeout of 10 s, rate
 limit, odd answer) shows nothing. `$VETA_UPDATE_URL` points the check at

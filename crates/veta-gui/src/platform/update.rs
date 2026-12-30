@@ -1,7 +1,8 @@
 //! The check for new versions (#290, decision 121): once per start, in the
 //! background, Veta asks GitHub for the repository's published releases
-//! and takes the newest one newer than itself. Any failure means no answer:
-//! nothing is shown. Opening the release page is left to the browser.
+//! and takes the newest one newer than itself that has a package for this
+//! system (packages arrive some time after the release is published). Any
+//! failure means no answer: nothing is shown. Opening the release page is left to the browser.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -34,7 +35,7 @@ pub struct Release {
 pub fn check() -> Option<Release> {
     let url = std::env::var(URL_VARIABLE).unwrap_or_else(|_| releases_api());
     let body = fetch(&url).ok()?;
-    newest(&body, VERSION)
+    newest(&body, VERSION, std::env::consts::OS)
 }
 
 /// The GitHub API address of the repository's releases.
@@ -88,14 +89,40 @@ struct Listed {
     draft: bool,
     #[serde(default)]
     prerelease: bool,
+    #[serde(default)]
+    assets: Vec<Asset>,
+}
+
+/// A file of a release.
+#[derive(Debug, Deserialize)]
+struct Asset {
+    name: String,
+    /// `uploaded` once the whole file is there.
+    #[serde(default)]
+    state: String,
+}
+
+impl Asset {
+    /// Whether this is a finished package for `system` (as in
+    /// `std::env::consts::OS`), going by the names `scripts/release.sh`
+    /// gives them. Veta is only packaged for these three.
+    fn is_for(&self, system: &str) -> bool {
+        let named = match system {
+            "windows" => self.name.contains("-windows-"),
+            "macos" => self.name.contains("-apple-darwin") || self.name.ends_with(".dmg"),
+            "linux" => self.name.contains("-linux-") || self.name.ends_with(".AppImage"),
+            _ => false,
+        };
+        named && self.state == "uploaded"
+    }
 }
 
 /// The newest release in GitHub's answer `body` that is newer than
-/// `current`. Pre-releases count only when `current` is one: beta users
+/// `current` and has a package for `system`. Pre-releases count only when `current` is one: beta users
 /// hear of newer betas and releases, release users of releases only, and
 /// only those tagged exactly `vMAJOR.MINOR.PATCH` (so a beta whose
 /// pre-release box was left unticked stays hidden from them).
-fn newest(body: &str, current: &str) -> Option<Release> {
+fn newest(body: &str, current: &str, system: &str) -> Option<Release> {
     let current = Version::parse(current)?;
     let listed: Vec<Listed> = serde_json::from_str(body).ok()?;
     listed
@@ -103,6 +130,7 @@ fn newest(body: &str, current: &str) -> Option<Release> {
         .filter(|r| {
             !r.draft && (current.is_pre_release() || (!r.prerelease && is_release_tag(&r.tag_name)))
         })
+        .filter(|r| r.assets.iter().any(|a| a.is_for(system)))
         .filter_map(|r| {
             let version = Version::parse(r.tag_name.strip_prefix('v').unwrap_or(&r.tag_name))?;
             (version > current).then_some((version, r))
@@ -288,6 +316,11 @@ mod tests {
         }
     }
 
+    /// On Linux; the listings below have a package for it.
+    fn newest(body: &str, current: &str) -> Option<Release> {
+        super::newest(body, current, "linux")
+    }
+
     fn listing(releases: &[(&str, bool, bool)]) -> String {
         let items: Vec<serde_json::Value> = releases
             .iter()
@@ -297,7 +330,7 @@ mod tests {
                     "html_url": format!("https://github.com/o/r/releases/tag/{tag}"),
                     "draft": draft,
                     "prerelease": pre,
-                    "assets": [],
+                    "assets": [{"name": "Veta.AppImage", "state": "uploaded"}],
                 })
             })
             .collect();
@@ -361,6 +394,60 @@ mod tests {
     }
 
     #[test]
+    fn only_releases_with_a_package_for_the_system_count() {
+        // The names of a real release's files.
+        let windows = [
+            "veta-1.0.2-windows-x64.exe",
+            "veta-1.0.2-x86_64-pc-windows-msvc.zip",
+        ];
+        let linux = [
+            "Veta-1.0.2-x86_64.AppImage",
+            "veta-1.0.2-x86_64-unknown-linux-gnu.tar.gz",
+        ];
+        let mac = [
+            "Veta-1.0.2-aarch64.dmg",
+            "veta-1.0.2-aarch64-apple-darwin.tar.gz",
+        ];
+        let found = |names: &[&str], state: &str, system: &str| {
+            let files = |names: &[&str]| -> Vec<serde_json::Value> {
+                names
+                    .iter()
+                    .map(|n| serde_json::json!({"name": n, "state": state}))
+                    .collect()
+            };
+            let all = [&windows[..], &linux, &mac].concat();
+            let older: Vec<_> = all
+                .iter()
+                .map(|n| serde_json::json!({"name": n, "state": "uploaded"}))
+                .collect();
+            let body = serde_json::json!([
+                {"tag_name": "v1.0.2", "assets": files(names)},
+                {"tag_name": "v1.0.1", "assets": older},
+            ]);
+            super::newest(&body.to_string(), "1.0.0", system).map(|r| r.version)
+        };
+        for (own, system) in [(windows, "windows"), (linux, "linux"), (mac, "macos")] {
+            for name in own {
+                let new = found(&["SHA256SUMS", name], "uploaded", system);
+                assert_eq!(new.as_deref(), Some("1.0.2"), "{name}");
+                // Not while it is being uploaded.
+                let new = found(&[name], "starter", system);
+                assert_eq!(new.as_deref(), Some("1.0.1"), "{name}");
+            }
+            // Other systems' packages don't count: the version before does.
+            let others: Vec<&str> = [windows, linux, mac]
+                .into_iter()
+                .filter(|o| *o != own)
+                .flatten()
+                .collect();
+            let new = found(&others, "uploaded", system);
+            assert_eq!(new.as_deref(), Some("1.0.1"), "{system}");
+        }
+        // Published, with no files yet.
+        assert_eq!(found(&[], "uploaded", "macos").as_deref(), Some("1.0.1"));
+    }
+
+    #[test]
     fn odd_answers_give_nothing_or_the_releases_page() {
         for body in ["", "{}", "null", "not json", "[{\"name\": 1}]"] {
             assert_eq!(newest(body, "1.0.0"), None, "{body:?}");
@@ -377,7 +464,11 @@ mod tests {
         ] {
             assert!(!is_release_page(url), "{url}");
         }
-        let body = serde_json::json!([{"tag_name": "v2.0.0", "html_url": "file:///etc"}]);
+        let body = serde_json::json!([{
+            "tag_name": "v2.0.0",
+            "html_url": "file:///etc",
+            "assets": [{"name": "Veta.AppImage", "state": "uploaded"}],
+        }]);
         assert_eq!(
             newest(&body.to_string(), "1.0.0").unwrap().url,
             format!("{REPOSITORY}/releases")
