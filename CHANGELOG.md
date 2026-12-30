@@ -6,9 +6,16 @@ Pre-releases (`-beta.N`) may still change behaviour before the release.
 
 ## 1.0.0-beta.3
 
+- The icons show right on every computer: on some, Windows drew others in
+  their place (a mute speaker for Paste, a 7 for Filter).
+
+Beta 2 has no packages because of this, so its changes come out with this
+version.
+
+## 1.0.0-beta.2
+
 Corrections from trying the first beta, the ribbon from the keyboard, and
-a new look. There are no packages of beta 2: its icons came out wrong on
-some computers, so this one takes its place.
+a new look.
 
 **Works differently from beta 1**
 - Everything counts from 0: rows, column positions, steps and the parts of
