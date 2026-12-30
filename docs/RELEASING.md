@@ -64,11 +64,22 @@ be run by hand); pushing them needs a token with the `workflow` scope.
    Move the notes under a new heading in `CHANGELOG.md`.
 3. Commit (`Release 1.0.0-beta.1`) and push to `dv`. Merge `dv` into `qa`
    (a beta) or `qa` into `pr` (a release) and push that branch.
-4. Push the tag `vX.Y.Z` (or `vX.Y.Z-beta.N`) on that branch's commit. GitHub Actions (`.github/workflows/release.yml`)
-   builds every package on Linux, Windows and macOS and creates a **draft**
-   release with them, `SHA256SUMS` and the changelog section. It can also
-   be run by hand (Actions → Release → Run workflow); the packages are then
-   the run's artifacts. To build locally instead:
+4. On GitHub's Releases page, make a release with the new tag `vX.Y.Z` (or
+   `vX.Y.Z-beta.N`, ticked as a pre-release) on that branch, with the
+   changelog section as its notes, and publish it. The tag starts GitHub
+   Actions (`.github/workflows/release.yml`), which builds every package on
+   Linux, Windows and macOS and adds them to that release with
+   `SHA256SUMS`, about 20 minutes later. A tag pushed without a release
+   gets a **draft** one, with the changelog section, to publish by hand.
+
+   When GitHub has no free Mac, it cancels that part after about 15
+   minutes and the Linux and Windows packages go out without it. "Re-run
+   failed jobs" on the run's page tries the Mac again and adds its
+   packages (and a new `SHA256SUMS`) to the same release.
+
+   The workflow can also be run by hand (Actions → Release → Run
+   workflow); on a branch, the packages are then only the run's artifacts.
+   To build locally instead:
 
    ```sh
    scripts/release.sh                               # this machine
@@ -100,7 +111,7 @@ be run by hand); pushing them needs a token with the `workflow` scope.
    (`$APPIMAGETOOL`, on `PATH`, or `~/.cache/veta-tools/appimagetool`); the
    `.dmg` needs macOS. The Windows `.zip` uses `zip`, `7z` or PowerShell,
    whichever is found first. A missing tool skips that package with a warning.
-5. Try the packages on each OS, then publish the draft release.
+5. Try the packages on each OS.
 
 ## Packages
 
