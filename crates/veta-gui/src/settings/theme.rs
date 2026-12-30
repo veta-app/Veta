@@ -314,7 +314,7 @@ mod tests {
     #[test]
     fn invalid_themes_report_errors() {
         assert!(parse("name = 'x'").is_err());
-        let bad_color = BUILT_IN[0].replace("#835c43", "brown");
+        let bad_color = BUILT_IN[0].replace("#6d4a34", "brown");
         assert!(parse(&bad_color).unwrap_err().contains("invalid color"));
         let unknown = format!("{}\nextra = 1", BUILT_IN[0]);
         assert!(parse(&unknown).is_err());

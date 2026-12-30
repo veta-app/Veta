@@ -542,7 +542,7 @@ impl<Message> Grid<'_, Message> {
 
     fn draw_scrollbars(&self, renderer: &mut Renderer, regions: &Regions) {
         let view = self.view;
-        let track = self.tokens.grid_header;
+        let track = self.tokens.surface;
         let thumb_color = self.tokens.border;
         fill(renderer, regions.v_track, track);
         fill(renderer, regions.h_track, track);
