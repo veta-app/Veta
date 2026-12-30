@@ -398,6 +398,13 @@ impl<Message> Grid<'_, Message> {
     fn draw_header(&self, renderer: &mut Renderer, frame: &Frame) {
         let (view, t, regions, m) = (self.view, &self.tokens, &frame.regions, frame.m);
         fill(renderer, regions.header, t.grid_header);
+        // Over the scrollbar too, so the header reaches the edge.
+        let above_scrollbar = Rectangle {
+            x: regions.v_track.x,
+            width: SCROLLBAR,
+            ..regions.header
+        };
+        fill(renderer, above_scrollbar, t.grid_header);
         let selected_cols = if view.columns_selected() {
             view.selected_display_columns().unwrap_or(0..0)
         } else {
@@ -483,7 +490,7 @@ impl<Message> Grid<'_, Message> {
                     false,
                     m.type_text_size,
                     crate::fonts::font(),
-                    t.muted_text,
+                    t.header_muted_text,
                     clip,
                 );
             }
@@ -525,7 +532,7 @@ impl<Message> Grid<'_, Message> {
             let (font, color) = if highlighted.contains(&row) {
                 (crate::fonts::bold(), t.selection)
             } else {
-                (crate::fonts::font(), t.muted_text)
+                (crate::fonts::font(), t.header_muted_text)
             };
             frame.texts.draw(
                 renderer,
@@ -553,6 +560,13 @@ impl<Message> Grid<'_, Message> {
             height: SCROLLBAR,
         };
         fill(renderer, corner, track);
+        // Below the row numbers too, so the track reaches the edge.
+        let below_numbers = Rectangle {
+            y: regions.h_track.y,
+            height: SCROLLBAR,
+            ..regions.row_numbers
+        };
+        fill(renderer, below_numbers, track);
         if let Some((offset, length)) = regions.v_thumb(view) {
             rounded(
                 renderer,

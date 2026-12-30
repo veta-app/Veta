@@ -105,11 +105,21 @@ fn finish_stats(app: &mut App) {
 #[test]
 fn theme_follows_mode() {
     let mut app = app();
-    assert_eq!(app.current_theme().name, theme::DEFAULT_LIGHT);
+    let shown = |app: &App| {
+        let theme = app.current_theme();
+        (theme.name.clone(), theme.mode)
+    };
+    let default = theme::DEFAULT.to_owned();
+    assert_eq!(shown(&app), (default.clone(), Mode::Light));
     let _ = app.update(Message::SystemMode(iced::theme::Mode::Dark));
-    assert_eq!(app.current_theme().name, theme::DEFAULT_DARK);
+    assert_eq!(shown(&app), (default.clone(), Mode::Dark));
     let _ = app.update(Message::Action(Action::Mode(ModePreference::Light)));
-    assert_eq!(app.current_theme().name, theme::DEFAULT_LIGHT);
+    assert_eq!(shown(&app), (default, Mode::Light));
+    // Each mode has its own theme.
+    app.config.appearance.dark_theme = "Ash".into();
+    assert_eq!(app.current_theme().name, theme::DEFAULT);
+    let _ = app.update(Message::Action(Action::Mode(ModePreference::Dark)));
+    assert_eq!(shown(&app), ("Ash".to_owned(), Mode::Dark));
 }
 
 #[test]
@@ -118,7 +128,11 @@ fn missing_theme_falls_back_to_built_in() {
     let mut config = Config::default();
     config.appearance.mode = ModePreference::Dark;
     config.appearance.dark_theme = "Gone".into();
-    assert_eq!(pick_theme(&themes, &config, None).name, theme::DEFAULT_DARK);
+    let theme = pick_theme(&themes, &config, None);
+    assert_eq!(
+        (theme.name.as_str(), theme.mode),
+        (theme::DEFAULT, Mode::Dark)
+    );
 }
 
 #[test]

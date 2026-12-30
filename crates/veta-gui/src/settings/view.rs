@@ -12,7 +12,7 @@ use super::choices::{DATE_PRESETS, TIMESTAMP_PRESETS, sample};
 use super::{Draft, FormatChoice, Language, SettingsMessage};
 use crate::dialogs::{Level, card, level_picker, term};
 use crate::settings::config::ModePreference;
-use crate::settings::theme::{Mode, Tokens, VetaTheme};
+use crate::settings::theme::{self, Mode, Tokens, VetaTheme};
 
 pub fn view<'a>(
     draft: &'a Draft,
@@ -26,6 +26,11 @@ pub fn view<'a>(
             .filter(|t| t.mode == mode)
             .map(|t| t.name.clone())
             .collect()
+    };
+    // The theme in use: the default when the saved one is gone.
+    let chosen = |mode: Mode, name: &str| {
+        let there = themes.iter().any(|t| t.mode == mode && t.name == name);
+        Some(if there { name } else { theme::DEFAULT }.to_owned())
     };
 
     let label = |s: String| text(s).width(160);
@@ -78,7 +83,7 @@ pub fn view<'a>(
             tr("ST_SETTINGS_LIGHT_THEME"),
             pick_list(
                 names(Mode::Light),
-                Some(draft.light_theme.clone()),
+                chosen(Mode::Light, &draft.light_theme),
                 SettingsMessage::LightTheme
             )
             .width(220)
@@ -88,7 +93,7 @@ pub fn view<'a>(
             tr("ST_SETTINGS_DARK_THEME"),
             pick_list(
                 names(Mode::Dark),
-                Some(draft.dark_theme.clone()),
+                chosen(Mode::Dark, &draft.dark_theme),
                 SettingsMessage::DarkTheme
             )
             .width(220)

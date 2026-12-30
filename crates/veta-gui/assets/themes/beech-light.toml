@@ -1,0 +1,24 @@
+# Beech, light: one of Veta's built-in themes. See cherry-light.toml for the
+# format.
+
+name = "Beech"
+mode = "light"
+
+[font]
+size = 14
+
+[colors]
+background = "#ffffff"
+text = "#1f1f1f"
+primary = "#5c391f"
+success = "#2e9e5b"
+warning = "#c9861a"
+danger = "#d14343"
+
+surface = "#eaeaea"
+border = "#bdbdbd"
+grid_header = "#d7b096"
+grid_stripe = "#f4f4f4"
+nested_odd = "#f9eee6"
+nested_even = "#f0dbce"
+selection = "#5c391f"

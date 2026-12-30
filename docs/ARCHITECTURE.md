@@ -407,7 +407,8 @@ first step, `cast_columns` (`document/casts.rs`, decision 146).
   keys (`GridEvent::Menu`); Shift+F10 opens it for the selection
   (`GridView::menu_target`).
 - Themes: TOML files with font family/size, palette and light/dark flag,
-  converted to an iced `Theme` plus Veta's own style tokens.
+  converted to an iced `Theme` plus Veta's own style tokens. A theme is told
+  apart by name and mode: the light and the dark Cherry are two files.
 - Fonts apply live: text widgets come from `fonts.rs`, which `App::view`
   sets each frame. Settings lists the installed fonts (read once from
   iced's font database); a saved font that isn't installed is drawn with

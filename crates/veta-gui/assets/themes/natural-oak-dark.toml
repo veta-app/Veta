@@ -1,0 +1,24 @@
+# Natural Oak, dark: one of Veta's built-in themes. See cherry-light.toml for the
+# format.
+
+name = "Natural Oak"
+mode = "dark"
+
+[font]
+size = 14
+
+[colors]
+background = "#212121"
+text = "#ececec"
+primary = "#e8c398"
+success = "#6fbf73"
+warning = "#e0a640"
+danger = "#f06a6a"
+
+surface = "#2e2e2e"
+border = "#525252"
+grid_header = "#735836"
+grid_stripe = "#292929"
+nested_odd = "#382e23"
+nested_even = "#4c3d2b"
+selection = "#e8c398"

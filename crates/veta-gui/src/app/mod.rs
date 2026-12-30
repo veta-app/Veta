@@ -245,14 +245,13 @@ pub(crate) fn pick_theme<'a>(
     system: Option<Mode>,
 ) -> &'a VetaTheme {
     let mode = config.appearance.mode.resolve(system);
-    let (wanted, fallback) = match mode {
-        Mode::Light => (&config.appearance.light_theme, theme::DEFAULT_LIGHT),
-        Mode::Dark => (&config.appearance.dark_theme, theme::DEFAULT_DARK),
+    let wanted = match mode {
+        Mode::Light => &config.appearance.light_theme,
+        Mode::Dark => &config.appearance.dark_theme,
     };
-    themes
-        .iter()
-        .find(|t| &t.name == wanted && t.mode == mode)
-        .or_else(|| themes.iter().find(|t| t.name == fallback))
+    let named = |name: &str| themes.iter().find(|t| t.name == name && t.mode == mode);
+    named(wanted)
+        .or_else(|| named(theme::DEFAULT))
         .unwrap_or(&themes[0])
 }
 

@@ -1,0 +1,24 @@
+# Ash, light: one of Veta's built-in themes. See cherry-light.toml for the
+# format.
+
+name = "Ash"
+mode = "light"
+
+[font]
+size = 14
+
+[colors]
+background = "#ffffff"
+text = "#1f1f1f"
+primary = "#4f4024"
+success = "#2e9e5b"
+warning = "#c9861a"
+danger = "#d14343"
+
+surface = "#eaeaea"
+border = "#bdbdbd"
+grid_header = "#cfbfa2"
+grid_stripe = "#f4f4f4"
+nested_odd = "#f4f0e8"
+nested_even = "#e7dfd0"
+selection = "#4f4024"

@@ -1,7 +1,8 @@
 //! Themes: colors, font and light/dark mode, loaded from TOML files.
 //!
-//! Two themes are built in (`assets/themes/*.toml`); users can add their own
-//! in the `themes` folder of the config directory.
+//! The built-in themes (`assets/themes/*.toml`) are woods, each with a light
+//! and a dark version of the same name; users can add their own in the
+//! `themes` folder of the config directory.
 
 use std::fmt;
 use std::path::Path;
@@ -10,13 +11,22 @@ use iced::theme::{Palette, palette};
 use iced::{Color, Theme};
 use serde::Deserialize;
 
-const BUILT_IN: [&str; 2] = [
-    include_str!("../../assets/themes/veta-light.toml"),
-    include_str!("../../assets/themes/veta-dark.toml"),
+/// In the order Settings lists them, the default first.
+const BUILT_IN: [&str; 10] = [
+    include_str!("../../assets/themes/cherry-light.toml"),
+    include_str!("../../assets/themes/cherry-dark.toml"),
+    include_str!("../../assets/themes/walnut-light.toml"),
+    include_str!("../../assets/themes/walnut-dark.toml"),
+    include_str!("../../assets/themes/natural-oak-light.toml"),
+    include_str!("../../assets/themes/natural-oak-dark.toml"),
+    include_str!("../../assets/themes/ash-light.toml"),
+    include_str!("../../assets/themes/ash-dark.toml"),
+    include_str!("../../assets/themes/beech-light.toml"),
+    include_str!("../../assets/themes/beech-dark.toml"),
 ];
 
-pub const DEFAULT_LIGHT: &str = "Veta Light";
-pub const DEFAULT_DARK: &str = "Veta Dark";
+/// The default theme, in both modes.
+pub const DEFAULT: &str = "Cherry";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -25,7 +35,7 @@ pub enum Mode {
     Dark,
 }
 
-/// A loaded theme.
+/// A loaded theme: its name and mode together tell it from the others.
 #[derive(Debug, Clone)]
 pub struct VetaTheme {
     pub name: String,
@@ -44,7 +54,7 @@ impl fmt::Display for VetaTheme {
 
 impl PartialEq for VetaTheme {
     fn eq(&self, other: &Self) -> bool {
-        self.name == other.name
+        self.name == other.name && self.mode == other.mode
     }
 }
 
@@ -54,6 +64,9 @@ pub struct Tokens {
     pub background: Color,
     pub text: Color,
     pub muted_text: Color,
+    /// Column types and row numbers, on `grid_header`: less faded than
+    /// `muted_text`, as the header has a colour of its own.
+    pub header_muted_text: Color,
     pub surface: Color,
     pub border: Color,
     pub grid_header: Color,
@@ -188,6 +201,10 @@ pub fn parse(source: &str) -> Result<VetaTheme, String> {
             a: 0.6,
             ..palette.text
         },
+        header_muted_text: Color {
+            a: 0.75,
+            ..palette.text
+        },
         surface: c.surface.map_or(extended.background.weak.color, |h| h.0),
         border: c.border.map_or(extended.background.strong.color, |h| h.0),
         grid_header: c
@@ -223,7 +240,7 @@ pub fn parse(source: &str) -> Result<VetaTheme, String> {
 
 /// Built-in themes followed by the valid themes in `dir` (if any). Returns
 /// the themes and one message per file that failed to load. User themes
-/// replace built-in themes with the same name.
+/// replace built-in themes with the same name and mode.
 pub fn load_all(dir: Option<&Path>) -> (Vec<VetaTheme>, Vec<crate::app::Banner>) {
     let mut themes: Vec<VetaTheme> = BUILT_IN
         .iter()
@@ -249,7 +266,7 @@ pub fn load_all(dir: Option<&Path>) -> (Vec<VetaTheme>, Vec<crate::app::Banner>)
             .and_then(|s| parse(&s));
         match result {
             Ok(theme) => {
-                themes.retain(|t| t.name != theme.name);
+                themes.retain(|t| *t != theme);
                 themes.push(theme);
             }
             Err(e) => errors.push(crate::app::Banner::with(
@@ -270,12 +287,17 @@ mod tests {
         let (themes, errors) = load_all(None);
         assert!(errors.is_empty());
         let names: Vec<_> = themes.iter().map(|t| t.name.as_str()).collect();
-        assert_eq!(names, [DEFAULT_LIGHT, DEFAULT_DARK]);
-        assert_eq!(themes[0].mode, Mode::Light);
-        assert_eq!(themes[1].mode, Mode::Dark);
-        // Light text on walnut, dark text on maple.
-        assert!(themes[0].tokens.on_primary.r > 0.5);
-        assert!(themes[1].tokens.on_primary.r < 0.5);
+        let woods = ["Cherry", "Walnut", "Natural Oak", "Ash", "Beech"];
+        assert_eq!(names, woods.map(|w| [w, w]).concat());
+        assert_eq!(names[0], DEFAULT);
+        // Each a light and a dark one, with text that reads on the main
+        // colour.
+        for pair in themes.chunks(2) {
+            assert_eq!(pair[0].mode, Mode::Light);
+            assert_eq!(pair[1].mode, Mode::Dark);
+            assert!(pair[0].tokens.on_primary.r > 0.5, "{}", pair[0]);
+            assert!(pair[1].tokens.on_primary.r < 0.5, "{}", pair[1]);
+        }
     }
 
     #[test]
@@ -314,7 +336,7 @@ mod tests {
     #[test]
     fn invalid_themes_report_errors() {
         assert!(parse("name = 'x'").is_err());
-        let bad_color = BUILT_IN[0].replace("#6d4a34", "brown");
+        let bad_color = BUILT_IN[0].replace("#ffffff", "white");
         assert!(parse(&bad_color).unwrap_err().contains("invalid color"));
         let unknown = format!("{}\nextra = 1", BUILT_IN[0]);
         assert!(parse(&unknown).is_err());
@@ -325,23 +347,32 @@ mod tests {
         let dir = veta_testkit::TempDir::new();
         std::fs::write(
             dir.join("mine.toml"),
-            BUILT_IN[0].replace("Veta Light", "Mine"),
+            BUILT_IN[0].replace("name = \"Cherry\"", "name = \"Mine\""),
         )
         .unwrap();
         std::fs::write(
             dir.join("override.toml"),
-            BUILT_IN[1].replace("#e1c69d", "#ff00ff"),
+            BUILT_IN[1].replace("#212121", "#ff00ff"),
         )
         .unwrap();
         std::fs::write(dir.join("broken.toml"), "nope").unwrap();
         std::fs::write(dir.join("notes.txt"), "ignored").unwrap();
 
         let (themes, errors) = load_all(Some(dir.path()));
-        let names: Vec<_> = themes.iter().map(|t| t.name.as_str()).collect();
-        assert_eq!(names, [DEFAULT_LIGHT, "Mine", DEFAULT_DARK]);
+        assert_eq!(themes.len(), BUILT_IN.len() + 1);
+        assert!(themes.iter().any(|t| t.name == "Mine"));
         assert_eq!(errors.len(), 1);
         assert!(errors[0].text.contains("broken.toml"));
-        let dark = themes.iter().find(|t| t.name == DEFAULT_DARK).unwrap();
-        assert_eq!(dark.tokens.primary, Color::from_rgb8(0xff, 0x00, 0xff));
+        // The dark Cherry is the user's, the light one still the built-in.
+        let cherry = |mode| {
+            let mut found = themes
+                .iter()
+                .filter(|t| t.name == DEFAULT && t.mode == mode);
+            let theme = found.next().unwrap();
+            assert!(found.next().is_none());
+            theme.tokens.background
+        };
+        assert_eq!(cherry(Mode::Dark), Color::from_rgb8(0xff, 0x00, 0xff));
+        assert_eq!(cherry(Mode::Light), Color::WHITE);
     }
 }

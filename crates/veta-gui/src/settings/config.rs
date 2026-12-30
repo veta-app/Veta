@@ -163,8 +163,8 @@ impl Default for Appearance {
     fn default() -> Self {
         Self {
             mode: ModePreference::System,
-            light_theme: theme::DEFAULT_LIGHT.into(),
-            dark_theme: theme::DEFAULT_DARK.into(),
+            light_theme: theme::DEFAULT.into(),
+            dark_theme: theme::DEFAULT.into(),
             font_family: None,
             font_size: None,
             table_font_size: None,
@@ -305,7 +305,7 @@ mod tests {
         let (config, error) = Config::load(&path);
         assert_eq!(error, None);
         assert_eq!(config.appearance.mode, ModePreference::Light);
-        assert_eq!(config.appearance.dark_theme, theme::DEFAULT_DARK);
+        assert_eq!(config.appearance.dark_theme, theme::DEFAULT);
 
         std::fs::write(&path, "[appearance]\nmode = \"purple\"\n").unwrap();
         let (config, error) = Config::load(&path);

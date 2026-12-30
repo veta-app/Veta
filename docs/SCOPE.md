@@ -50,7 +50,7 @@ interface that exposes the same editing capabilities.
 - Ribbon with Home, Rows, Columns, Nested and View tabs (started from Power
   Query's; redesigned in #88). Copy, cut and paste with other apps.
 - Configurable themes: font, color scheme, light/dark mode. Themes are TOML
-  files; a default light and dark theme ship with the app.
+  files; five ship with the app, each light and dark (decision 150).
 - In English and Spanish; more languages are translation files.
 
 ### CLI

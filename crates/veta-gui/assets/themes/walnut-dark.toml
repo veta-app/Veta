@@ -1,0 +1,24 @@
+# Walnut, dark: one of Veta's built-in themes. See cherry-light.toml for the
+# format.
+
+name = "Walnut"
+mode = "dark"
+
+[font]
+size = 14
+
+[colors]
+background = "#212121"
+text = "#ececec"
+primary = "#e6c3a7"
+success = "#6fbf73"
+warning = "#e0a640"
+danger = "#f06a6a"
+
+surface = "#2e2e2e"
+border = "#525252"
+grid_header = "#5a422e"
+grid_stripe = "#292929"
+nested_odd = "#382e27"
+nested_even = "#4b3d31"
+selection = "#e6c3a7"
