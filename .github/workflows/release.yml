@@ -1,9 +1,12 @@
 # Copy to .github/workflows/release.yml to enable it.
 #
 # Builds release packages on every OS. Runs for version tags (v1.0.0,
-# v1.0.0-beta.1) and by hand (Actions → Release → Run workflow). On a tag it
-# creates a draft GitHub release with the packages, a pre-release for tags
-# with a suffix (-beta.1); review and publish it by hand.
+# v1.0.0-beta.1) and by hand (Actions → Release → Run workflow). On a tag the
+# packages go into the release already made for it on GitHub's Releases page;
+# if there is none, into a new draft (a pre-release for tags with a suffix,
+# -beta.1) to review and publish by hand.
+# GitHub is sometimes short of Macs: the Linux and Windows packages don't
+# need the Mac part. "Re-run failed jobs" adds the Mac ones later.
 # Checks (fmt, clippy, tests) still run locally before pushing (CLAUDE.md).
 # See docs/RELEASING.md.
 name: Release
@@ -45,7 +48,7 @@ jobs:
           rm dist/SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: linux
+          name: packages-linux
           path: dist/*
 
   windows:
@@ -67,7 +70,7 @@ jobs:
           rm dist/SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: windows
+          name: packages-windows
           path: dist/*
 
   macos:
@@ -85,16 +88,20 @@ jobs:
           rm dist/SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: macos
+          name: packages-macos
           path: dist/*
 
   release:
     needs: [linux, windows, macos]
+    # Runs without the Mac packages too. always() because a Mac part that got
+    # no machine counts as cancelled.
+    if: ${{ always() && needs.linux.result == 'success' && needs.windows.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
+          pattern: packages-*
           path: dist
           merge-multiple: true
       - name: Checksums
@@ -106,16 +113,26 @@ jobs:
         with:
           name: all
           path: dist/*
-      - name: Draft release
+          overwrite: true # from an earlier try of this run
+      - name: Release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          # The changelog section for this version.
-          awk -v v="$version" '/^## /{p = index($0, "## " v) == 1; next} p' CHANGELOG.md > notes.md
-          # 1.0.0-beta.1 and the like are pre-releases, never "Latest".
-          prerelease=()
-          [[ "$version" == *-* ]] && prerelease=(--prerelease)
-          gh release create "$GITHUB_REF_NAME" dist/* --draft "${prerelease[@]}" \
-            --title "Veta $version" --notes-file notes.md
+          tag="$GITHUB_REF_NAME"
+          version="${tag#v}"
+          if gh release view "$tag" > /dev/null 2>&1; then
+            # Made by hand, or by an earlier try: only the files change.
+            gh release upload "$tag" dist/* --clobber
+          else
+            # The changelog section for this version.
+            awk -v v="$version" '/^## /{p = $2 == v; next} p' CHANGELOG.md > notes.md
+            # 1.0.0-beta.1 and the like are pre-releases, never "Latest".
+            prerelease=()
+            [[ "$version" == *-* ]] && prerelease=(--prerelease)
+            gh release create "$tag" dist/* --draft "${prerelease[@]}" \
+              --title "Veta $version" --notes-file notes.md
+          fi
+      - name: Mac packages missing
+        if: needs.macos.result != 'success'
+        run: echo "::warning::No Mac packages yet. Use Re-run failed jobs to add them."
