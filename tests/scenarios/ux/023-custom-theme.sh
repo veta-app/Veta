@@ -1,4 +1,4 @@
-# A theme made by a user (as cherry-light.toml says: a copy in the config
+# A theme made by a user (as walnut-light.toml says: a copy in the config
 # folder's themes/, renamed and changed), with only the required colours
 # and a larger font, and a second theme file with mistakes. Look for: are
 # the left-out colours (ribbon, borders, stripes, selection) derived so the

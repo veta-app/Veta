@@ -5,7 +5,7 @@ opened. Newest first.
 
 | Date | Scenario | Seen | Issues |
 |---|---|---|---|
-| 2026-12-30 | the five built-in themes, light and dark; Settings | Each wood reads as the same one in both modes; names and types readable on every header, row numbers too (they were faint on the darker woods). The header now runs over the scrollbar to the edge. A config naming a theme that is gone shows Cherry, also in Settings. | #393 |
+| 2026-12-30 | the five built-in themes, light and dark; Settings | Each wood reads as the same one in both modes; names and types readable on every header, row numbers too (they were faint on the darker woods). The header now runs over the scrollbar to the edge. A config naming a theme that is gone shows the default (Walnut since), also in Settings. | #393 |
 | 2026-12-30 | themes: open nested cells, selected row and column, menu, filter, View tab | New colours seen in light and dark: neutral greys, wood on the headers, open cells and accents; text readable on all of them. Scrollbar tracks are now grey, not the headers' wood. | #392 |
 | 2026-12-28 | every tab, cell menu, About | Phosphor icons: every tab and menu seen in light and dark, English and Spanish; readable at the small size too. About credits their creators, and the link opens the page. | #386 |
 | 2026-12-28 | 026-keyboard-menu | In the QA run (Ubuntu 26.04) Shift+F10 opened no menu: there xdotool adds Alt to F keys pressed by name, so the app got another shortcut. `ux.sh` now sends them by number; seen working with the old and the new keyboard definitions. The app itself was right. | #308 |

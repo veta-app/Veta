@@ -44,10 +44,10 @@ Settings live in `config.toml` in Veta's config directory:
 | Windows | `%APPDATA%\veta` |
 
 Set `VETA_CONFIG_DIR` to use another directory. The themes are
-woods (Cherry, Walnut, Natural Oak, Ash, Beech), each light and dark; choose
+woods (Walnut, Cherry, Natural Oak, Ash, Beech), each light and dark; choose
 one for each mode in Settings. Custom themes are `.toml`
 files in the `themes` subfolder; see
-[the built-in Cherry](crates/veta-gui/assets/themes/cherry-light.toml) for
+[the built-in Walnut](crates/veta-gui/assets/themes/walnut-light.toml) for
 the format.
 
 ## Development

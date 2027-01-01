@@ -13,10 +13,10 @@ use serde::Deserialize;
 
 /// In the order Settings lists them, the default first.
 const BUILT_IN: [&str; 10] = [
-    include_str!("../../assets/themes/cherry-light.toml"),
-    include_str!("../../assets/themes/cherry-dark.toml"),
     include_str!("../../assets/themes/walnut-light.toml"),
     include_str!("../../assets/themes/walnut-dark.toml"),
+    include_str!("../../assets/themes/cherry-light.toml"),
+    include_str!("../../assets/themes/cherry-dark.toml"),
     include_str!("../../assets/themes/natural-oak-light.toml"),
     include_str!("../../assets/themes/natural-oak-dark.toml"),
     include_str!("../../assets/themes/ash-light.toml"),
@@ -26,7 +26,7 @@ const BUILT_IN: [&str; 10] = [
 ];
 
 /// The default theme, in both modes.
-pub const DEFAULT: &str = "Cherry";
+pub const DEFAULT: &str = "Walnut";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, serde::Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -287,7 +287,7 @@ mod tests {
         let (themes, errors) = load_all(None);
         assert!(errors.is_empty());
         let names: Vec<_> = themes.iter().map(|t| t.name.as_str()).collect();
-        let woods = ["Cherry", "Walnut", "Natural Oak", "Ash", "Beech"];
+        let woods = ["Walnut", "Cherry", "Natural Oak", "Ash", "Beech"];
         assert_eq!(names, woods.map(|w| [w, w]).concat());
         assert_eq!(names[0], DEFAULT);
         // Each a light and a dark one, with text that reads on the main
@@ -347,7 +347,7 @@ mod tests {
         let dir = veta_testkit::TempDir::new();
         std::fs::write(
             dir.join("mine.toml"),
-            BUILT_IN[0].replace("name = \"Cherry\"", "name = \"Mine\""),
+            BUILT_IN[0].replace("name = \"Walnut\"", "name = \"Mine\""),
         )
         .unwrap();
         std::fs::write(
@@ -363,8 +363,8 @@ mod tests {
         assert!(themes.iter().any(|t| t.name == "Mine"));
         assert_eq!(errors.len(), 1);
         assert!(errors[0].text.contains("broken.toml"));
-        // The dark Cherry is the user's, the light one still the built-in.
-        let cherry = |mode| {
+        // The dark Walnut is the user's, the light one still the built-in.
+        let walnut = |mode| {
             let mut found = themes
                 .iter()
                 .filter(|t| t.name == DEFAULT && t.mode == mode);
@@ -372,7 +372,7 @@ mod tests {
             assert!(found.next().is_none());
             theme.tokens.background
         };
-        assert_eq!(cherry(Mode::Dark), Color::from_rgb8(0xff, 0x00, 0xff));
-        assert_eq!(cherry(Mode::Light), Color::WHITE);
+        assert_eq!(walnut(Mode::Dark), Color::from_rgb8(0xff, 0x00, 0xff));
+        assert_eq!(walnut(Mode::Light), Color::WHITE);
     }
 }

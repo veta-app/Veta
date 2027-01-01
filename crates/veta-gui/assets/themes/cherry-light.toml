@@ -1,16 +1,10 @@
-# Cherry, light: one of Veta's built-in themes (the default). Copy this file into the
-# `themes` folder of Veta's config directory, change `name` and the values,
-# and it will show up in Settings.
-#
-# Each built-in theme is a wood, with a light and a dark file: neutral greys,
-# and the same hue of that wood in both.
+# Cherry, light: one of Veta's built-in themes. See walnut-light.toml for the
+# format.
 
 name = "Cherry"
 mode = "light"
 
 [font]
-# Any installed font family; leave out to use the default font.
-# family = "Inter"
 size = 14
 
 [colors]
@@ -21,11 +15,10 @@ success = "#2e9e5b"
 warning = "#c9861a"
 danger = "#d14343"
 
-# Optional: colors derived from the ones above when left out.
-surface = "#eaeaea"       # ribbon, tab bar, status bar
+surface = "#eaeaea"
 border = "#bdbdbd"
 grid_header = "#c28e73"
 grid_stripe = "#f4f4f4"
-nested_odd = "#fcede5"     # lines of open nested cells, levels 1, 3, 5, …
-nested_even = "#f5d9cb"    # levels 2, 4, 6, …
+nested_odd = "#fcede5"
+nested_even = "#f5d9cb"
 selection = "#62351c"
