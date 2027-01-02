@@ -4,7 +4,8 @@
 #   - a summary for the run's page ($GITHUB_STEP_SUMMARY, or the screen):
 #     results per test program and, for each failing test, what it printed;
 #   - if veta-cli crashed, scripts/qa/crash.sh's findings in both (#352);
-#   - on macOS, scripts/qa/macos.sh checks the .dmg and runs its app;
+#   - on macOS, scripts/qa/macos.sh checks the .dmg and runs its app; on
+#     Windows, scripts/qa/windows.ps1 runs the unpacked one (pkg/);
 #   - then the large-file scenarios (tests/scenarios/*-large: a 2 GB file),
 #     in a release build without LTO, which builds faster. On CI the debug
 #     build is deleted first to free its ~5 GB of disk. VETA_QA_LARGE=0
@@ -27,13 +28,26 @@ if [[ $status -ne 0 ]] && grep -qE 'crashed with|killed by signal' qa-report.txt
   scripts/qa/crash.sh 2>&1 | tee crash.txt
 fi
 
-mac_app=""
-if [[ "$(uname -s)" == Darwin ]] && ls dist/Veta-*.dmg >/dev/null 2>&1; then
-  echo "== macOS app" | tee -a qa-report.txt
-  scripts/qa/macos.sh 2>&1 | tee macos-app.txt | tee -a qa-report.txt
-  mac_app=${PIPESTATUS[0]}
-  [[ $mac_app -ne 0 ]] && status=1
-fi
+# The packaged app, where a script runs it: its name for the report.
+app=""
+run_app() {
+  app=$1
+  shift
+  echo "== $app" | tee -a qa-report.txt
+  "$@" 2>&1 | tee qa-app.txt | tee -a qa-report.txt
+  [[ ${PIPESTATUS[0]} -ne 0 ]] && status=1
+}
+case "$(uname -s)" in
+  Darwin)
+    ls dist/Veta-*.dmg >/dev/null 2>&1 && run_app "macOS app" scripts/qa/macos.sh
+    ;;
+  MINGW* | MSYS*)
+    exe=$(ls pkg/*/veta.exe 2>/dev/null | head -1)
+    shell=$(command -v pwsh || command -v powershell)
+    [[ -n "$exe" ]] && run_app "Windows app" "$shell" -NoProfile -ExecutionPolicy Bypass \
+      -File scripts/qa/windows.ps1 "$exe"
+    ;;
+esac
 
 if [[ "${VETA_QA_LARGE:-1}" != 0 ]]; then
   [[ -n "${CI:-}" ]] && rm -rf target/debug
@@ -83,13 +97,13 @@ summary=${GITHUB_STEP_SUMMARY:-/dev/stdout}
     echo '|---|---|---|---|'
     sort "$scenarios"
   fi
-  if [[ -n "$mac_app" ]]; then
+  if [[ -n "$app" ]]; then
     echo
-    echo "### macOS app"
+    echo "### $app"
     echo
-    echo "The app in the .dmg, opened on this Mac; its screenshots are in the artifact, in dist/."
+    echo "The packaged app, run on this machine; its screenshots are in the artifact, in dist/."
     echo
-    grep -E '^(ok|FAILED|note): ' macos-app.txt | sed 's/^/- /'
+    tr -d '\r' < qa-app.txt | grep -E '^(ok|FAILED|note): ' | sed 's/^/- /'
   fi
   echo
   if [[ $status -eq 0 ]]; then

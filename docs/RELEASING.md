@@ -50,7 +50,10 @@ On macOS, `scripts/qa/macos.sh` then mounts the `.dmg`, checks the bundle
 files with it; the run's page lists the checks, and `dist/qa-macos-*.png` in
 the artifact are its screenshots, to look at by hand. Only the Apple Silicon
 package is tried; the Intel one is built by the release workflow and run
-nowhere. The Windows installer and the AppImage are built but not run.
+nowhere. On Windows, `scripts/qa/windows.ps1` runs the app of the portable
+`.zip` and keeps `dist/qa-windows-*.png`: the app started, each ribbon tab,
+the right-click menu, a dialog and the dark theme. The Windows installer and
+the AppImage are built but not run.
 
 The workflow files are changed by the owner on GitHub's web page, on
 `dv`, `qa` and `pr` (`pr`, the default branch, lists the workflows that can
